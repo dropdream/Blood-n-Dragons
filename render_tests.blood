@@ -4,10 +4,12 @@ test "las fichas caben y los mapas se dibujan en los tres acercamientos" {
     let w = bnd.world.World.new(bnd.world.Setup { seed: 11, continents: 3, min_nations: 8, max_nations: 8 })
     let shades = shading(w.land)
     let px = Vec.filled<u32>(W * H, 0u32)
-    for n in w.nations { assert width(nation_title(n)) <= 180; assert width(ruler_title(n)) <= 180 }
+    for n in w.nations {
+        for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] { assert width(nation_title(n, l)) <= 180; assert width(ruler_title(n, l)) <= 180 }
+    }
     for zoom in 0u64..3 {
         let d = w.land.dirs[w.settlements[w.start].cell]
-        map(mut px, w, shades, Camera.facing(d, zoom), w.settlements[w.start].nation, w.start, "")
+        map(mut px, w, shades, Camera.facing(d, zoom), w.settlements[w.start].nation, w.start, "", bnd.options.Options.standard())
         let red: u64 = 0
         for p in px { if p == RED { red += 1 } }
         assert red > 100
@@ -21,8 +23,9 @@ test "la cámara centra el lugar pedido" {
     assert l.to_world(l.to_view(d)).gap(d) < 0.000001
 }
 
-test "los miles llevan punto" {
-    assert count(999) == "999"
-    assert count(1005) == "1.005"
-    assert count(1234050) == "1.234.050"
+test "los miles llevan punto en español y coma en inglés" {
+    assert count(999, .Es) == "999"
+    assert count(1005, .Es) == "1.005"
+    assert count(1234050, .Es) == "1.234.050"
+    assert count(1234050, .En) == "1,234,050"
 }

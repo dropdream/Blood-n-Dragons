@@ -1,0 +1,14 @@
+namespace bnd.credits
+
+test "la ventana de créditos y CREDITOS.md dicen lo mismo" {
+    provide { std.sys.Host } {
+        let file = std.sys.Fs.read_text("CREDITOS.md")?
+        for e in entries() {
+            for part in e.1.split(" - ") { assert file.contains(part) }
+        }
+    }
+}
+
+test "los créditos caben en la ventana" {
+    for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] { for x in lines(l) { assert bnd.render.width(x.text) <= 400 } }
+}

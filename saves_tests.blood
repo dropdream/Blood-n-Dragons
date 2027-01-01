@@ -1,0 +1,52 @@
+namespace bnd.saves
+
+test "guardar y cargar conserva la partida" {
+    provide { std.sys.MemFs } {
+        assert load(0).is_none()
+        let s = Save {
+            generator: bnd.world.GENERATOR
+            setup: bnd.world.Setup { seed: 42, continents: 3, min_nations: 4, max_nations: 9 }
+            camera: bnd.render.Camera { yaw: 1.25, pitch: -0.5, zoom: 2 }
+            nation: 1
+            town: 30
+            hero: .Some(bnd.hero.Hero { name: "ÍÑIGO", ..bnd.hero.Hero.new() })
+        }
+        store(0, s)?
+        assert load(0) == Option.Some(s.clone())
+        // De un generador anterior saldría otro mundo: no se abre.
+        store(0, Save { generator: 1, ..s.clone() })?
+        assert load(0).is_none()
+    }
+}
+
+test "se abren las partidas guardadas antes de que hubiera personajes" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("partida.json", r#"{"generator":2,"setup":{"seed":1,"continents":5,"min_nations":6,"max_nations":12},"camera":{"yaw":-2.4,"pitch":0.1,"zoom":0},"nation":8,"town":220}"#)?
+        let s = load(0)
+        assert s.is_some()
+        if s is .Some(v) { assert v.hero.is_none(); assert v.town == 220 }
+    }
+}
+
+test "cada partida nueva ocupa una ranura libre y nunca pisa otra" {
+    provide { std.sys.MemFs } {
+        let s = Save {
+            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None
+            setup: bnd.world.Setup { seed: 1, continents: 1, min_nations: 1, max_nations: 1 }
+            camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
+        }
+        assert free_slot() == Option.Some(1)
+        store(1, s)?
+        // Un archivo dañado se lista, no se abre y conserva su sitio.
+        std.sys.write_text("partidas/partida-2.json", "{roto")?
+        assert free_slot() == Option.Some(3)
+        let all = list()
+        assert all.len() == 2
+        assert all[0].save.is_some()
+        assert all[1].save.is_none()
+        for n in 3u64..=8 { store(n, s)? }
+        assert free_slot().is_none()
+        remove(4)?
+        assert free_slot() == Option.Some(4)
+    }
+}

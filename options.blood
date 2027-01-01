@@ -1,0 +1,43 @@
+/// Preferencias del jugador, comunes a todas las partidas.
+namespace bnd.options
+
+const PATH: str = "opciones.json"
+pub const ACTIONS: u64 = 7
+
+/// `keys` sigue el orden: nación, lugar, inicio, ficha, guardar, acercar y alejar.
+@derive(std.Json, Eq, Show) pub struct Options { lang: bnd.lang.Lang, scale: u64, full: bool, keys: Vec<u64> }
+
+pub fn Options.standard() -> Options { Options { lang: .Es, scale: 2, full: false, keys: [9, 65, 73, 80, 71, 90, 88] } }
+
+pub fn action_name(i: u64) -> str {
+    match i { 0 => "NACIÓN", 1 => "LUGAR", 2 => "INICIO", 3 => "FICHA", 4 => "GUARDAR", 5 => "ACERCAR", _ => "ALEJAR" }
+}
+
+/// Letras, cifras, tabulador, espacio y F1 a F12. Flechas, Entrar y Esc son fijas.
+pub fn usable(key: u64) -> bool {
+    key == 9 || key == 32 || (key >= 48 && key <= 57) || (key >= 65 && key <= 90) || (key >= 112 && key <= 123)
+}
+
+pub fn key_name(key: u64, l: bnd.lang.Lang) -> str {
+    if key == 9 { return "TAB" }
+    if key == 32 { return l.t("ESPACIO") }
+    if key >= 112 && key <= 123 { return "F${key - 111}" }
+    let all = "0123456789.......ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if key >= 48 && key <= 90 { all[key - 48..key - 47].clone() } else { "?" }
+}
+
+pub fn Options.valid(o: Options) -> bool {
+    if o.scale < 1 || o.scale > 4 || o.keys.len() != ACTIONS { return false }
+    for i in 0..ACTIONS {
+        if !usable(o.keys[i]) { return false }
+        for j in 0..i { if o.keys[i] == o.keys[j] { return false } }
+    }
+    true
+}
+
+pub fn load() -> Options needs { std.sys.Fs } {
+    let found: Option<Options> = try { std.json.decode<Options>(std.sys.Fs.read_text(PATH)?)? }
+    if found is .Some(o) && o.valid() { o.clone() } else { Options.standard() }
+}
+
+pub fn store(o: Options) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.write_text(PATH, std.json.encode(o))? }

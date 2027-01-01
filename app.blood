@@ -1,0 +1,380 @@
+/// El juego visto desde fuera: qué pantalla hay abierta y qué hace cada tecla.
+namespace bnd
+
+@derive(Copy, Eq, Show) enum Mode { Main, New, Saves, Options, Window, Sound, Lang, Keys, Credits, Setup, Build, Map, Card }
+
+/// Trabajo lento que se hace después de avisar en pantalla.
+@derive(Copy, Eq, Show) enum Task { None, Create, Open(u64) }
+
+/// Qué hace una fila del menú inicial.
+@derive(Copy, Eq) enum Choice { Back, New, Saves, Options, Credits, Quit }
+
+struct App {
+    options: bnd.options.Options
+    mode: Mode
+    row: u64
+    setup: bnd.world.Setup
+    game: Option<Session>
+    save: bnd.saves.Save
+    /// Ranura de la partida abierta; una partida nueva no tiene hasta que se guarda.
+    slot: Option<u64>
+    build: Builder
+    close: bool
+    entries: Vec<bnd.saves.Entry>
+    lines: Vec<bnd.credits.Line>
+    scroll: u64
+    note: str
+    unsaved: bool
+    /// La última tecla pidió algo que pierde datos y espera confirmación.
+    warned: bool
+    /// Esperando la tecla nueva de la acción `row`.
+    capture: bool
+    task: Task
+    quit: bool
+    /// La ventana debe cambiar de tamaño.
+    resize: bool
+}
+
+fn App.new(options: bnd.options.Options) -> App {
+    let setup = bnd.world.Setup { seed: 1, continents: 4, min_nations: 6, max_nations: 12 }
+    App {
+        options: options.clone(), mode: .Main, row: 0, setup, game: .None, slot: .None
+        save: bnd.saves.Save {
+            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None
+            camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
+        }
+        build: Builder.new(), close: false, entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
+        capture: false, task: .None, quit: false, resize: false
+    }
+}
+
+fn App.choices(a: App) -> Vec<Choice> {
+    let out: Vec<Choice> = if a.game.is_some() { [.Back] } else { [] }
+    for c in [Choice.New, Choice.Saves, Choice.Options, Choice.Credits, Choice.Quit] { out.push(c) }
+    out
+}
+
+fn App.go(mut a: App, mode: Mode, row: u64) {
+    a.mode = mode
+    a.row = row
+    a.note = ""
+    a.warned = false
+    a.capture = false
+}
+
+/// Verdadero si se puede seguir; si se perderían cambios, la primera vez avisa.
+fn App.safe(mut a: App) -> bool {
+    if !a.unsaved || a.warned { return true }
+    a.warned = true
+    a.note = "SIN GUARDAR: ENTRAR OTRA VEZ PARA SEGUIR"
+    false
+}
+
+fn saved_label(e: bnd.saves.Entry, l: bnd.lang.Lang) -> (str, str) {
+    let .Some(s) = e.save else { return (l.t("DAÑADA O ANTIGUA"), "") }
+    let world = "${l.t("MUNDO")} ${s.setup.seed}"
+    let .Some(h) = s.hero else { return (l.t("SIN PERSONAJE"), world) }
+    (h.name.clone(), "${l.t(h.race.info().name)}, ${l.t(h.calling.info().name)}   $world")
+}
+
+/// Título y filas de la pantalla de menú abierta.
+fn App.items(a: App) -> (str, Vec<bnd.menu.Item>) {
+    let l = a.options.lang
+    let back = bnd.menu.item("VOLVER")
+    match a.mode {
+        .New => ("NUEVA PARTIDA", [bnd.menu.item("SOLITARIO"), bnd.menu.missing("MULTIJUGADOR"), move back]),
+        .Options => ("OPCIONES", [bnd.menu.item("VENTANA"), bnd.menu.item("SONIDO"), bnd.menu.item("IDIOMA"), bnd.menu.item("TECLAS"), move back]),
+        .Window => ("VENTANA", [
+            bnd.menu.valued("TAMAÑO", "${a.options.scale * bnd.render.W} x ${a.options.scale * bnd.render.H}")
+            bnd.menu.valued("PANTALLA COMPLETA", if a.options.full { "SÍ" } else { "NO" })
+            move back
+        ]),
+        .Sound => ("SONIDO", [move back]),
+        .Lang => ("IDIOMA", [bnd.menu.item("ESPAÑOL"), bnd.menu.item("ENGLISH"), move back]),
+        .Keys => {
+            let out: Vec<bnd.menu.Item> = []
+            for i in 0..bnd.options.ACTIONS {
+                let value = if a.capture && i == a.row { "..." } else { bnd.options.key_name(a.options.keys[i], l) }
+                out.push(bnd.menu.valued(bnd.options.action_name(i), value))
+            }
+            out.push(move back)
+            ("TECLAS", move out)
+        },
+        .Saves => {
+            let out: Vec<bnd.menu.Item> = []
+            for e in a.entries { let (name, about) = saved_label(e, l); out.push(bnd.menu.valued(name, about)) }
+            out.push(move back)
+            ("PARTIDAS GUARDADAS", move out)
+        },
+        _ => {
+            let out: Vec<bnd.menu.Item> = []
+            for c in a.choices() {
+                out.push(bnd.menu.item(match c {
+                    .Back => "VOLVER A LA PARTIDA", .New => "NUEVA PARTIDA", .Saves => "PARTIDAS GUARDADAS"
+                    .Options => "OPCIONES", .Credits => "CRÉDITOS", .Quit => "SALIR"
+                }))
+            }
+            ("", move out)
+        },
+    }
+}
+
+fn App.show(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    if a.mode == Mode.Setup { bnd.render.create(mut px, a.setup, a.row, a.task != Task.None, l); return }
+    if a.mode == Mode.Credits { bnd.menu.credits(mut px, a.lines, a.scroll, l); return }
+    if a.mode == Mode.Build || a.mode == Mode.Map || a.mode == Mode.Card {
+        if a.game is .Some(g) {
+            let place = g.world.settlements[g.world.start].name
+            if a.mode == Mode.Build { a.build.show(mut px, place, l) }
+            else if a.mode == Mode.Card && a.save.hero is .Some(h) { bnd.sheet.card(mut px, h, place, false, a.close, l) }
+            else { bnd.render.map(mut px, g.world, g.shades, a.save.camera, a.save.nation, a.save.town, l.t(a.note), a.options) }
+        }
+        return
+    }
+    let (title, items) = a.items()
+    let note = if a.task != Task.None { "CREANDO EL MUNDO..." }
+        else if a.capture && a.note.len() == 0 { "PULSA LA NUEVA TECLA" }
+        else if a.mode == Mode.Sound { "EL JUEGO TODAVÍA NO TIENE SONIDO." }
+        else if a.mode == Mode.Saves && a.entries.len() == 0 && a.note.len() == 0 { "NO HAY PARTIDAS GUARDADAS." }
+        else { a.note.clone() }
+    let help = if a.mode == Mode.Saves { "ENTRAR: ABRIR   SUPR: BORRAR   ESC: VOLVER" } else { "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: VOLVER" }
+    bnd.menu.show(mut px, title, items, a.row, note, help, l)
+}
+
+/// Hace el trabajo pendiente: crear el mundo de una partida nueva o de una guardada.
+fn App.work(mut a: App) needs { std.sys.Fs } {
+    let task = a.task
+    a.task = .None
+    match task {
+        .None => {},
+        .Create => {
+            let g = Session.new(a.setup)
+            a.save = begin(g.world)
+            a.game = .Some(move g)
+            a.slot = .None
+            a.unsaved = true
+            a.build = Builder.new()
+            a.go(.Build, 0)
+        },
+        .Open(slot) => {
+            let .Some(s) = bnd.saves.load(slot) else { a.note = "NO SE PUDO ABRIR"; return }
+            let g = Session.new(s.setup)
+            let save = s.clone()
+            // Un archivo editado a mano puede señalar un lugar inexistente.
+            if s.town >= g.world.settlements.len() || g.world.settlements[s.town].nation != s.nation { go_home(mut save, g.world) }
+            a.setup = s.setup
+            a.save = move save
+            a.game = .Some(move g)
+            a.slot = .Some(slot)
+            a.unsaved = false
+            a.go(.Map, 0)
+        },
+    }
+}
+
+fn App.keep(mut a: App) needs { std.sys.Fs } {
+    let slot = if a.slot is .Some(s) { Option.Some(s) } else { bnd.saves.free_slot() }
+    let .Some(n) = slot else { a.note = "SIN HUECOS LIBRES"; return }
+    let done: Option<bool> = try { bnd.saves.store(n, a.save)?; true }
+    if done.is_some() { a.slot = .Some(n); a.unsaved = false; a.note = "GUARDADO" }
+    else { a.note = "NO SE PUDO GUARDAR" }
+}
+
+fn App.keep_options(mut a: App) needs { std.sys.Fs } {
+    let done: Option<bool> = try { bnd.options.store(a.options)?; true }
+    if done.is_none() { a.note = "NO SE PUDO GUARDAR" }
+}
+
+/// Cambia el tamaño o la pantalla completa.
+fn App.window_option(mut a: App, up: bool) needs { std.sys.Fs } {
+    if a.row == 0 { a.options.scale = turn(a.options.scale - 1, 4, up) + 1 } else { a.options.full = !a.options.full }
+    a.resize = true
+    a.keep_options()
+}
+
+/// Asigna `key` a la acción elegida si sirve y está libre.
+fn App.bind(mut a: App, key: u64) needs { std.sys.Fs } {
+    if !bnd.options.usable(key) { a.note = "ESA TECLA NO SIRVE"; return }
+    for i in 0..bnd.options.ACTIONS { if i != a.row && a.options.keys[i] == key { a.note = "ESA TECLA YA SE USA"; return } }
+    a.options.keys[a.row] = key
+    a.capture = false
+    a.note = ""
+    a.keep_options()
+}
+
+/// Borra la partida elegida; la primera vez solo avisa.
+fn App.erase(mut a: App) needs { std.sys.Fs } {
+    if a.row >= a.entries.len() { return }
+    if !a.warned { a.warned = true; a.note = "SUPR OTRA VEZ PARA BORRARLA"; return }
+    let slot = a.entries[a.row].slot
+    let done: Option<bool> = try { bnd.saves.remove(slot)?; true }
+    // La partida abierta sigue en memoria, pero ya no tiene copia.
+    if done.is_some() && a.slot == Option.Some(slot) { a.slot = .None; a.unsaved = true }
+    a.entries = bnd.saves.list()
+    a.go(.Saves, 0)
+    if done.is_none() { a.note = "NO SE PUDO BORRAR" }
+}
+
+fn App.accept(mut a: App, last: bool) needs { std.sys.Fs } {
+    match a.mode {
+        .Main => {
+            match a.choices()[a.row] {
+                .Back => a.go(.Map, 0),
+                .New => a.go(.New, 0),
+                .Saves => { a.entries = bnd.saves.list(); a.go(.Saves, 0) },
+                .Options => a.go(.Options, 0),
+                .Credits => { a.lines = bnd.credits.lines(a.options.lang); a.scroll = 0; a.go(.Credits, 0) },
+                .Quit => { if a.safe() { a.quit = true } },
+            }
+        },
+        .New => {
+            if last { a.go(.Main, 0) }
+            else if a.row == 0 { if a.safe() { a.go(.Setup, 0) } }
+            else { a.note = "AÚN NO DISPONIBLE" }
+        },
+        .Options => {
+            if last { a.go(.Main, 0) }
+            else { a.go(match a.row { 0 => .Window, 1 => .Sound, 2 => .Lang, _ => .Keys }, 0) }
+        },
+        .Window => { if last { a.go(.Options, 0) } else { a.window_option(true) } },
+        .Lang => {
+            if last { a.go(.Options, 0) }
+            else { a.options.lang = if a.row == 0 { .Es } else { .En }; a.keep_options() }
+        },
+        .Keys => { if last { a.go(.Options, 0) } else { a.capture = true; a.note = "" } },
+        .Saves => {
+            if last { a.go(.Main, 0) }
+            else if a.entries[a.row].save.is_none() { a.note = "DAÑADA O ANTIGUA" }
+            else if a.safe() { a.task = .Open(a.entries[a.row].slot) }
+        },
+        _ => a.go(.Options, 0),
+    }
+}
+
+fn App.menu_key(mut a: App, key: i32) needs { std.sys.Fs } {
+    if a.capture {
+        if key == 27 { a.capture = false; a.note = "" } else { a.bind(key.to_u64()) }
+        return
+    }
+    let count = a.items().1.len()
+    if key == 27 {
+        match a.mode {
+            .Main => { if a.game.is_some() { a.go(.Map, 0) } },
+            .New | .Saves | .Options => a.go(.Main, 0),
+            _ => a.go(.Options, 0),
+        }
+    }
+    else if key == 38 || key == 40 { a.row = turn(a.row, count, key == 40); a.note = ""; a.warned = false }
+    else if (key == 37 || key == 39) && a.mode == Mode.Window && a.row < 2 { a.window_option(key == 39) }
+    else if key == 46 && a.mode == Mode.Saves { a.erase() }
+    else if key == 13 {
+        // Un aviso de borrado no sirve para confirmar otra cosa.
+        if a.note == "SUPR OTRA VEZ PARA BORRARLA" { a.warned = false }
+        a.accept(a.row + 1 == count)
+    }
+}
+
+fn App.setup_key(mut a: App, key: i32, now: u64) {
+    if key == 27 { a.go(.New, 0) }
+    else if key == 38 || key == 40 { a.row = turn(a.row, 4, key == 40) }
+    else if key == 37 || key == 39 { a.setup = adjust(a.setup, a.row, key == 39) }
+    else if key == 82 { a.setup.seed = bnd.sim.mix(now) % 1000000 }
+    else if key == 8 && a.row == 0 { a.setup.seed = a.setup.seed / 10 }
+    else if a.row == 0 && ((key >= 48 && key <= 57) || (key >= 96 && key <= 105)) {
+        let next = a.setup.seed * 10 + (key % 48).to_u64()
+        if next <= MAX_SEED { a.setup.seed = next }
+    }
+    else if key == 13 { a.task = .Create }
+}
+
+fn App.map_key(mut a: App, key: i32) needs { std.sys.Fs } {
+    a.note = ""
+    if key == 27 { a.go(.Main, 0); return }
+    let step = if a.save.camera.zoom == 0 { 0.08 } else if a.save.camera.zoom == 1 { 0.04 } else { 0.02 }
+    if key == 37 { a.save.camera.yaw += step; return }
+    if key == 39 { a.save.camera.yaw -= step; return }
+    if key == 38 { a.save.camera.pitch = std.num.max(a.save.camera.pitch - step, -1.5); return }
+    if key == 40 { a.save.camera.pitch = std.num.min(a.save.camera.pitch + step, 1.5); return }
+    let action: u64 = bnd.options.ACTIONS
+    for i in 0..bnd.options.ACTIONS { if a.options.keys[i] == key.to_u64() { action = i } }
+    if action == 3 { if a.save.hero.is_some() { a.go(.Card, 0) } else { a.build = Builder.new(); a.go(.Build, 0) } }
+    else if action == 4 { a.keep() }
+    else if action == 5 { a.save.camera.zoom = std.num.min(a.save.camera.zoom + 1, 2) }
+    else if action == 6 { if a.save.camera.zoom > 0 { a.save.camera.zoom -= 1 } }
+    else if action < 3 {
+        if a.game is .Some(g) {
+            if action == 2 { go_home(mut a.save, g.world) }
+            else {
+                if action == 0 {
+                    a.save.nation = (a.save.nation + 1) % g.world.nations.len()
+                    a.save.town = g.world.nations[a.save.nation].towns[0]
+                } else {
+                    let towns = g.world.nations[a.save.nation].towns.clone()
+                    a.save.town = towns[(a.save.town - towns[0] + 1) % towns.len()]
+                }
+                a.save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[a.save.town].cell], a.save.camera.zoom)
+            }
+        }
+    }
+}
+
+/// Aplica una tecla. Los códigos desde 65536 son texto y solo los usa el creador.
+fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
+    if a.mode == Mode.Build {
+        let result = a.build.press(key, now)
+        if result == Outcome.Done { a.save.hero = .Some(a.build.hero.clone()); a.unsaved = true }
+        if result != Outcome.Stay { a.go(.Map, 0) }
+        return
+    }
+    if key > 65535 { return }
+    match a.mode {
+        .Setup => a.setup_key(key, now),
+        .Map => a.map_key(key),
+        .Card => {
+            if key == 90 { a.close = !a.close }
+            else if key == 27 || key == 13 || key.to_u64() == a.options.keys[3] { a.go(.Map, 0) }
+        },
+        .Credits => {
+            let end = if a.lines.len() > bnd.menu.ROWS { a.lines.len() - bnd.menu.ROWS } else { 0 }
+            if key == 27 || key == 13 { a.go(.Main, 0) }
+            else if key == 40 { a.scroll = std.num.min(a.scroll + 1, end) }
+            else if key == 38 { if a.scroll > 0 { a.scroll -= 1 } }
+        },
+        _ => a.menu_key(key),
+    }
+}
+
+pub fn main() {
+    provide { std.sys.Host, Window } {
+        let app = App.new(bnd.options.load())
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        if Window.open(bnd.render.W.to_i32(), bnd.render.H.to_i32(), app.options.scale.to_i32(), if app.options.full { 1 } else { 0 }) == 0 {
+            std.sys.Stdio.eprintln("no se pudo abrir la ventana")
+            return
+        }
+        let stale = true
+        while !app.quit {
+            let key = Window.poll()
+            if key == -1 { break }
+            if key != 0 {
+                app.press(key, std.time.wall_ns().to_u64())
+                stale = true
+            }
+            if app.resize {
+                app.resize = false
+                Window.mode(app.options.scale.to_i32(), if app.options.full { 1 } else { 0 })
+            }
+            if app.task != Task.None {
+                app.show(mut px)
+                Window.present(px)
+                app.work()
+                stale = true
+            } else if key == 0 {
+                if stale { app.show(mut px); stale = false }
+                Window.present(px)
+                Window.sleep(15)
+            }
+        }
+    }
+}

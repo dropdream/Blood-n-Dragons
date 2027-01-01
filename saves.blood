@@ -1,0 +1,50 @@
+/// Partidas guardadas: un archivo por ranura en la carpeta `partidas`.
+namespace bnd.saves
+
+const DIR: str = "partidas"
+pub const SLOTS: u64 = 8
+
+/// Lo que se guarda: cómo crear el mundo y lo que cambió el jugador, no el mundo entero.
+@derive(std.Json, Eq, Show) pub struct Save {
+    generator: u64
+    setup: bnd.world.Setup
+    camera: bnd.render.Camera
+    nation: u64
+    town: u64
+    hero: Option<bnd.hero.Hero>
+}
+
+/// Una ranura ocupada. Sin `save`, el archivo existe pero este programa no puede abrirlo.
+pub struct Entry { slot: u64, save: Option<Save> }
+
+/// La ranura 0 es el archivo único de las primeras versiones.
+fn path(slot: u64) -> str { if slot == 0 { "partida.json" } else { "$DIR/partida-$slot.json" } }
+
+pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
+    let found: Option<Save> = try { std.json.decode<Save>(std.sys.Fs.read_text(path(slot))?)? }
+    let .Some(s) = found else { return .None }
+    if s.generator != bnd.world.GENERATOR || !s.setup.valid() || s.camera.zoom > 2 { return .None }
+    if s.hero is .Some(h) && !h.valid() { return .None }
+    .Some(s.clone())
+}
+
+pub fn store(slot: u64, s: Save) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(DIR)?
+    std.sys.write_text(path(slot), std.json.encode(s))?
+}
+
+pub fn remove(slot: u64) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.remove(path(slot))? }
+
+fn taken(slot: u64) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path(slot)) ?? true }
+
+pub fn list() -> Vec<Entry> needs { std.sys.Fs } {
+    let out: Vec<Entry> = []
+    for slot in 0..=SLOTS { if taken(slot) { out.push(Entry { slot, save: load(slot) }) } }
+    out
+}
+
+/// Primera ranura sin archivo. Una partida dañada también ocupa la suya: nunca se pisa.
+pub fn free_slot() -> Option<u64> needs { std.sys.Fs } {
+    for slot in 1..=SLOTS { if !taken(slot) { return .Some(slot) } }
+    .None
+}

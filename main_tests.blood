@@ -1,27 +1,44 @@
 namespace bnd
 
-test "guardar y cargar conserva la partida" {
-    provide { std.sys.MemFs } {
-        assert load().is_none()
-        let s = Save {
-            generator: bnd.world.GENERATOR
-            setup: bnd.world.Setup { seed: 42, continents: 3, min_nations: 4, max_nations: 9 }
-            camera: bnd.render.Camera { yaw: 1.25, pitch: -0.5, zoom: 2 }
-            nation: 1
-            town: 30
-        }
-        store(s)?
-        assert load() == Option.Some(s)
-        // De un generador anterior saldría otro mundo: no se abre.
-        store(Save { generator: 1, ..s })?
-        assert load().is_none()
-    }
-}
-
 test "la pantalla de creación no sale de los límites" {
     let s = bnd.world.Setup { seed: 0, continents: 1, min_nations: 1, max_nations: 1 }
     for row in 0u64..4 {
         for _ in 0u64..40 { s = adjust(s, row, true); assert s.valid() }
         for _ in 0u64..40 { s = adjust(s, row, false); assert s.valid() }
     }
+}
+
+fn press_all(mut b: Builder, keys: [i32]) -> Outcome {
+    let last: Outcome = .Stay
+    for k in keys { last = b.press(k, 7) }
+    last
+}
+
+test "el creador recorre todos los pasos" {
+    let b = Builder.new()
+    // Semielfo: cinco veces abajo desde humano. No se avanza sin elegir sus dos +1.
+    press_all(mut b, [40, 40, 40, 40, 40, 13, 38, 13, 13, 13])
+    assert b.hero.race == bnd.hero.Race.HalfElf
+    assert b.hero.calling == bnd.hero.Calling.Barbarian
+    assert b.step == 3
+    press_all(mut b, [69, 40, 69, 40, 69, 13])
+    assert b.hero.extra.len() == 2
+    assert b.step == 4
+    // Sin nombre no se sigue; la eñe se borra de una vez.
+    press_all(mut b, [13])
+    assert b.step == 4
+    press_all(mut b, [65536 + 32, 65536 + 97, 65536 + 241, 8, 65536 + 241, 65536 + 111, 13])
+    assert b.hero.name == "AÑO"
+    assert b.step == 5
+    assert press_all(mut b, [13]) == Outcome.Done
+    assert b.hero.valid()
+}
+
+test "los atributos nunca superan los puntos" {
+    let h = bnd.hero.Hero.new()
+    for row in 0u64..6 {
+        for _ in 0u64..12 { nudge(mut h, row, true); assert h.spent() <= bnd.hero.POINTS }
+    }
+    for row in 0u64..6 { for _ in 0u64..12 { nudge(mut h, row, false) } }
+    assert h.spent() == 0
 }

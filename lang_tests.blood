@@ -1,0 +1,20 @@
+namespace bnd.lang
+
+test "razas, clases, rasgos y teclas tienen traducción" {
+    for r in bnd.hero.races() {
+        let i = r.info()
+        assert english(i.name).is_some()
+        for s in i.pros { assert english(s).is_some() }
+        for s in i.cons { assert english(s).is_some() }
+    }
+    for c in bnd.hero.callings() {
+        let i = c.info()
+        for s in [i.name, i.role, i.pro, i.con] { assert english(s).is_some() }
+    }
+    for i in 0..bnd.hero.STATS { assert english(bnd.hero.stat_long(i)).is_some(); assert english(bnd.hero.stat_short(i)).is_some() }
+    for i in 0..bnd.hero.TRAITS {
+        assert english(bnd.sheet.trait_name(i)).is_some()
+        for v in 0..bnd.hero.look_count(i) { assert english(bnd.sheet.trait_value(i, v)).is_some() }
+    }
+    for i in 0..bnd.options.ACTIONS { assert english(bnd.options.action_name(i)).is_some() }
+}

@@ -7,7 +7,7 @@ Marcas usadas: **[Pedido]** lo definiste tú · **[Propuesta]** lo propongo yo y
 - **[Pedido]** RPG de fantasía inspirado en Dungeons & Dragons, con mundo procedural y libertad total como principio central.
 - **[Pedido]** Se juega en local. Más adelante, multijugador en el que el PC de un jugador hostea y guarda la partida.
 - **[Pedido]** La partida siempre comienza en un pueblo pequeño.
-- **[Pedido]** Combate por turnos inspirado en Final Fantasy y Chrono Trigger: grupo frente a enemigos, con menú de acciones, sin cuadrícula táctica. Usa **barra de tiempo**: cada personaje actúa cuando se llena la suya, y varios listos a la vez pueden lanzar **ataques combinados**.
+- **[Pedido]** Combate por turnos inspirado en Final Fantasy y Chrono Trigger: grupo frente a enemigos, con menú de acciones, sin cuadrícula táctica. Usa **barra de tiempo**: cada personaje actúa cuando se llena la suya, y varios listos a la vez pueden lanzar **ataques combinados**. El anfitrión decide si la barra se detiene mientras se elige una acción; en multijugador, sin pausa por defecto.
 - **[Pedido]** Cámara isométrica.
 - **[Pedido]** Muerte permanente opcional, elegida al crear la partida.
 - **[Pedido]** De 1 a 6 jugadores por partida.
@@ -20,10 +20,20 @@ La referencia no es exactamente 16-bit: es **tramado (dithering) casi monocromo*
 **[Propuesta]** Reglas:
 
 - Fondo casi negro, luz representada por densidad de puntos y grises solo para la interfaz.
-- Rojo reservado para lo importante: objetivo, peligro, selección, sangre.
 - Tipografía monoespaciada y etiquetas unidas con líneas finas, como en la referencia.
 - Render a baja resolución interna, escalado en múltiplos enteros para que el punto quede nítido.
 - El mapa del mundo se muestra como un planeta tramado, con naciones y mazmorras señaladas.
+
+**[Pedido]** Colores con significado fijo, sobre una base de grises y con uno o dos acentos por pantalla:
+
+| Color | Significado |
+|---|---|
+| Rojo | Peligro y selección |
+| Dorado | Botín, rangos y comercio |
+| Azul | Magia y maná |
+| Verde | Curación y veneno |
+
+En los retratos, el rojo también aparece en telas y en el pelo pelirrojo.
 
 El juego calcula una imagen en grises y le aplica el tramado al final. Así, un mismo sistema sirve para planeta, pueblos, mazmorras y retratos.
 
@@ -82,6 +92,14 @@ Ninguna es «la mala»: todas tienen gente virtuosa, corrupta y corriente.
 ## 4. Personajes
 
 **[Pedido]** Cualquier raza puede elegir cualquier clase. El juego avisa si la combinación es difícil, pero nunca la bloquea.
+
+**Hecho:** creador con raza, clase, aspecto, atributos, nombre y ficha.
+
+- **[Pedido]** El personaje se ve de cuerpo entero, con selector de rasgos y ropa inicial, y un acercamiento para la fotografía de retrato.
+- Rasgos: piel, complexión, peinado, color de pelo, barba, ropa y tocado. No cambian las reglas. La raza y la clase proponen un aspecto de partida.
+- **[Propuesta]** Atributos: 27 puntos para repartir entre 8 y 15, con un reparto recomendado por clase.
+- Por ahora solo tienen efecto las bonificaciones, la vida, la defensa, el paso, la carga y las salvaciones de la ficha. Los demás pros y contras son texto hasta que exista el sistema al que afectan.
+- Cada partida tiene un solo personaje.
 
 ### Razas
 
@@ -144,7 +162,23 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 - Los oficios se alimentan entre sí: una caravana de un comerciante genera una escolta para mercenarios, y un camino infestado genera un encargo para aventureros.
 - El rango es personal y vale en todo el mundo; la reputación es distinta en cada nación.
 - Los comerciantes ascienden por volumen comercial, propiedades y contratos cumplidos, no por combate.
-- En un grupo, cada jugador puede pertenecer a un gremio distinto.
+
+### Gremio compartido y afinidades
+
+- **[Pedido]** Si todo el grupo pertenece al mismo gremio, recibe una bonificación. También se pueden mezclar gremios, pero sin ella.
+- **[Pedido]** Ningún gremio prohíbe razas ni clases; algunas encajan mejor y tienen ventajas.
+
+| Gremio | Afines | Ventaja |
+|---|---|---|
+| Comerciantes | Humanos y enanos **[Pedido]**; bardo y pícaro **[Propuesta]** | Generan más riqueza o tienen más fácil el trato con NPC |
+| Aventureros **[Propuesta]** | Elfos, medianos y gnomos; explorador, druida, mago y pícaro | Encuentran más tesoros y recursos |
+| Mercenarios **[Propuesta]** | Semiorcos, dracónidos y enanos; guerrero, bárbaro y paladín | Cobran más por escoltas y defensas |
+
+### Riqueza
+
+**[Pedido]** Además de la reputación por nación, cuentan la **riqueza de cada jugador** y la **riqueza del grupo**.
+
+**[Propuesta]** La riqueza personal suma dinero, bienes y propiedades. La del grupo es una bolsa común, a la que cada jugador aporta lo que quiere, más lo que compren juntos. Las dos influyen en el trato de los NPC y en los encargos que se ofrecen.
 
 ## 6. Multijugador
 
@@ -155,7 +189,16 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 - El host tiene la única versión válida del mundo, tira los dados y guarda.
 - Primero, red local. Por internet hará falta abrir un puerto o usar una VPN tipo Tailscale: sin ningún servidor, no siempre se puede conectar directamente.
 
-## 7. Tecnología: Blood
+## 7. Menús y opciones
+
+**[Pedido]** Menú inicial, ya hecho:
+
+- **Nueva partida:** solitario y multijugador. El multijugador aparece como no disponible.
+- **Partidas guardadas:** hasta ocho; se abren o se borran desde la lista.
+- **Opciones:** ventana, sonido, idioma (español e inglés) y teclas. El sonido todavía no tiene ajustes, porque el juego no suena.
+- **Créditos** y **Salir**.
+
+## 8. Tecnología: Blood
 
 Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a código nativo y a WebAssembly y usa licencia MIT.
 
@@ -177,21 +220,21 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 
 **Prueba de viabilidad: superada el 1 de enero de 2027** con Blood 0.0.30 en Windows 11. Abre una ventana, dibuja el planeta tramado a partir de una semilla, lee el teclado, guarda y recupera la partida. La ventana usa un archivo propio en C (`platform/window_win.c`), sin raylib. Faltan por probar sonido y red.
 
-## 8. Etapas
+## 9. Etapas
 
 1. **Viabilidad:** superada.
 2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo religiones, caminos, recursos y mazmorras.
-3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado.
+3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Creador y menú, hechos; falta el pueblo.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y después internet.
 
-## 9. Licencia del contenido
+## 10. Licencia del contenido
 
 Las reglas del SRD 5.1 y 5.2 se publican con [CC-BY-4.0](https://www.dndbeyond.com/srd), que exige atribución. El texto de atribución está en `CREDITOS.md`. Usaremos solo contenido del SRD o propio, sin la marca «Dungeons & Dragons».
 
-## 10. Música
+## 11. Música
 
 Se necesita música distinta para pueblo, exploración, mazmorra, combate, jefe y victoria. Fuentes revisadas el 1 de enero de 2027:
 
@@ -206,12 +249,13 @@ Se necesita música distinta para pueblo, exploración, mazmorra, combate, jefe 
 
 Por cada tema que entre al juego se guardarán autor, enlace, licencia y fecha de descarga en `CREDITOS.md`.
 
-## 11. Créditos
+## 12. Créditos
 
 - **[Pedido]** El juego tendrá una ventana de créditos con todo lo que usemos: música, reglas, herramientas y cualquier otro recurso.
 - **[Pedido]** Si el proyecto se publica en GitHub, incluirá a quienes colaboren.
-- **[Propuesta]** `CREDITOS.md` es la fuente única: la ventana del juego y el repositorio muestran lo mismo. Nada entra al juego sin su línea ahí.
+- **[Propuesta]** `CREDITOS.md` y la ventana del juego dicen lo mismo, y un test lo comprueba. Nada entra al juego sin su línea ahí.
 
-## 12. Decisiones abiertas
+## 13. Decisiones abiertas
 
-- ¿La barra de tiempo se detiene mientras se elige una acción? Propuesta: configurable por el anfitrión; en multijugador, sin pausa por defecto.
+- ¿Qué da la bonificación de gremio compartido: dinero, rango más rápido o una habilidad común?
+- ¿Son correctas las afinidades propuestas para aventureros y mercenarios?

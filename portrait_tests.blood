@@ -1,0 +1,20 @@
+namespace bnd.portrait
+
+test "cada raza y clase se dibuja entera y de cerca sin salirse del cuerpo" {
+    for r in bnd.hero.races() {
+        for c in bnd.hero.callings() {
+            let base = bnd.hero.Hero.new()
+            let look = bnd.hero.dress(bnd.hero.natural(base.look, r), c)
+            let h = bnd.hero.Hero { race: r, calling: c, look, ..base }
+            for close in [false, true] {
+                let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 1u32)
+                draw(mut px, h, 0, 0, close)
+                let drawn: u64 = 0
+                for p in px { if p != 1 { drawn += 1 } }
+                assert drawn > 2500
+                // De cuerpo entero, nada queda cortado por arriba.
+                if !close { for x in 0..PW { assert px[x] == 1 } }
+            }
+        }
+    }
+}

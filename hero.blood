@@ -1,0 +1,266 @@
+/// Reglas del personaje. Bonificaciones, dados de vida y puntos salen del SRD 5.1; los contras son propios.
+namespace bnd.hero
+
+@derive(std.Json, Copy, Eq, Show) pub enum Race { Human, Elf, Dwarf, Halfling, Gnome, HalfElf, HalfOrc, Dragonborn, Tiefling }
+
+@derive(std.Json, Copy, Eq, Show) pub enum Calling {
+    Barbarian, Fighter, Paladin, Ranger, Bard, Cleric, Druid, Monk, Rogue, Warlock, Sorcerer, Wizard
+}
+
+/// Orden fijo de los atributos: FUE, DES, CON, INT, SAB, CAR.
+pub const STATS: u64 = 6
+pub const STR: u64 = 0
+pub const DEX: u64 = 1
+pub const CON: u64 = 2
+pub const INT: u64 = 3
+pub const WIS: u64 = 4
+pub const CHA: u64 = 5
+pub const POINTS: u64 = 27
+pub const NAME_MAX: u64 = 16
+
+pub fn races() -> Vec<Race> { [.Human, .Elf, .Dwarf, .Halfling, .Gnome, .HalfElf, .HalfOrc, .Dragonborn, .Tiefling] }
+
+pub fn callings() -> Vec<Calling> {
+    [.Barbarian, .Fighter, .Paladin, .Ranger, .Bard, .Cleric, .Druid, .Monk, .Rogue, .Warlock, .Sorcerer, .Wizard]
+}
+
+pub fn stat_short(i: u64) -> str {
+    match i { 0 => "FUE", 1 => "DES", 2 => "CON", 3 => "INT", 4 => "SAB", _ => "CAR" }
+}
+
+pub fn stat_long(i: u64) -> str {
+    match i { 0 => "FUERZA", 1 => "DESTREZA", 2 => "CONSTITUCIÓN", 3 => "INTELIGENCIA", 4 => "SABIDURÍA", _ => "CARISMA" }
+}
+
+pub struct RaceInfo {
+    name: str
+    bonus: Vec<u64>
+    /// Metros por turno, en décimas.
+    pace: u64
+    /// Vida que pierde por nivel.
+    frail: u64
+    /// Porcentaje de la carga normal.
+    load: u64
+    pros: Vec<str>
+    cons: Vec<str>
+}
+
+pub fn Race.info(r: Race) -> RaceInfo {
+    let base = RaceInfo { name: "", bonus: [0, 0, 0, 0, 0, 0], pace: 90, frail: 0, load: 100, pros: [], cons: [] }
+    match r {
+        .Human => RaceInfo {
+            name: "HUMANO", bonus: [1, 1, 1, 1, 1, 1]
+            pros: ["MEJORA EN TODO: SIRVE PARA CUALQUIER CLASE"]
+            cons: ["NO VE EN LA OSCURIDAD", "NINGÚN RASGO ESPECIAL"], ..base },
+        .Elf => RaceInfo {
+            name: "ELFO", bonus: [0, 2, 0, 0, 0, 0], frail: 1
+            pros: ["VE EN LA OSCURIDAD", "SENTIDOS AGUDOS", "RESISTE HECHIZOS DE ENCANTO"]
+            cons: ["CUERPO FRÁGIL: 1 DE VIDA MENOS POR NIVEL"], ..base },
+        .Dwarf => RaceInfo {
+            name: "ENANO", bonus: [0, 0, 2, 0, 0, 0], pace: 75
+            pros: ["VE EN LA OSCURIDAD", "RESISTE EL VENENO", "CONOCE LA PIEDRA Y LAS MINAS"]
+            cons: ["PASO LENTO: 7.5 METROS"], ..base },
+        .Halfling => RaceInfo {
+            name: "MEDIANO", bonus: [0, 2, 0, 0, 0, 0], pace: 75
+            pros: ["SUERTE: REPITE LOS PEORES DADOS", "VALIENTE ANTE EL MIEDO", "SE CUELA ENTRE ENEMIGOS"]
+            cons: ["PASO LENTO: 7.5 METROS", "TORPE CON ARMAS PESADAS"], ..base },
+        .Gnome => RaceInfo {
+            name: "GNOMO", bonus: [0, 0, 0, 2, 0, 0], pace: 75, load: 50
+            pros: ["VE EN LA OSCURIDAD", "RESISTE LA MAGIA MENTAL"]
+            cons: ["PASO LENTO: 7.5 METROS", "CARGA LA MITAD DE PESO"], ..base },
+        .HalfElf => RaceInfo {
+            name: "SEMIELFO", bonus: [0, 0, 0, 0, 0, 2]
+            pros: ["ELIGE OTROS DOS ATRIBUTOS CON +1", "VE EN LA OSCURIDAD", "DOS HABILIDADES ADICIONALES"]
+            cons: ["LAS NACIONES CERRADAS DESCONFÍAN AL INICIO"], ..base },
+        .HalfOrc => RaceInfo {
+            name: "SEMIORCO", bonus: [2, 0, 1, 0, 0, 0]
+            pros: ["VE EN LA OSCURIDAD", "GOLPES CRÍTICOS BRUTALES", "RESISTE UNA CAÍDA A 0 DE VIDA"]
+            cons: ["PEORES PRECIOS", "MAL RECIBIDO AL INICIO"], ..base },
+        .Dragonborn => RaceInfo {
+            name: "DRACÓNIDO", bonus: [2, 0, 0, 0, 0, 1]
+            pros: ["ALIENTO ELEMENTAL", "RESISTE SU PROPIO ELEMENTO"]
+            cons: ["NO VE EN LA OSCURIDAD", "SUS ARMADURAS CUESTAN MÁS"], ..base },
+        .Tiefling => RaceInfo {
+            name: "TIFLIN", bonus: [0, 0, 0, 1, 0, 2]
+            pros: ["VE EN LA OSCURIDAD", "RESISTE EL FUEGO", "MAGIA INNATA"]
+            cons: ["LOS TEMPLOS DESCONFÍAN AL INICIO"], ..base },
+    }
+}
+
+pub struct CallingInfo {
+    name: str
+    role: str
+    die: u64
+    /// Atributos clave. En el guerrero basta con uno.
+    keys: Vec<u64>
+    saves: Vec<u64>
+    /// Atributos de más a menos útil, para el reparto recomendado.
+    order: Vec<u64>
+    pro: str
+    con: str
+}
+
+pub fn Calling.info(c: Calling) -> CallingInfo {
+    match c {
+        .Barbarian => CallingInfo { name: "BÁRBARO", role: "DAÑO CUERPO A CUERPO Y AGUANTE", die: 12, keys: [STR], saves: [STR, CON]
+            order: [STR, CON, DEX, WIS, CHA, INT], pro: "LA MAYOR VIDA DEL JUEGO Y FURIA EN COMBATE", con: "SIN MAGIA Y CON POCO ALCANCE" },
+        .Fighter => CallingInfo { name: "GUERRERO", role: "COMBATIENTE VERSÁTIL", die: 10, keys: [STR, DEX], saves: [STR, CON]
+            order: [STR, CON, DEX, WIS, CHA, INT], pro: "DOMINA TODAS LAS ARMAS Y ARMADURAS", con: "POCOS RECURSOS FUERA DEL COMBATE" },
+        .Paladin => CallingInfo { name: "PALADÍN", role: "GUERRERO SAGRADO", die: 10, keys: [STR, CHA], saves: [WIS, CHA]
+            order: [STR, CHA, CON, WIS, DEX, INT], pro: "PELEA, CURA Y PROTEGE AL GRUPO", con: "NECESITA DOS ATRIBUTOS ALTOS" },
+        .Ranger => CallingInfo { name: "EXPLORADOR", role: "RASTREO Y NATURALEZA", die: 10, keys: [DEX, WIS], saves: [STR, DEX]
+            order: [DEX, WIS, CON, STR, INT, CHA], pro: "EL MEJOR GUÍA EN TIERRAS SALVAJES", con: "MENOS ÚTIL DENTRO DE LAS CIUDADES" },
+        .Bard => CallingInfo { name: "BARDO", role: "APOYO Y TRATO SOCIAL", die: 8, keys: [CHA], saves: [DEX, CHA]
+            order: [CHA, DEX, CON, WIS, INT, STR], pro: "INSPIRA AL GRUPO Y CONVENCE A CUALQUIERA", con: "HACE POCO DAÑO POR SU CUENTA" },
+        .Cleric => CallingInfo { name: "CLÉRIGO", role: "CURACIÓN Y MAGIA DIVINA", die: 8, keys: [WIS], saves: [WIS, CHA]
+            order: [WIS, CON, STR, CHA, DEX, INT], pro: "EL MEJOR SANADOR", con: "SU TEMPLO ESPERA LEALTAD" },
+        .Druid => CallingInfo { name: "DRUIDA", role: "MAGIA NATURAL", die: 8, keys: [WIS], saves: [INT, WIS]
+            order: [WIS, CON, DEX, INT, CHA, STR], pro: "SE TRANSFORMA EN ANIMALES", con: "NO USA ARMADURAS DE METAL" },
+        .Monk => CallingInfo { name: "MONJE", role: "COMBATE SIN ARMAS", die: 8, keys: [DEX, WIS], saves: [STR, DEX]
+            order: [DEX, WIS, CON, STR, INT, CHA], pro: "RÁPIDO Y PELIGROSO SIN EQUIPO", con: "FRÁGIL SI QUEDA RODEADO" },
+        .Rogue => CallingInfo { name: "PÍCARO", role: "SIGILO Y HABILIDADES", die: 8, keys: [DEX], saves: [DEX, INT]
+            order: [DEX, CON, INT, CHA, WIS, STR], pro: "ATAQUES FURTIVOS, CERRADURAS Y TRAMPAS", con: "DÉBIL EN UN CHOQUE DE FRENTE" },
+        .Warlock => CallingInfo { name: "BRUJO", role: "MAGIA POR PACTO", die: 8, keys: [CHA], saves: [WIS, CHA]
+            order: [CHA, CON, DEX, WIS, INT, STR], pro: "RECUPERA SU MAGIA CON DESCANSOS CORTOS", con: "MUY POCOS CONJUROS POR COMBATE" },
+        .Sorcerer => CallingInfo { name: "HECHICERO", role: "MAGIA INNATA", die: 6, keys: [CHA], saves: [CON, CHA]
+            order: [CHA, CON, DEX, WIS, INT, STR], pro: "MOLDEA SUS CONJUROS A VOLUNTAD", con: "POCA VIDA Y POCOS CONJUROS CONOCIDOS" },
+        .Wizard => CallingInfo { name: "MAGO", role: "MAGIA ESTUDIADA", die: 6, keys: [INT], saves: [INT, WIS]
+            order: [INT, CON, DEX, WIS, CHA, STR], pro: "EL REPERTORIO DE CONJUROS MÁS AMPLIO", con: "POCA VIDA Y SIN ARMADURA" },
+    }
+}
+
+/// Aspecto. Cada campo es una opción de 0 a `look_count` menos 1. No cambia las reglas.
+@derive(std.Json, Copy, Eq, Show) pub struct Look { skin: u64, build: u64, hair: u64, tint: u64, beard: u64, clothes: u64, hat: u64 }
+
+pub const TRAITS: u64 = 7
+
+pub fn look_count(i: u64) -> u64 {
+    match i { 0 => 4, 1 => 3, 2 => 6, 3 => 4, 4 => 4, 5 => 6, _ => 5 }
+}
+
+pub fn Look.get(k: Look, i: u64) -> u64 {
+    match i { 0 => k.skin, 1 => k.build, 2 => k.hair, 3 => k.tint, 4 => k.beard, 5 => k.clothes, _ => k.hat }
+}
+
+pub fn Look.with(k: Look, i: u64, v: u64) -> Look {
+    match i {
+        0 => Look { skin: v, ..k }, 1 => Look { build: v, ..k }, 2 => Look { hair: v, ..k }, 3 => Look { tint: v, ..k },
+        4 => Look { beard: v, ..k }, 5 => Look { clothes: v, ..k }, _ => Look { hat: v, ..k },
+    }
+}
+
+pub fn Look.valid(k: Look) -> bool {
+    for i in 0..TRAITS { if k.get(i) >= look_count(i) { return false } }
+    true
+}
+
+/// Ropa y tocado habituales de cada clase; se pueden cambiar.
+pub fn dress(k: Look, c: Calling) -> Look {
+    let (clothes, hat): (u64, u64) = match c {
+        .Barbarian => (4, 0), .Fighter => (3, 3), .Paladin => (3, 0), .Ranger => (2, 1), .Bard => (5, 2), .Cleric => (1, 0),
+        .Druid => (4, 0), .Monk => (0, 4), .Rogue => (2, 1), .Warlock => (1, 1), .Sorcerer => (5, 0), .Wizard => (1, 2),
+    }
+    Look { clothes, hat, ..k }
+}
+
+/// Rasgos habituales de cada raza.
+pub fn natural(k: Look, r: Race) -> Look {
+    let (skin, build, hair, tint, beard): (u64, u64, u64, u64, u64) = match r {
+        .Human => (1, 1, 1, 1, 0), .Elf => (0, 0, 2, 2, 0), .Dwarf => (1, 2, 1, 3, 3), .Halfling => (1, 1, 4, 1, 0), .Gnome => (1, 1, 5, 2, 2),
+        .HalfElf => (0, 1, 3, 1, 0), .HalfOrc => (2, 2, 3, 0, 0), .Dragonborn => (1, 2, 0, 0, 0), .Tiefling => (2, 1, 2, 0, 0),
+    }
+    Look { skin, build, hair, tint, beard, ..k }
+}
+
+/// `base` son los atributos antes de la raza; `extra`, los dos +1 que elige el semielfo.
+@derive(std.Json, Eq, Show) pub struct Hero { name: str, race: Race, calling: Calling, level: u64, base: Vec<u64>, extra: Vec<u64>, look: Look }
+
+/// Reparto 15, 14, 13, 12, 10, 8 según lo que más usa la clase. Gasta justo los 27 puntos.
+pub fn advised(c: Calling) -> Vec<u64> {
+    let out = Vec.filled<u64>(STATS, 8u64)
+    let set: Vec<u64> = [15, 14, 13, 12, 10, 8]
+    let order = c.info().order
+    for i in 0..STATS { out[order[i]] = set[i] }
+    out
+}
+
+pub fn Hero.new() -> Hero {
+    Hero { name: "", race: .Human, calling: .Fighter, level: 1, base: advised(.Fighter), extra: [], look: dress(natural(Look { skin: 0, build: 0, hair: 0, tint: 0, beard: 0, clothes: 0, hat: 0 }, .Human), .Fighter) }
+}
+
+/// Puntos que cuesta llegar a un valor de 8 a 15.
+pub fn price(v: u64) -> u64 requires v >= 8 && v <= 15 {
+    if v <= 13 { v - 8 } else if v == 14 { 7 } else { 9 }
+}
+
+pub fn Hero.spent(h: Hero) -> u64 {
+    let n: u64 = 0
+    for v in h.base { n += price(v) }
+    n
+}
+
+pub fn Hero.bonus(h: Hero, i: u64) -> u64 {
+    h.race.info().bonus[i] + (if h.extra.contains(i) { 1 } else { 0 })
+}
+
+pub fn Hero.total(h: Hero, i: u64) -> u64 { h.base[i] + h.bonus(i) }
+
+/// Modificador: 10 y 11 dan 0, y cada dos puntos suman o restan 1.
+pub fn modifier(v: u64) -> i64 { (v / 2).to_i64() - 5 }
+
+pub fn Hero.life(h: Hero) -> u64 {
+    let die = h.calling.info().die.to_i64()
+    let each = modifier(h.total(CON)) - h.race.info().frail.to_i64()
+    let n: i64 = std.num.max(die + each, 1)
+    // Después del primer nivel se gana la media del dado.
+    for _ in 1..h.level { n += std.num.max(die / 2 + 1 + each, 1) }
+    n.to_u64()
+}
+
+pub fn Hero.armor(h: Hero) -> i64 { 10 + modifier(h.total(DEX)) }
+
+/// Kilos que puede cargar.
+pub fn Hero.load(h: Hero) -> u64 { h.total(STR) * 7 * h.race.info().load / 100 }
+
+@derive(Copy, Eq, Show) pub enum Fit { Good, Fair, Hard }
+
+/// Cuánto ayuda la raza a los atributos clave de la clase. Solo informa: nunca bloquea.
+pub fn Hero.fit(h: Hero) -> Fit {
+    let sum: u64 = 0
+    let top: u64 = 0
+    for k in h.calling.info().keys {
+        sum += h.bonus(k)
+        top = std.num.max(top, h.bonus(k))
+    }
+    let n = if h.calling == Calling.Fighter { top } else { sum }
+    if n >= 2 { .Good } else if n == 1 { .Fair } else { .Hard }
+}
+
+/// Atributos a los que el semielfo puede sumar +1: todos menos carisma.
+pub fn Hero.extra_ok(h: Hero) -> bool {
+    if h.race != Race.HalfElf { return h.extra.len() == 0 }
+    h.extra.len() == 2 && h.extra[0] != h.extra[1] && h.extra[0] < CHA && h.extra[1] < CHA
+}
+
+pub fn Hero.valid(h: Hero) -> bool {
+    if h.base.len() != STATS || h.level < 1 || h.level > 20 { return false }
+    for v in h.base { if v < 8 || v > 15 { return false } }
+    let letters: u64 = 0
+    for _c: u32 in h.name.chars() { letters += 1 }
+    h.look.valid() && h.spent() <= POINTS && h.extra_ok() && letters >= 1 && letters <= NAME_MAX && h.name.trim() == h.name
+}
+
+/// Letra admitida en un nombre, ya en mayúscula.
+pub fn letter(c: u32) -> Option<str> {
+    let up = if (c >= 97 && c <= 122) || (c >= 0xE0 && c <= 0xFE) { c - 32 } else { c }
+    if up >= 65 && up <= 90 {
+        let all = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        let i = up.to_u64() - 65
+        return .Some(all[i..i + 1].clone())
+    }
+    match up {
+        0xC1 => .Some("Á"), 0xC9 => .Some("É"), 0xCD => .Some("Í"), 0xD3 => .Some("Ó"), 0xDA => .Some("Ú"),
+        0xD1 => .Some("Ñ"), 32 => .Some(" "), 45 => .Some("-"),
+        _ => .None,
+    }
+}

@@ -2,23 +2,14 @@ namespace bnd
 
 /// Ventana del sistema. La implementación está en `platform/`.
 extern service Window {
-    fn open(w: i32, h: i32, scale: i32) -> i32 = "bnd_open"
+    fn open(w: i32, h: i32, scale: i32, full: i32) -> i32 = "bnd_open"
+    fn mode(scale: i32, full: i32) = "bnd_mode"
     fn present(px: [u32]) = "bnd_present"
     fn poll() -> i32 = "bnd_poll"
     fn sleep(ms: i32) = "bnd_sleep"
 }
 
-const SAVE_PATH: str = "partida.json"
 const MAX_SEED: u64 = 999999999
-
-/// Lo que se guarda: cómo crear el mundo y lo que cambió el jugador, no el mundo entero.
-@derive(std.Json, Copy, Eq, Show) pub struct Save {
-    generator: u64
-    setup: bnd.world.Setup
-    camera: bnd.render.Camera
-    nation: u64
-    town: u64
-}
 
 /// Mundo abierto junto con lo que se calcula una sola vez a partir de él.
 struct Session { world: bnd.world.World, shades: Vec<f64> }
@@ -29,28 +20,21 @@ fn Session.new(setup: bnd.world.Setup) -> Session {
     Session { world, shades }
 }
 
-/// Partida guardada, si existe y este programa puede reproducir su mundo.
-pub fn load() -> Option<Save> needs { std.sys.Fs } {
-    let found: Option<Save> = try { std.json.decode<Save>(std.sys.Fs.read_text(SAVE_PATH)?)? }
-    if found is .Some(s) && s.generator == bnd.world.GENERATOR && s.setup.valid() && s.camera.zoom <= 2 {
-        .Some(s)
-    } else { .None }
-}
-
-pub fn store(s: Save) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.write_text(SAVE_PATH, std.json.encode(s))?
-}
-
-/// Partida nueva, mirando al pueblo inicial.
-fn begin(w: bnd.world.World) -> Save {
+/// Lleva la vista al pueblo inicial.
+fn go_home(mut s: bnd.saves.Save, w: bnd.world.World) {
     let t = w.settlements[w.start]
-    Save {
-        generator: bnd.world.GENERATOR
-        setup: w.setup
-        camera: bnd.render.Camera.facing(w.land.dirs[t.cell], 0)
-        nation: t.nation
-        town: w.start
+    s.camera = bnd.render.Camera.facing(w.land.dirs[t.cell], s.camera.zoom)
+    s.nation = t.nation
+    s.town = w.start
+}
+
+fn begin(w: bnd.world.World) -> bnd.saves.Save {
+    let s = bnd.saves.Save {
+        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None
+        camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
     }
+    go_home(mut s, w)
+    s
 }
 
 /// Cambia la fila `row` de la pantalla de creación, siempre dentro de los límites.
@@ -66,93 +50,104 @@ pub fn adjust(s: bnd.world.Setup, row: u64, up: bool) -> bnd.world.Setup {
     out
 }
 
-pub fn main() fails { std.sys.IoError } {
-    provide { std.sys.Host, Window } {
-        let setup = bnd.world.Setup { seed: 1, continents: 4, min_nations: 6, max_nations: 12 }
-        let game: Option<Session> = .None
-        let save = Save {
-            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0
-            camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
-        }
-        if load() is .Some(s) {
-            let g = Session.new(s.setup)
-            // Un archivo editado a mano puede señalar un lugar inexistente.
-            save = if s.town < g.world.settlements.len() && g.world.settlements[s.town].nation == s.nation { s } else { begin(g.world) }
-            setup = s.setup
-            game = .Some(move g)
-        }
-        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
-        if Window.open(bnd.render.W.to_i32(), bnd.render.H.to_i32(), 2) == 0 {
-            std.sys.Stdio.eprintln("no se pudo abrir la ventana")
-            return
-        }
-        let note = ""
-        let row: u64 = 0
-        let creating = game.is_none()
-        let stale = true
-        while true {
-            let key = Window.poll()
-            if key == -1 { break }
-            if key == 0 {
-                if stale {
-                    if creating { bnd.render.create(mut px, setup, row, false) }
-                    else if game is .Some(g) {
-                        bnd.render.map(mut px, g.world, g.shades, save.camera, save.nation, save.town, note)
-                    }
-                    stale = false
-                }
-                Window.present(px)
-                Window.sleep(15)
-            } else if creating {
-                stale = true
-                if key == 27 { if game.is_none() { break }; creating = false }
-                else if key == 38 { row = (row + 3) % 4 }
-                else if key == 40 { row = (row + 1) % 4 }
-                else if key == 37 || key == 39 { setup = adjust(setup, row, key == 39) }
-                else if key == 82 { setup.seed = bnd.sim.mix(std.time.wall_ns().to_u64()) % 1000000 }
-                else if key == 8 && row == 0 { setup.seed = setup.seed / 10 }
-                else if row == 0 && ((key >= 48 && key <= 57) || (key >= 96 && key <= 105)) {
-                    let next = setup.seed * 10 + (key % 48).to_u64()
-                    if next <= MAX_SEED { setup.seed = next }
-                }
-                else if key == 13 {
-                    bnd.render.create(mut px, setup, row, true)
-                    Window.present(px)
-                    let g = Session.new(setup)
-                    save = begin(g.world)
-                    game = .Some(move g)
-                    creating = false
-                    note = ""
-                }
-            } else if game is .Some(g) {
-                stale = true
-                note = ""
-                let step = if save.camera.zoom == 0 { 0.08 } else if save.camera.zoom == 1 { 0.04 } else { 0.02 }
-                if key == 27 { break }
-                else if key == 37 { save.camera.yaw += step }
-                else if key == 39 { save.camera.yaw -= step }
-                else if key == 38 { save.camera.pitch = std.num.max(save.camera.pitch - step, -1.5) }
-                else if key == 40 { save.camera.pitch = std.num.min(save.camera.pitch + step, 1.5) }
-                else if key == 90 { save.camera.zoom = std.num.min(save.camera.zoom + 1, 2) }
-                else if key == 88 { if save.camera.zoom > 0 { save.camera.zoom -= 1 } }
-                else if key == 9 {
-                    save.nation = (save.nation + 1) % g.world.nations.len()
-                    save.town = g.world.nations[save.nation].towns[0]
-                    save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[save.town].cell], save.camera.zoom)
-                }
-                else if key == 65 {
-                    let towns = g.world.nations[save.nation].towns.clone()
-                    save.town = towns[(save.town - towns[0] + 1) % towns.len()]
-                    save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[save.town].cell], save.camera.zoom)
-                }
-                else if key == 73 {
-                    let zoom = save.camera.zoom
-                    save = begin(g.world)
-                    save.camera.zoom = zoom
-                }
-                else if key == 71 { store(save)?; note = "GUARDADO" }
-                else if key == 78 { creating = true }
-            }
-        }
+/// Siguiente o anterior en una lista circular.
+fn turn(at: u64, n: u64, forward: bool) -> u64 requires n > 0 { (at + (if forward { 1 } else { n - 1 })) % n }
+
+pub fn next_race(h: bnd.hero.Hero, forward: bool) -> bnd.hero.Race {
+    let all = bnd.hero.races()
+    for i in 0..all.len() { if all[i] == h.race { return all[turn(i, all.len(), forward)] } }
+    h.race
+}
+
+pub fn next_calling(h: bnd.hero.Hero, forward: bool) -> bnd.hero.Calling {
+    let all = bnd.hero.callings()
+    for i in 0..all.len() { if all[i] == h.calling { return all[turn(i, all.len(), forward)] } }
+    h.calling
+}
+
+/// Sube o baja un atributo si los límites y los puntos lo permiten.
+pub fn nudge(mut h: bnd.hero.Hero, row: u64, up: bool) {
+    let v: u64 = h.base[row]
+    if up && v < 15 && h.spent() - bnd.hero.price(v) + bnd.hero.price(v + 1) <= bnd.hero.POINTS { h.base[row] = v + 1 }
+    if !up && v > 8 { h.base[row] = v - 1 }
+}
+
+/// Pone o quita uno de los dos +1 del semielfo.
+pub fn toggle_extra(mut h: bnd.hero.Hero, row: u64) {
+    if h.race != bnd.hero.Race.HalfElf || row == bnd.hero.CHA { return }
+    if h.extra.contains(row) { h.extra.retain() { x => x != row } }
+    else if h.extra.len() < 2 { h.extra.push(row) }
+}
+
+/// Paso del creador: raza, clase, aspecto, atributos, nombre y ficha. `feature` es la fila del aspecto.
+struct Builder { hero: bnd.hero.Hero, step: u64, row: u64, feature: u64, close: bool }
+
+fn Builder.new() -> Builder { Builder { hero: bnd.hero.Hero.new(), step: 0, row: 0, feature: 0, close: false } }
+
+@derive(Copy, Eq) enum Outcome { Stay, Back, Done }
+
+/// Aplica una tecla al creador.
+fn Builder.press(mut b: Builder, key: i32, now: u64) -> Outcome {
+    if key == 27 {
+        if b.step == 0 { return .Back }
+        b.step -= 1
+        return .Stay
     }
+    if key == 90 && b.step != 4 { b.close = !b.close; return .Stay }
+    if b.step == 0 {
+        if key == 38 || key == 40 { 
+            b.hero.race = next_race(b.hero, key == 40)
+            b.hero.extra.clear()
+            b.hero.look = bnd.hero.natural(b.hero.look, b.hero.race)
+        }
+        else if key == 13 { b.step = 1 }
+    } else if b.step == 1 {
+        if key == 38 || key == 40 {
+            b.hero.calling = next_calling(b.hero, key == 40)
+            b.hero.base = bnd.hero.advised(b.hero.calling)
+            b.hero.look = bnd.hero.dress(b.hero.look, b.hero.calling)
+        } else if key == 13 { b.step = 2 }
+    } else if b.step == 2 {
+        if key == 38 || key == 40 { b.feature = turn(b.feature, bnd.hero.TRAITS, key == 40) }
+        else if key == 37 || key == 39 {
+            b.hero.look = b.hero.look.with(b.feature, turn(b.hero.look.get(b.feature), bnd.hero.look_count(b.feature), key == 39))
+        } else if key == 82 {
+            let r = bnd.sim.Rng.new(now)
+            for i in 0..bnd.hero.TRAITS { b.hero.look = b.hero.look.with(i, r.pick(bnd.hero.look_count(i))) }
+        } else if key == 13 { b.step = 3 }
+    } else if b.step == 3 {
+        if key == 38 || key == 40 { b.row = turn(b.row, bnd.hero.STATS, key == 40) }
+        else if key == 37 || key == 39 { nudge(mut b.hero, b.row, key == 39) }
+        else if key == 69 { toggle_extra(mut b.hero, b.row) }
+        else if key == 82 { b.hero.base = bnd.hero.advised(b.hero.calling) }
+        else if key == 13 && b.hero.extra_ok() { b.step = 4 }
+    } else if b.step == 4 {
+        if key == 9 {
+            let r = bnd.sim.Rng.new(now)
+            b.hero.name = bnd.names.person(mut r, r.pick(4))
+        } else if key == 8 {
+            let end: u64 = 0
+            let at: u64 = 0
+            for c: u32 in b.hero.name.chars() { end = at; at += if c < 128 { 1 } else { 2 } }
+            b.hero.name = b.hero.name[0..end].clone()
+        } else if key > 65536 {
+            if bnd.hero.letter((key - 65536).to_u32()) is .Some(l) {
+                let room = bnd.render.width(b.hero.name) < (bnd.hero.NAME_MAX * 6).to_i64()
+                if room && !(l == " " && b.hero.name.len() == 0) { b.hero.name.push(l) }
+            }
+        } else if key == 13 {
+            b.hero.name = b.hero.name.trim()
+            if b.hero.valid() { b.step = 5 }
+        }
+    } else if key == 13 { return .Done }
+    .Stay
+}
+
+fn Builder.show(b: Builder, mut px: [u32], place: str, l: bnd.lang.Lang) {
+    if b.step == 0 { bnd.sheet.pick_race(mut px, b.hero, b.close, l) }
+    else if b.step == 1 { bnd.sheet.pick_calling(mut px, b.hero, b.close, l) }
+    else if b.step == 2 { bnd.sheet.pick_look(mut px, b.hero, b.feature, b.close, l) }
+    else if b.step == 3 { bnd.sheet.pick_stats(mut px, b.hero, b.row, b.close, l) }
+    else if b.step == 4 { bnd.sheet.pick_name(mut px, b.hero, l) }
+    else { bnd.sheet.card(mut px, b.hero, place, true, b.close, l) }
 }

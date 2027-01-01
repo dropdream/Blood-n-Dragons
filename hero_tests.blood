@@ -1,0 +1,55 @@
+namespace bnd.hero
+
+fn make(r: Race, c: Calling) -> Hero {
+    Hero { name: "ÑUÑO", race: r, calling: c, level: 1, base: advised(c), extra: if r == Race.HalfElf { [DEX, CON] } else { [] }, look: dress(natural(Hero.new().look, r), c) }
+}
+
+test "las 108 combinaciones son válidas" {
+    let n: u64 = 0
+    for r in races() {
+        for c in callings() {
+            let h = make(r, c)
+            assert h.valid()
+            assert h.spent() == POINTS
+            assert h.life() >= 1
+            n += 1
+        }
+    }
+    assert n == 108
+}
+
+test "las cuentas coinciden con las reglas" {
+    let h = make(.Dwarf, .Barbarian)
+    assert h.total(CON) == 16
+    assert h.life() == 15
+    assert make(.Elf, .Wizard).life() == 7
+    assert make(.Human, .Wizard).life() == 8
+    assert modifier(8) == -1
+    assert modifier(15) == 2
+    assert make(.Gnome, .Fighter).load() == 52
+    assert Hero { level: 2, ..make(.Dwarf, .Barbarian) }.life() == 25
+}
+
+test "el encaje avisa pero no bloquea" {
+    assert make(.Halfling, .Rogue).fit() == Fit.Good
+    assert make(.Human, .Wizard).fit() == Fit.Fair
+    assert make(.Gnome, .Barbarian).fit() == Fit.Hard
+    assert make(.Gnome, .Barbarian).valid()
+}
+
+test "se rechazan fichas imposibles" {
+    let h = make(.Human, .Fighter)
+    assert !Hero { base: [15, 15, 15, 15, 15, 15], ..h.clone() }.valid()
+    assert !Hero { base: [20, 8, 8, 8, 8, 8], ..h.clone() }.valid()
+    assert !Hero { extra: [0, 1], ..h.clone() }.valid()
+    assert !Hero { look: h.look.with(5, 6), ..h.clone() }.valid()
+    assert !Hero { name: "", ..h.clone() }.valid()
+    assert !Hero { extra: [1, 1], ..make(.HalfElf, .Bard) }.valid()
+}
+
+test "los nombres admiten eñes y tildes" {
+    assert letter(0xF1) == Option.Some("Ñ")
+    assert letter(0xE1) == Option.Some("Á")
+    assert letter(122) == Option.Some("Z")
+    assert letter(49).is_none()
+}

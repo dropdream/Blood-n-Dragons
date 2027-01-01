@@ -10,6 +10,11 @@ static int g_closed, g_w, g_h, g_head, g_tail;
 static int g_keys[KEY_CAP];
 static const uint32_t *g_px; /* solo válido durante bnd_present */
 
+static void push(int k) {
+    int next = (g_tail + 1) % KEY_CAP;
+    if (next != g_head) { g_keys[g_tail] = k; g_tail = next; }
+}
+
 static void blit(HDC dc) {
     RECT r;
     GetClientRect(g_wnd, &r);
@@ -31,17 +36,43 @@ static void blit(HDC dc) {
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CLOSE: g_closed = 1; return 0;
-    case WM_KEYDOWN: {
-        int next = (g_tail + 1) % KEY_CAP;
-        if (next != g_head) { g_keys[g_tail] = (int)wp; g_tail = next; }
+    case WM_KEYDOWN:
+        /* Confirmar, volver y borrar no se repiten al mantener la tecla. */
+        if ((lp & (1 << 30)) && (wp == VK_RETURN || wp == VK_ESCAPE || wp == VK_DELETE)) return 0;
+        push((int)wp);
         return 0;
-    }
+    case WM_CHAR: push(0x10000 + (int)wp); return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
 }
 
-int32_t bnd_open(int32_t w, int32_t h, int32_t scale) {
+/* Tamaño de la ventana en múltiplos de la imagen, o pantalla completa sin bordes. */
+void bnd_mode(int32_t scale, int32_t full) {
+    MONITORINFO mi = {sizeof mi};
+    GetMonitorInfoW(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi);
+    RECT r = mi.rcMonitor;
+    DWORD style = WS_POPUP;
+    if (!full) {
+        RECT area = mi.rcWork;
+        style = WS_OVERLAPPEDWINDOW;
+        /* Si no cabe en la pantalla, se usa el mayor tamaño que quepa. */
+        for (;; scale--) {
+            SetRect(&r, 0, 0, g_w * scale, g_h * scale);
+            AdjustWindowRect(&r, style, FALSE);
+            if (scale <= 1 || (r.right - r.left <= area.right - area.left && r.bottom - r.top <= area.bottom - area.top)) break;
+        }
+        int w = r.right - r.left, h = r.bottom - r.top;
+        int x = area.left + (area.right - area.left - w) / 2, y = area.top + (area.bottom - area.top - h) / 2;
+        SetRect(&r, x, y, x + w, y + h);
+    }
+    SetWindowLongPtrW(g_wnd, GWL_STYLE, style | WS_VISIBLE);
+    SetWindowPos(g_wnd, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_FRAMECHANGED);
+    InvalidateRect(g_wnd, NULL, TRUE);
+}
+
+int32_t bnd_open(int32_t w, int32_t h, int32_t scale, int32_t full) {
     WNDCLASSW c = {0};
+    SetProcessDPIAware(); /* sin esto, Windows estira la imagen y la emborrona */
     c.lpfnWndProc = proc;
     c.hInstance = GetModuleHandleW(NULL);
     c.lpszClassName = L"BloodNDragons";
@@ -49,12 +80,13 @@ int32_t bnd_open(int32_t w, int32_t h, int32_t scale) {
     c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     if (!RegisterClassW(&c)) return 0;
     g_w = w; g_h = h;
-    RECT r = {0, 0, w * scale, h * scale};
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    g_wnd = CreateWindowExW(0, c.lpszClassName, L"Blood-n-Dragons", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
-                            NULL, NULL, c.hInstance, NULL);
-    return g_wnd != NULL;
+    g_wnd = CreateWindowExW(0, c.lpszClassName, L"Blood-n-Dragons", WS_OVERLAPPEDWINDOW,
+                            CW_USEDEFAULT, CW_USEDEFAULT, w, h, NULL, NULL, c.hInstance, NULL);
+    if (!g_wnd) return 0;
+    bnd_mode(scale, full);
+    ShowWindow(g_wnd, SW_SHOW);
+    SetForegroundWindow(g_wnd);
+    return 1;
 }
 
 void bnd_present(const uint32_t *px, size_t n) {
@@ -66,7 +98,7 @@ void bnd_present(const uint32_t *px, size_t n) {
     ReleaseDC(g_wnd, dc);
 }
 
-/* Código virtual de la tecla, 0 si no hay ninguna, -1 si se cerró la ventana. */
+/* Código virtual de la tecla; 0x10000 más el carácter cuando se escribe texto; 0 si no hay ninguna, -1 si se cerró la ventana. */
 int32_t bnd_poll(void) {
     MSG m;
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }

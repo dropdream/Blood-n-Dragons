@@ -1,0 +1,110 @@
+namespace bnd
+
+fn keys(mut a: App, list: [i32]) needs { std.sys.Fs } { for k in list { a.press(k, 7) } }
+
+/// Crea el mundo más pequeño y un personaje llamado "A".
+fn start(mut a: App) needs { std.sys.Fs } {
+    a.setup = bnd.world.Setup { seed: 3, continents: 1, min_nations: 1, max_nations: 1 }
+    keys(mut a, [13, 13, 13])
+    assert a.task == Task.Create
+    a.work()
+    assert a.mode == Mode.Build
+    keys(mut a, [13, 13, 13, 13, 65536 + 65, 13, 13])
+    assert a.mode == Mode.Map
+}
+
+test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        assert a.unsaved
+        // Ficha y guardar.
+        keys(mut a, [80])
+        assert a.mode == Mode.Card
+        keys(mut a, [27, 71])
+        assert a.note == "GUARDADO"
+        assert !a.unsaved
+        assert a.slot == Option.Some(1)
+        let b = App.new(bnd.options.load())
+        keys(mut b, [40, 13])
+        assert b.mode == Mode.Saves
+        assert b.entries.len() == 1
+        keys(mut b, [13])
+        assert b.task == Task.Open(1)
+        b.work()
+        assert b.mode == Mode.Map
+        assert b.save == a.save
+        // Borrar pide la tecla dos veces.
+        keys(mut b, [27, 40, 40, 13, 46])
+        assert b.entries.len() == 1
+        keys(mut b, [46])
+        assert b.entries.len() == 0
+        assert b.unsaved
+    }
+}
+
+test "salir con cambios sin guardar pide confirmación" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        keys(mut a, [27, 38, 13])
+        assert !a.quit
+        // Moverse anula el aviso.
+        keys(mut a, [38, 40, 13])
+        assert !a.quit
+        keys(mut a, [13])
+        assert a.quit
+    }
+}
+
+test "una partida dañada no se abre" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("partida.json", "{roto")?
+        let a = App.new(bnd.options.load())
+        keys(mut a, [40, 13, 13])
+        assert a.task == Task.None
+        assert a.note == "DAÑADA O ANTIGUA"
+    }
+}
+
+test "las opciones se cambian y se conservan" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        // Idioma: inglés.
+        keys(mut a, [40, 40, 13, 40, 40, 13, 40, 13, 27])
+        assert a.options.lang == bnd.lang.Lang.En
+        // Ventana: un tamaño más y pantalla completa.
+        keys(mut a, [13, 39, 40, 13, 27])
+        assert a.resize
+        assert a.options.scale == 3
+        assert a.options.full
+        // Teclas: la acción 0 no acepta una tecla ocupada ni una reservada, y sí la B.
+        keys(mut a, [38, 38, 13, 13, 65, 13])
+        assert a.capture
+        assert a.options.keys[0] == 9
+        keys(mut a, [66])
+        assert !a.capture
+        assert a.options.keys[0] == 66
+        assert bnd.options.load() == a.options
+        std.sys.write_text("opciones.json", "{}")?
+        assert bnd.options.load() == bnd.options.Options.standard()
+    }
+}
+
+test "todas las pantallas se dibujan en los dos idiomas" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        a.lines = bnd.credits.lines(a.options.lang)
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        for lang in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            a.options.lang = lang
+            for m in [Mode.Main, Mode.New, Mode.Saves, Mode.Options, Mode.Window, Mode.Sound, Mode.Lang, Mode.Keys, Mode.Credits, Mode.Setup, Mode.Map, Mode.Card] {
+                a.go(m, 0)
+                a.show(mut px)
+            }
+            a.go(.Build, 0)
+            for step in 0u64..6 { a.build.step = step; a.show(mut px) }
+        }
+    }
+}

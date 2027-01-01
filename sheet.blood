@@ -1,0 +1,256 @@
+/// Pantallas del creador de personaje y ficha.
+namespace bnd.sheet
+
+const INK: u32 = bnd.render.INK
+const GREY: u32 = bnd.render.GREY
+const DIM: u32 = bnd.render.DIM
+const RED: u32 = bnd.render.RED
+const MID: i64 = 128
+/// Ancho útil de la columna central.
+const COLUMN: i64 = 210
+
+fn say(mut px: [u32], s: str, x: i64, y: i64, color: u32) { bnd.render.text(mut px, s, x, y, color) }
+
+/// Escribe `s` partiendo por palabras y devuelve la altura de la línea siguiente.
+fn wrap(mut px: [u32], s: str, x: i64, y0: i64, color: u32) -> i64 {
+    let y = y0
+    let row = ""
+    for w in s.split(" ") {
+        let longer = if row.len() == 0 { w.clone() } else { "$row $w" }
+        if bnd.render.width(longer) > COLUMN && row.len() > 0 {
+            say(mut px, row, x, y, color)
+            y += 11
+            row = w.clone()
+        } else { row = longer }
+    }
+    say(mut px, row, x, y, color)
+    y + 11
+}
+
+pub fn signed(n: i64) -> str { if n >= 0 { "+$n" } else { "$n" } }
+
+fn base(mut px: [u32], step: u64, help: str, l: bnd.lang.Lang) {
+    for i in 0..bnd.render.W * bnd.render.H { px[i] = bnd.render.NIGHT }
+    let names: Vec<str> = ["RAZA", "CLASE", "ASPECTO", "ATRIBUTOS", "NOMBRE", "FICHA"]
+    let x: i64 = 14
+    for i in 0..names.len() {
+        say(mut px, l.t(names[i]), x, 12, if i == step { RED } else if i < step { GREY } else { DIM })
+        x += bnd.render.width(l.t(names[i])) + 18
+    }
+    bnd.render.line(mut px, 14.0, 25.0, 466.0, 25.0, DIM)
+    say(mut px, l.t(help), 14, 256, GREY)
+}
+
+fn figure(mut px: [u32], h: bnd.hero.Hero, close: bool) {
+    bnd.portrait.draw(mut px, h, 342, 38, close)
+    if close {
+        // Marco de fotografía.
+        for k in 0i64..2 {
+            let a = 340 + k * 133
+            bnd.render.fill(mut px, a, 36, a + 1, 240, GREY)
+            let b = 36 + k * 203
+            bnd.render.fill(mut px, 340, b, 474, b + 1, GREY)
+        }
+    }
+}
+
+fn portrait(mut px: [u32], h: bnd.hero.Hero, close: bool, l: bnd.lang.Lang) {
+    figure(mut px, h, close)
+    let s = l.t(if close { "Z: CUERPO ENTERO" } else { "Z: RETRATO" })
+    say(mut px, s, 408 - bnd.render.width(s) / 2, 243, DIM)
+}
+
+fn choices(mut px: [u32], names: [str], at: u64, gap: i64) {
+    for i in 0..names.len() {
+        let y = 42 + i.to_i64() * gap
+        say(mut px, names[i], 26, y, if i == at { RED } else { GREY })
+        if i == at { bnd.render.disc(mut px, 17.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
+    }
+}
+
+fn bonus_text(h: bnd.hero.Hero, l: bnd.lang.Lang) -> str {
+    let b = h.race.info().bonus
+    if h.race == bnd.hero.Race.Human { return l.t("+1 A TODOS LOS ATRIBUTOS") }
+    let out = ""
+    for i in 0..bnd.hero.STATS {
+        if b[i] > 0 {
+            if out.len() > 0 { out.push("   ") }
+            out.push("+${b[i]} ${l.t(bnd.hero.stat_long(i))}")
+        }
+    }
+    out
+}
+
+fn points(mut px: [u32], title: str, list: [str], y0: i64, color: u32, l: bnd.lang.Lang) -> i64 {
+    say(mut px, l.t(title), MID, y0, DIM)
+    let y = y0 + 13
+    for s in list {
+        say(mut px, "-", MID, y, color)
+        y = wrap(mut px, l.t(s), MID + 10, y, color) + 2
+    }
+    y + 5
+}
+
+pub fn pick_race(mut px: [u32], h: bnd.hero.Hero, close: bool, l: bnd.lang.Lang) {
+    base(mut px, 0, "ARRIBA, ABAJO: ELEGIR   ENTRAR: SEGUIR   ESC: VOLVER", l)
+    let names: Vec<str> = []
+    let at: u64 = 0
+    for r in bnd.hero.races() {
+        if r == h.race { at = names.len() }
+        names.push(l.t(r.info().name))
+    }
+    choices(mut px, names, at, 18)
+    let info = h.race.info()
+    say(mut px, l.t(info.name), MID, 42, RED)
+    let y = wrap(mut px, bonus_text(h, l), MID, 56, INK) + 6
+    y = points(mut px, "A FAVOR", info.pros, y, INK, l)
+    y = points(mut px, "EN CONTRA", info.cons, y, RED, l)
+    say(mut px, "${l.t("PASO")}: ${info.pace / 10}.${info.pace % 10} ${l.t("METROS")}", MID, y, GREY)
+    portrait(mut px, h, close, l)
+}
+
+fn join_stats(list: [u64], between: str, l: bnd.lang.Lang) -> str {
+    let out = ""
+    for i in 0..list.len() {
+        if i > 0 { out.push(between) }
+        out.push(l.t(bnd.hero.stat_long(list[i])))
+    }
+    out
+}
+
+pub fn fit_label(f: bnd.hero.Fit) -> str {
+    match f { .Good => "BUENO", .Fair => "NORMAL", .Hard => "DIFÍCIL" }
+}
+
+pub fn pick_calling(mut px: [u32], h: bnd.hero.Hero, close: bool, l: bnd.lang.Lang) {
+    base(mut px, 1, "ARRIBA, ABAJO: ELEGIR   ENTRAR: SEGUIR   ESC: VOLVER", l)
+    let names: Vec<str> = []
+    let at: u64 = 0
+    for c in bnd.hero.callings() {
+        if c == h.calling { at = names.len() }
+        names.push(l.t(c.info().name))
+    }
+    choices(mut px, names, at, 16)
+    let info = h.calling.info()
+    say(mut px, l.t(info.name), MID, 42, RED)
+    let y = wrap(mut px, l.t(info.role), MID, 56, INK) + 6
+    y = points(mut px, "A FAVOR", [info.pro.clone()], y, INK, l)
+    y = points(mut px, "EN CONTRA", [info.con.clone()], y, RED, l)
+    say(mut px, "${l.t("DADO DE VIDA")}: D${info.die}", MID, y, GREY)
+    let either = if h.calling == bnd.hero.Calling.Fighter { " ${l.t("O")} " } else { " ${l.t("Y")} " }
+    y = wrap(mut px, "${l.t("CLAVE")}: ${join_stats(info.keys, either, l)}", MID, y + 13, GREY) + 2
+    y = wrap(mut px, "${l.t("SALVACIONES")}: ${join_stats(info.saves, ", ", l)}", MID, y, GREY) + 8
+    let fit = h.fit()
+    say(mut px, "${l.t("ENCAJE CON")} ${l.t(h.race.info().name)}: ${l.t(fit_label(fit))}", MID, y, if fit == bnd.hero.Fit.Hard { RED } else { INK })
+    if fit == bnd.hero.Fit.Hard { say(mut px, l.t("PUEDES ELEGIRLA IGUALMENTE."), MID, y + 12, GREY) }
+    portrait(mut px, h, close, l)
+}
+
+pub fn trait_name(i: u64) -> str {
+    match i { 0 => "PIEL", 1 => "COMPLEXIÓN", 2 => "PEINADO", 3 => "COLOR DE PELO", 4 => "BARBA", 5 => "ROPA", _ => "TOCADO" }
+}
+
+pub fn trait_value(i: u64, v: u64) -> str {
+    let all: Vec<str> = match i {
+        0 => ["CLARA", "MEDIA", "MORENA", "OSCURA"],
+        1 => ["DELGADA", "NORMAL", "ROBUSTA"],
+        2 => ["SIN PELO", "CORTO", "LARGO", "COLETA", "RIZADO", "DE PUNTA"],
+        3 => ["NEGRO", "CASTAÑO", "RUBIO", "PELIRROJO"],
+        4 => ["NINGUNA", "BIGOTE", "CORTA", "LARGA"],
+        5 => ["DE VIAJE", "TÚNICA", "CUERO", "COTA DE MALLA", "PIELES", "DE GALA"],
+        _ => ["NINGUNO", "CAPUCHA", "SOMBRERO", "YELMO", "CINTA"],
+    }
+    all[v].clone()
+}
+
+pub fn pick_look(mut px: [u32], h: bnd.hero.Hero, row: u64, close: bool, l: bnd.lang.Lang) {
+    base(mut px, 2, "FLECHAS: ELEGIR Y CAMBIAR   R: AL AZAR   ENTRAR: SEGUIR   ESC: VOLVER", l)
+    for i in 0..bnd.hero.TRAITS {
+        let y = 48 + i.to_i64() * 20
+        let hot = i == row
+        say(mut px, l.t(trait_name(i)), 26, y, if hot { RED } else { GREY })
+        if hot { bnd.render.disc(mut px, 17.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
+        let v = h.look.get(i)
+        say(mut px, l.t(trait_value(i, v)), 150, y, INK)
+        say(mut px, "${v + 1}/${bnd.hero.look_count(i)}", 290, y, DIM)
+    }
+    let _ = wrap(mut px, l.t("EL ASPECTO Y LA ROPA INICIAL NO CAMBIAN TUS NÚMEROS."), 26, 200, DIM)
+    portrait(mut px, h, close, l)
+}
+
+pub fn pick_stats(mut px: [u32], h: bnd.hero.Hero, row: u64, close: bool, l: bnd.lang.Lang) {
+    let half = h.race == bnd.hero.Race.HalfElf
+    base(mut px, 3, if half { "FLECHAS: CAMBIAR   E: +1 DE SEMIELFO   R: RECOMENDADO   ENTRAR: SEGUIR" } else { "FLECHAS: ELEGIR Y CAMBIAR   R: RECOMENDADO   ENTRAR: SEGUIR   ESC: VOLVER" }, l)
+    let left = bnd.hero.POINTS - h.spent()
+    say(mut px, "${l.t("PUNTOS LIBRES")}: $left", 26, 42, if left > 0 { RED } else { GREY })
+    say(mut px, l.t("BASE"), 136, 60, DIM)
+    say(mut px, l.t("RAZA"), 176, 60, DIM)
+    say(mut px, l.t("TOTAL"), 216, 60, DIM)
+    say(mut px, l.t("MOD"), 264, 60, DIM)
+    let keys = h.calling.info().keys
+    for i in 0..bnd.hero.STATS {
+        let y = 76 + i.to_i64() * 18
+        let hot = i == row
+        say(mut px, l.t(bnd.hero.stat_long(i)), 26, y, if hot { RED } else { INK })
+        if hot { bnd.render.disc(mut px, 17.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
+        if keys.contains(i) { say(mut px, l.t("CLAVE"), 296, y, GREY) }
+        let b = h.bonus(i)
+        say(mut px, "${h.base[i]}", 142, y, INK)
+        say(mut px, if b > 0 { "+$b" } else { "-" }, 182, y, if b > 0 { INK } else { DIM })
+        say(mut px, "${h.total(i)}", 222, y, INK)
+        say(mut px, signed(bnd.hero.modifier(h.total(i))), 264, y, INK)
+    }
+    if half {
+        let n = h.extra.len()
+        say(mut px, l.t(if n == 0 { "ELIGE 2 CON LA TECLA E" } else if n == 1 { "ELIGE 1 CON LA TECLA E" } else { "SEMIELFO: DOS ATRIBUTOS ELEGIDOS" }), 26, 188, if n < 2 { RED } else { GREY })
+    }
+    say(mut px, "${l.t("VIDA")}: ${h.life()}   ${l.t("DEFENSA")}: ${h.armor()}   ${l.t("CARGA")}: ${h.load()} KG", 26, 206, GREY)
+    say(mut px, l.t("SUBIR A 14 O A 15 CUESTA 2 PUNTOS CADA PASO."), 26, 226, DIM)
+    portrait(mut px, h, close, l)
+}
+
+pub fn pick_name(mut px: [u32], h: bnd.hero.Hero, l: bnd.lang.Lang) {
+    base(mut px, 4, "ESCRIBIR: NOMBRE   TAB: AL AZAR   ENTRAR: SEGUIR   ESC: VOLVER", l)
+    say(mut px, l.t("¿CÓMO SE LLAMA?"), 26, 90, GREY)
+    let w = bnd.render.width(h.name)
+    say(mut px, h.name, 26, 112, RED)
+    bnd.render.fill(mut px, 26 + w, 120, 31 + w, 121, RED)
+    bnd.render.line(mut px, 26.0, 125.0, 26.0 + (bnd.hero.NAME_MAX * 6).to_f64(), 125.0, DIM)
+    say(mut px, "${l.t(h.race.info().name)}, ${l.t(h.calling.info().name)}", 26, 138, GREY)
+    // Aquí la Z es una letra más: se enseña siempre la fotografía.
+    figure(mut px, h, true)
+}
+
+/// Ficha completa. `place` es el pueblo donde empieza.
+pub fn card(mut px: [u32], h: bnd.hero.Hero, place: str, building: bool, close: bool, l: bnd.lang.Lang) {
+    base(mut px, 5, if building { "ENTRAR: EMPEZAR LA AVENTURA   ESC: VOLVER" } else { "ENTRAR O ESC: VOLVER AL MAPA" }, l)
+    if !building {
+        bnd.render.fill(mut px, 0, 4, 480, 24, bnd.render.NIGHT)
+        say(mut px, l.t("FICHA DE PERSONAJE"), 14, 12, RED)
+    }
+    let race = h.race.info()
+    let job = h.calling.info()
+    say(mut px, h.name, 14, 36, RED)
+    say(mut px, "${l.t(race.name)}, ${l.t(job.name)}, ${l.t("NIVEL")} ${h.level}", 14, 49, INK)
+    say(mut px, "${l.t("EN")} $place", 14, 62, GREY)
+    for i in 0..bnd.hero.STATS {
+        let y = 82 + i.to_i64() * 13
+        say(mut px, l.t(bnd.hero.stat_short(i)), 14, y, GREY)
+        say(mut px, "${h.total(i)}", 42, y, INK)
+        say(mut px, signed(bnd.hero.modifier(h.total(i))), 64, y, INK)
+        if job.saves.contains(i) { bnd.render.disc(mut px, 88.0, y.to_f64() + 3.0, 0.0, 1.6, RED) }
+    }
+    bnd.render.disc(mut px, 16.0, 168.0, 0.0, 1.6, RED)
+    say(mut px, l.t("SALVACIÓN"), 24, 165, DIM)
+    say(mut px, "${l.t("VIDA")}: ${h.life()}", 14, 184, INK)
+    say(mut px, "${l.t("DEFENSA")}: ${h.armor()}", 14, 197, INK)
+    say(mut px, "${l.t("PASO")}: ${race.pace / 10}.${race.pace % 10} M", 14, 210, INK)
+    say(mut px, "${l.t("CARGA")}: ${h.load()} KG", 14, 223, INK)
+    let pros = race.pros.clone()
+    pros.push(job.pro.clone())
+    let cons = race.cons.clone()
+    cons.push(job.con.clone())
+    let y = points(mut px, "A FAVOR", pros, 82, INK, l)
+    let _ = points(mut px, "EN CONTRA", cons, y, RED, l)
+    portrait(mut px, h, close, l)
+}

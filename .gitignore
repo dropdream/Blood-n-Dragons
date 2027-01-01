@@ -2,3 +2,5 @@
 *.exe
 *.pdb
 partida.json
+partidas/
+opciones.json

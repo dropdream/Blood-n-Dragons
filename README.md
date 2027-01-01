@@ -8,14 +8,17 @@ El proyecto está en **desarrollo temprano** y todavía no es jugable. Este docu
 
 ![Mapa del mundo con una nación seleccionada](docs/mundo.png)
 
+![Elección de rasgos y ropa del personaje](docs/personaje.png)
+
 Existe:
 
 - Creación de mundos: se eligen la semilla, los continentes (de 1 a 8) y el rango de naciones (hasta 24).
 - Un planeta con climas, montañas, ríos y fronteras, que se puede girar y acercar.
 - Naciones con gobierno, gobernante, señoríos, provincias o distritos, y asentamientos de seis tamaños.
-- Guardado y carga de la partida.
+- Creador de personaje con nueve razas, doce clases, rasgos, ropa inicial, atributos y retrato.
+- Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay personajes, combate, pueblos visitables, sonido ni multijugador.
+Todavía **no** hay combate, pueblos visitables, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -30,7 +33,7 @@ Todavía **no** hay personajes, combate, pueblos visitables, sonido ni multijuga
 - **Combate con barra de tiempo.** Cada personaje actuará cuando se llene la suya, y varios que estén listos a la vez podrán lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
 - **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
-- **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con el rojo reservado como acento para lo importante.
+- **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
 
 El diseño completo, con las decisiones todavía abiertas, está en [DISENO.md](DISENO.md).
 
@@ -38,7 +41,7 @@ El diseño completo, con las decisiones todavía abiertas, está en [DISENO.md](
 
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
 2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan religiones, caminos, recursos y mazmorras.
-3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado.
+3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Creador y menú, hechos; falta el pueblo.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
@@ -69,9 +72,9 @@ Las ideas, los informes de errores y los cambios de código son bienvenidos.
 1. Lee [DISENO.md](DISENO.md) para conocer la visión y las decisiones abiertas.
 2. Para cambios grandes, abre primero una incidencia y coméntalos antes de programar.
 3. Haz un fork, trabaja en una rama y comprueba que `blood test` pasa antes de abrir el pull request.
-4. Si añades un recurso de terceros, anota su autoría, licencia y enlace en [CREDITOS.md](CREDITOS.md). Nada entra al juego sin su línea en ese archivo.
+4. Si añades un recurso de terceros, anota su autoría, licencia y enlace en [CREDITOS.md](CREDITOS.md) y en `credits.blood`. Nada entra al juego sin su línea en ese archivo.
 
-Quien colabore aparecerá en [CREDITOS.md](CREDITOS.md) y en la futura ventana de créditos del juego.
+Quien colabore aparecerá en [CREDITOS.md](CREDITOS.md) y en la ventana de créditos del juego.
 
 ## Licencia
 
