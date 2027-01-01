@@ -1,0 +1,499 @@
+/// Escultor: une piezas definidas por su distancia en una superficie continua y la ilumina.
+/// Ejes: `x` a la derecha, `y` hacia abajo y `z` hacia quien mira.
+namespace bnd.sculpt
+
+pub const PW: u64 = 130
+pub const PH: u64 = 200
+const TILE: u64 = 5
+const COLS: u64 = 26
+const ROWS: u64 = 40
+/// Secciones por pieza torneada, ya repartidas a intervalos iguales.
+const CUTS: u64 = 16
+const NONE: u64 = 65535
+
+@derive(Copy) pub struct V { x: f64, y: f64, z: f64 }
+
+pub fn v(x: f64, y: f64, z: f64) -> V { V { x, y, z } }
+fn V.plus(a: V, b: V, k: f64) -> V { V { x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k } }
+fn V.dot(a: V, b: V) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+fn V.len(a: V) -> f64 { std.f64.sqrt(a.dot(a)) }
+fn V.unit(a: V) -> V { let n = std.num.max(a.len(), 0.000001); V { x: a.x / n, y: a.y / n, z: a.z / n } }
+fn V.cross(a: V, b: V) -> V { V { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+pub fn V.toward(a: V, b: V, t: f64) -> V { a.plus(b, t).plus(a, -t) }
+
+/// Ejes propios de una parte del cuerpo.
+@derive(Copy) pub struct Frame { o: V, x: V, y: V, z: V }
+
+pub fn Frame.world() -> Frame { Frame { o: v(0.0, 0.0, 0.0), x: v(1.0, 0.0, 0.0), y: v(0.0, 1.0, 0.0), z: v(0.0, 0.0, 1.0) } }
+pub fn Frame.at(f: Frame, x: f64, y: f64, z: f64) -> V { f.o.plus(f.x, x).plus(f.y, y).plus(f.z, z) }
+fn Frame.local(f: Frame, p: V) -> V { let d = p.plus(f.o, -1.0); V { x: d.dot(f.x), y: d.dot(f.y), z: d.dot(f.z) } }
+pub fn Frame.moved(f: Frame, o: V) -> Frame { Frame { o, ..f } }
+
+/// Gira hacia la izquierda de la imagen.
+pub fn Frame.yaw(f: Frame, a: f64) -> Frame {
+    let c = std.f64.cos(a)
+    let s = std.f64.sin(a)
+    let zero = v(0.0, 0.0, 0.0)
+    Frame { x: zero.plus(f.x, c).plus(f.z, s), z: zero.plus(f.z, c).plus(f.x, -s), ..f }
+}
+
+/// Inclina la parte alta hacia `x`.
+pub fn Frame.roll(f: Frame, a: f64) -> Frame {
+    let c = std.f64.cos(a)
+    let s = std.f64.sin(a)
+    let zero = v(0.0, 0.0, 0.0)
+    Frame { y: zero.plus(f.y, c).plus(f.x, -s), x: zero.plus(f.x, c).plus(f.y, s), ..f }
+}
+
+/// Inclina la parte alta hacia delante.
+pub fn Frame.pitch(f: Frame, a: f64) -> Frame {
+    let c = std.f64.cos(a)
+    let s = std.f64.sin(a)
+    let zero = v(0.0, 0.0, 0.0)
+    Frame { y: zero.plus(f.y, c).plus(f.z, -s), z: zero.plus(f.z, c).plus(f.y, s), ..f }
+}
+
+/// Ejes con `y` de `a` a `b` y `x` lo más parecida a `side`.
+pub fn span(a: V, b: V, side: V) -> Frame {
+    let y = b.plus(a, -1.0).unit()
+    let x = side.plus(y, -side.dot(y)).unit()
+    Frame { o: a, x, y, z: x.cross(y) }
+}
+
+/// Dibujo propio de cada material.
+@derive(Copy, Eq) pub enum Grain { Plain, Mail, Hair, Scales, Face, Eye, Fur }
+
+@derive(Copy) pub struct Stuff { tone: f64, ink: u32, grain: Grain, shine: f64 }
+
+pub fn stuff(tone: f64) -> Stuff { Stuff { tone, ink: bnd.render.INK, grain: .Plain, shine: 0.0 } }
+pub fn dyed(ink: u32) -> Stuff { Stuff { tone: 1.1, ink, grain: .Plain, shine: 0.0 } }
+
+/// Corte de una pieza torneada a la altura `y`: semiejes y centro.
+@derive(Copy) pub struct Cut { y: f64, rx: f64, rz: f64, cx: f64, cz: f64 }
+
+pub fn cut(y: f64, rx: f64, rz: f64) -> Cut { Cut { y, rx, rz, cx: 0.0, cz: 0.0 } }
+pub fn bent(y: f64, rx: f64, rz: f64, cx: f64, cz: f64) -> Cut { Cut { y, rx, rz, cx, cz } }
+
+@derive(Copy, Eq) enum Shape { Egg, Block, Loft }
+
+/// `a`, `b`, `c` son semiejes; en `Loft`, altura inicial, longitud y cuadratura.
+@derive(Copy) struct Piece {
+    shape: Shape, f: Frame, a: f64, b: f64, c: f64, round: f64, first: u64
+    folds: f64, depth: f64, phase: f64, rough: f64
+    group: u64, stuff: Stuff, carve: bool, k: f64
+}
+
+pub struct Sculpt {
+    pieces: Vec<Piece>, cuts: Vec<Cut>
+    /// Ajustes de la próxima pieza.
+    group: u64, stuff: Stuff, k: f64, folds: f64, depth: f64, rough: f64, square: f64
+    /// Cabeza, para pintar los rasgos: ejes y tamaño de su unidad.
+    head: Frame, unit: f64, race: bnd.hero.Race
+}
+
+pub fn Sculpt.new(race: bnd.hero.Race) -> Sculpt {
+    Sculpt {
+        pieces: [], cuts: [], group: 0, stuff: stuff(0.5), k: 0.0, folds: 0.0, depth: 0.0, rough: 0.0, square: 0.0
+        head: Frame.world(), unit: 1.0, race
+    }
+}
+
+/// Empieza un grupo: sus piezas se funden con radio `k` y forman arista con las demás.
+pub fn Sculpt.start(mut s: Sculpt, m: Stuff, k: f64) {
+    s.group += 1
+    s.stuff = m
+    s.k = k
+    s.folds = 0.0
+    s.depth = 0.0
+    s.rough = 0.0
+    s.square = 0.0
+}
+
+fn Sculpt.add(mut s: Sculpt, shape: Shape, f: Frame, a: f64, b: f64, c: f64, round: f64, first: u64, carve: bool) {
+    s.pieces.push(Piece {
+        shape, f, a, b, c, round, first, folds: s.folds, depth: s.depth, phase: s.pieces.len().to_f64() * 1.7
+        rough: s.rough, group: s.group, stuff: s.stuff, carve, k: s.k
+    })
+}
+
+pub fn Sculpt.egg(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) { s.add(.Egg, f.moved(f.at(x, y, z)), a, b, c, 0.0, 0, false) }
+/// Quita un huevo al grupo actual.
+pub fn Sculpt.hollow(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) { s.add(.Egg, f.moved(f.at(x, y, z)), a, b, c, 0.0, 0, true) }
+pub fn Sculpt.block(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, round: f64) { s.add(.Block, f.moved(f.at(x, y, z)), a, b, c, round, 0, false) }
+
+fn cubic(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
+    b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+}
+
+/// Pieza torneada: pasa por los cortes dados, de arriba abajo, con curva suave.
+pub fn Sculpt.loft(mut s: Sculpt, f: Frame, list: [Cut]) requires list.len() >= 2 {
+    let first = s.cuts.len()
+    let last = list.len() - 1
+    let y0 = list[0].y
+    let long = list[last].y - y0
+    for i in 0..CUTS {
+        let y = y0 + long * i.to_f64() / (CUTS - 1).to_f64()
+        let j: u64 = 0
+        while j + 1 < last && list[j + 1].y < y { j += 1 }
+        let b = list[j]
+        let c = list[j + 1]
+        let a = if j > 0 { list[j - 1] } else { b }
+        let d = if j + 2 <= last { list[j + 2] } else { c }
+        let t = std.num.clamp((y - b.y) / std.num.max(c.y - b.y, 0.0001), 0.0, 1.0)
+        s.cuts.push(Cut {
+            y, rx: std.num.max(cubic(a.rx, b.rx, c.rx, d.rx, t), 0.05), rz: std.num.max(cubic(a.rz, b.rz, c.rz, d.rz, t), 0.05)
+            cx: cubic(a.cx, b.cx, c.cx, d.cx, t), cz: cubic(a.cz, b.cz, c.cz, d.cz, t)
+        })
+    }
+    s.add(.Loft, f, y0, long, s.square, 0.0, first, false)
+}
+
+/// Tramo recto de `a` a `b` con extremos redondos; los semiejes van de `ra` a `rb` y `flat` aplana el fondo.
+pub fn Sculpt.rod(mut s: Sculpt, a: V, b: V, side: V, ra: f64, rb: f64, flat: f64) {
+    let f = span(a, b, side)
+    let n = b.plus(a, -1.0).len()
+    s.loft(f, [
+        cut(-ra * 0.8 * flat, ra * 0.45, ra * 0.45 * flat), cut(0.0, ra, ra * flat), cut(n, rb, rb * flat), cut(n + rb * 0.8 * flat, rb * 0.45, rb * 0.45 * flat)
+    ])
+}
+
+/// Tubo que pasa por `points` y va de `ra` a `rb`: cuernos, mechones, colas y cuerdas.
+pub fn Sculpt.vine(mut s: Sculpt, points: [V], side: V, ra: f64, rb: f64, flat: f64) {
+    let n = points.len() - 1
+    for i in 0..n {
+        let r0 = ra + (rb - ra) * i.to_f64() / n.to_f64()
+        let r1 = ra + (rb - ra) * (i + 1).to_f64() / n.to_f64()
+        s.rod(points[i], points[i + 1], side, r0, r1, flat)
+    }
+}
+
+fn Piece.gap(q: Piece, cuts: [Cut], w: V) -> f64 {
+    let p = q.f.local(w)
+    let d: f64 = match q.shape {
+        .Egg => {
+            let ux = p.x / q.a
+            let uy = p.y / q.b
+            let uz = p.z / q.c
+            let k0 = std.f64.sqrt(ux * ux + uy * uy + uz * uz)
+            let gx = ux / q.a
+            let gy = uy / q.b
+            let gz = uz / q.c
+            let k1 = std.f64.sqrt(gx * gx + gy * gy + gz * gz)
+            if k1 < 0.000001 { -std.num.min(q.a, std.num.min(q.b, q.c)) } else { k0 * (k0 - 1.0) / k1 }
+        },
+        .Block => {
+            let x = std.f64.abs(p.x) - q.a + q.round
+            let y = std.f64.abs(p.y) - q.b + q.round
+            let z = std.f64.abs(p.z) - q.c + q.round
+            let ox = std.num.max(x, 0.0)
+            let oy = std.num.max(y, 0.0)
+            let oz = std.num.max(z, 0.0)
+            std.f64.sqrt(ox * ox + oy * oy + oz * oz) + std.num.min(std.num.max(x, std.num.max(y, z)), 0.0) - q.round
+        },
+        .Loft => {
+            let t = std.num.clamp((p.y - q.a) / q.b, 0.0, 1.0) * (CUTS - 1).to_f64()
+            let i = std.num.min(t.to_u64(), CUTS - 2)
+            let k = t - i.to_f64()
+            let a = cuts[q.first + i]
+            let b = cuts[q.first + i + 1]
+            let rx = a.rx + (b.rx - a.rx) * k
+            let rz = a.rz + (b.rz - a.rz) * k
+            let x = p.x - a.cx - (b.cx - a.cx) * k
+            let z = p.z - a.cz - (b.cz - a.cz) * k
+            let ux = x * x / (rx * rx)
+            let uz = z * z / (rz * rz)
+            // Entre elipse y superelipse de exponente 4, según la cuadratura.
+            let round = std.f64.sqrt(ux + uz)
+            let n = if q.c > 0.0 { round + (std.f64.sqrt(std.f64.sqrt(ux * ux + uz * uz)) - round) * q.c } else { round }
+            let len = std.f64.sqrt(x * x + z * z)
+            let grow: f64 = 1.0
+            if q.depth > 0.0 {
+                // Los pliegues nacen arriba y se abren al caer; su ritmo es desigual.
+                let turn = std.f64.atan2(x, z)
+                let drop = (t / (CUTS - 1).to_f64())
+                grow = 1.0 + q.depth * std.num.min(drop * 1.6, 1.0) * (std.f64.sin(turn * q.folds + q.phase) * 0.7 + std.f64.sin(turn * (q.folds * 0.5 + 1.0) + q.phase * 2.3 + drop) * 0.5)
+            }
+            let side = if n < 0.001 { -std.num.min(rx, rz) } else { len - len * grow / n }
+            let end = std.num.max(q.a - p.y, p.y - q.a - q.b)
+            if end > 0.0 { let o = std.num.max(side, 0.0); std.f64.sqrt(o * o + end * end) } else { std.num.max(side, end) }
+        },
+    }
+    if q.rough > 0.0 {
+        let f = 1.5 / q.rough
+        d + q.rough * 0.5 * std.f64.sin(w.x * f) * std.f64.sin(w.y * f + 1.0) * std.f64.sin(w.z * f + 2.0)
+    } else { d }
+}
+
+/// Caja de la pieza en pantalla y fondo: mínimos y máximos de `x`, `y`, `z`.
+fn Piece.bounds(q: Piece, cuts: [Cut]) -> (V, V) {
+    let c = v(0.0, 0.0, 0.0)
+    let h = v(q.a, q.b, q.c)
+    if q.shape == Shape.Loft {
+        let lo = v(1000.0, q.a, 1000.0)
+        let hi = v(-1000.0, q.a + q.b, -1000.0)
+        for i in 0..CUTS {
+            let k = cuts[q.first + i]
+            let g = 1.0 + q.depth * 1.2
+            lo.x = std.num.min(lo.x, k.cx - k.rx * g)
+            hi.x = std.num.max(hi.x, k.cx + k.rx * g)
+            lo.z = std.num.min(lo.z, k.cz - k.rz * g)
+            hi.z = std.num.max(hi.z, k.cz + k.rz * g)
+        }
+        c = v((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0)
+        h = v((hi.x - lo.x) / 2.0, (hi.y - lo.y) / 2.0, (hi.z - lo.z) / 2.0)
+    }
+    let m = q.f.at(c.x, c.y, c.z)
+    let e = q.k + q.rough
+    let r = V {
+        x: std.f64.abs(q.f.x.x) * h.x + std.f64.abs(q.f.y.x) * h.y + std.f64.abs(q.f.z.x) * h.z + e
+        y: std.f64.abs(q.f.x.y) * h.x + std.f64.abs(q.f.y.y) * h.y + std.f64.abs(q.f.z.y) * h.z + e
+        z: std.f64.abs(q.f.x.z) * h.x + std.f64.abs(q.f.y.z) * h.y + std.f64.abs(q.f.z.z) * h.z + e
+    }
+    (m.plus(r, -1.0), m.plus(r, 1.0))
+}
+
+/// Encuadre: punto del modelo en el centro y aumento.
+@derive(Copy) pub struct Shot { x: f64, y: f64, zoom: f64, close: bool }
+
+/// Piezas que pueden tocar cada casilla de la imagen.
+struct Grid { lists: Vec<Vec<u64>>, top: Vec<f64>, low: Vec<f64>, shot: Shot }
+
+fn Grid.cell(g: Grid, p: V) -> u64 {
+    let x = std.num.clamp((p.x - g.shot.x) * g.shot.zoom + 65.0, 0.0, 129.0).to_u64() / TILE
+    let y = std.num.clamp((p.y - g.shot.y) * g.shot.zoom + 100.0, 0.0, 199.0).to_u64() / TILE
+    y * COLS + x
+}
+
+/// Distancia a la superficie más cercana y la pieza a la que pertenece.
+fn Sculpt.gap(s: Sculpt, g: Grid, cell: u64, p: V) -> (f64, u64) {
+    let best: f64 = 1000.0
+    let who = NONE
+    let d: f64 = 1000.0
+    let mine = NONE
+    let near: f64 = 1000.0
+    let group = NONE
+    for i in g.lists[cell] {
+        let q = s.pieces[i]
+        if q.group != group {
+            if d < best { best = d; who = mine }
+            group = q.group
+            d = 1000.0
+            near = 1000.0
+            mine = NONE
+        }
+        let e = q.gap(s.cuts, p)
+        if q.carve {
+            let h = std.num.max(q.k - std.f64.abs(d + e), 0.0)
+            d = std.num.max(d, -e) + (if q.k > 0.0 { h * h / (q.k * 4.0) } else { 0.0 })
+        } else {
+            if e < near { near = e; mine = i }
+            let h = std.num.max(q.k - std.f64.abs(d - e), 0.0)
+            d = std.num.min(d, e) - (if q.k > 0.0 { h * h / (q.k * 4.0) } else { 0.0 })
+        }
+    }
+    if d < best { (d, mine) } else { (best, who) }
+}
+
+/// Deja el tono en cinco densidades con transiciones estrechas.
+fn steps(t: f64) -> f64 {
+    let x = std.num.clamp(t, 0.0, 1.0) * 4.0
+    let i = std.f64.floor(x)
+    let f = std.num.clamp((x - i - 0.34) / 0.32, 0.0, 1.0)
+    (i + f) / 4.0
+}
+
+/// Rasgos pintados sobre la cara, en unidades de cabeza.
+fn Sculpt.paint(s: Sculpt, w: V) -> f64 {
+    let p = s.head.local(w)
+    let x = std.f64.abs(p.x / s.unit)
+    let y = p.y / s.unit
+    if p.z < 0.0 { return 1.0 }
+    if s.race == bnd.hero.Race.Dragonborn {
+        // Línea de la boca a lo largo del hocico.
+        return if std.f64.abs(y - 19.5 + x * 0.22) < 0.75 && x < 17.0 { 0.0 } else { 1.0 }
+    }
+    let angry = match s.race { .HalfOrc | .Dwarf | .Tiefling => 0.26, _ => 0.06 }
+    let brow = -9.5 + (x - 9.0) * -angry + (x - 10.0) * (x - 10.0) * 0.035
+    if x > 3.5 && x < 15.5 && std.f64.abs(y - brow) < 1.5 - (x - 3.5) * 0.06 { return 0.0 }
+    if x < 7.0 && std.f64.abs(y - 16.4 - x * x * 0.012) < 0.65 { return 0.0 }
+    if x < 4.5 && y > 21.5 && y < 23.0 { return 0.55 }
+    if x > 1.4 && x < 3.4 && y > 11.2 && y < 12.6 { return 0.1 }
+    1.0
+}
+
+fn Sculpt.eye(s: Sculpt, w: V, hot: bool) -> (f64, u32) {
+    let p = s.head.local(w)
+    let x = p.x / s.unit
+    let y = p.y / s.unit
+    let c = if x < 0.0 { -8.4 } else { 8.9 }
+    let r = std.f64.sqrt((x - c) * (x - c) + (y + 1.2) * (y + 1.2))
+    if y < -3.4 { return (0.0, bnd.render.INK) }
+    if (x - c + 0.8) * (x - c + 0.8) + (y + 2.0) * (y + 2.0) < 0.55 { return (1.0, bnd.render.INK) }
+    if hot { return if r < 1.3 { (0.0, bnd.render.RED) } else { (1.0, bnd.render.RED) } }
+    if r < 2.5 { (0.0, bnd.render.INK) } else { (1.0, bnd.render.INK) }
+}
+
+fn frac(x: f64) -> f64 { x - std.f64.floor(x) }
+
+/// Factor de tono del dibujo del material. `h` es el punto respecto a la cabeza; `x`, `y` son píxeles.
+fn grain(q: Piece, w: V, h: V, x: u64, y: u64, close: bool) -> f64 {
+    match q.stuff.grain {
+        .Mail => {
+            let n: u64 = if close { 4 } else { 3 }
+            if (x + (y / 2 % 2) * (n / 2)) % n == 0 || y % 2 == 1 && !close { 0.45 } else { 1.0 }
+        },
+        .Hair => {
+            let t = std.f64.atan2(h.x, h.z) * (if close { 5.5 } else { 2.2 }) + h.x * (if close { 0.45 } else { 0.1 }) + std.f64.sin(h.y * 0.25) * 0.25
+            if frac(t) < 0.24 { 0.25 } else if frac(t * 0.5 + 0.3) < 0.3 { 1.25 } else { 0.9 }
+        },
+        .Scales => {
+            let n: u64 = if close { 8 } else { 4 }
+            let h = n * 3 / 4
+            let u = ((x + (y / h % 2) * (n / 2)) % n).to_f64() - n.to_f64() / 2.0 + 0.5
+            let edge = (y % h).to_f64() - h.to_f64() + 1.5 + u * u * 1.6 / n.to_f64()
+            if std.f64.abs(edge) < 0.8 { 0.3 } else { 1.05 }
+        },
+        .Fur => {
+            let t = bnd.sim.noise(9, bnd.sim.Vec3 { x: w.x * (if close { 2.6 } else { 1.3 }), y: w.y * (if close { 0.8 } else { 0.5 }), z: 3.0 })
+            0.45 + t * 1.1
+        },
+        _ => 1.0,
+    }
+}
+
+/// Esculpe, ilumina y trama la figura con la esquina en `x0`, `y0`.
+pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
+    requires x0 + PW <= bnd.render.W && y0 + PH <= bnd.render.H
+{
+    let g = Grid { lists: [], top: Vec.filled<f64>(COLS * ROWS, -1000.0f64), low: Vec.filled<f64>(COLS * ROWS, 1000.0f64), shot }
+    for _ in 0..COLS * ROWS { g.lists.push([]) }
+    for i in 0..s.pieces.len() {
+        let (lo, hi) = s.pieces[i].bounds(s.cuts)
+        let margin = 2.0
+        let ax = (lo.x - shot.x) * shot.zoom + 65.0 - margin
+        let bx = (hi.x - shot.x) * shot.zoom + 65.0 + margin
+        let ay = (lo.y - shot.y) * shot.zoom + 100.0 - margin
+        let by = (hi.y - shot.y) * shot.zoom + 100.0 + margin
+        if bx > 0.0 && by > 0.0 && ax < 130.0 && ay < 200.0 {
+            for cy in std.num.max(ay, 0.0).to_u64() / TILE..=std.num.min(by, 199.0).to_u64() / TILE {
+                for cx in std.num.max(ax, 0.0).to_u64() / TILE..=std.num.min(bx, 129.0).to_u64() / TILE {
+                    let c = cy * COLS + cx
+                    g.lists[c].push(i)
+                    g.top[c] = std.num.max(g.top[c], hi.z)
+                    g.low[c] = std.num.min(g.low[c], lo.z)
+                }
+            }
+        }
+    }
+    let n = PW * PH
+    let depth = Vec.filled<f64>(n, -1000.0f64)
+    let tone = Vec.filled<f64>(n, 0.0f64)
+    let ink = Vec.filled<u32>(n, 0u32)
+    let owner = Vec.filled<u64>(n, NONE)
+    let light = v(-0.55, -0.62, 0.56).unit()
+    // Medidas en unidades del modelo: `head` es media cabeza.
+    let head = s.unit * 29.0
+    let fine = 0.12 / shot.zoom
+    for y in 0..PH {
+        for x in 0..PW {
+            let c = y / TILE * COLS + x / TILE
+            if g.lists[c].len() > 0 {
+                let p = v((x.to_f64() + 0.5 - 65.0) / shot.zoom + shot.x, (y.to_f64() + 0.5 - 100.0) / shot.zoom + shot.y, g.top[c] + 0.5)
+                let who = NONE
+                for _ in 0u64..72 {
+                    let (d, w) = s.gap(g, c, p)
+                    if d < fine { who = w; break }
+                    p.z -= std.num.max(d * 0.78, fine)
+                    if p.z < g.low[c] { break }
+                }
+                if who != NONE {
+                    let q = s.pieces[who]
+                    let i = y * PW + x
+                    let e = 0.35 / shot.zoom
+                    // Gradiente con cuatro muestras en tetraedro.
+                    let (a, _) = s.gap(g, c, v(p.x + e, p.y - e, p.z - e))
+                    let (b, _) = s.gap(g, c, v(p.x - e, p.y - e, p.z + e))
+                    let (k, _) = s.gap(g, c, v(p.x - e, p.y + e, p.z - e))
+                    let (l, _) = s.gap(g, c, v(p.x + e, p.y + e, p.z + e))
+                    let m = v(a - b - k + l, l + k - a - b, b + l - a - k).unit()
+                    let lit = std.num.max(m.dot(light), 0.0)
+                    if lit > 0.0 {
+                        let t = head * 0.10
+                        for _ in 0u64..11 {
+                            let r = p.plus(m, head * 0.05).plus(light, t)
+                            let (d, _) = s.gap(g, g.cell(r), r)
+                            if d < head * 0.012 { lit = lit * (if !shot.close && q.stuff.grain == Grain.Face { 0.55 } else { 0.12 }); break }
+                            t += std.num.clamp(d, head * 0.06, 4.0 / shot.zoom)
+                            if t > head * 3.5 { break }
+                        }
+                    }
+                    let near = p.plus(m, head * 0.20)
+                    let (d, _) = s.gap(g, g.cell(near), near)
+                    let open = 0.35 + 0.65 * std.num.clamp(d / (head * 0.17), 0.0, 1.0)
+                    let sheen = std.num.max(m.dot(v(-0.30, -0.35, 0.89)), 0.0)
+                    let gloss = q.stuff.shine * std.f64.pow(sheen, 14.0)
+                    let fill = std.num.max(m.dot(v(0.5, -0.2, 0.84)), 0.0)
+                    let t = q.stuff.tone * (0.05 + 1.75 * lit + 0.08 * fill) * open * grain(q, p, s.head.local(p), x, y, shot.close) + gloss
+                    // De lejos la cara son dos planos: luz y sombra.
+                    if q.stuff.grain == Grain.Face && !shot.close { t = q.stuff.tone * (if lit > 0.33 { 1.05 } else { 0.45 }) * std.num.max(open, 0.85) }
+                    let color = q.stuff.ink
+                    if q.stuff.grain == Grain.Face && shot.close { t = t * s.paint(p) * (if s.race == bnd.hero.Race.Dragonborn { grain(Piece { stuff: Stuff { grain: .Scales, ..q.stuff }, ..q }, p, p, x, y, true) } else { 1.0 }) }
+                    if q.stuff.grain == Grain.Eye { let (et, ec) = s.eye(p, s.race == bnd.hero.Race.Tiefling || s.race == bnd.hero.Race.Dragonborn); t = et; color = ec }
+                    depth[i] = p.z
+                    tone[i] = t
+                    ink[i] = color
+                    owner[i] = who
+                }
+            }
+        }
+    }
+    // Contornos: negro donde algo más cercano tapa o cambia la pieza; luz en el borde derecho.
+    let jump = head * 0.20
+    for y in 0..PH {
+        for x in 0..PW {
+            let i = y * PW + x
+            if owner[i] != NONE {
+                let mine = s.pieces[owner[i]].group
+                let t = steps(tone[i])
+                let line = false
+                let face = !shot.close && s.pieces[owner[i]].stuff.grain == Grain.Face
+                for side in 0u64..4 {
+                    let ok = match side { 0 => x > 0, 1 => x + 1 < PW, 2 => y > 0, _ => y + 1 < PH }
+                    if ok {
+                        let j = match side { 0 => i - 1, 1 => i + 1, 2 => i - PW, _ => i + PW }
+                        if owner[j] != NONE {
+                            let other = s.pieces[owner[j]].group
+                            if depth[j] - depth[i] > jump && !(face && other == mine) { line = true }
+                            else if other > mine && depth[j] >= depth[i] - 0.3 { line = true }
+                        }
+                    }
+                }
+                let edge = x + 1 < PW && (owner[i + 1] == NONE || depth[i] - depth[i + 1] > head * 0.55)
+                if line { t = 0.0 }
+                else if edge && y % 9 != 4 { t = 1.0 }
+                let level = bnd.render.BAYER[((y0 + y) % 4) * 4 + (x0 + x) % 4].to_f64()
+                px[(y0 + y) * bnd.render.W + x0 + x] = if t > (level + 0.5) / 16.0 { ink[i] } else { bnd.render.NIGHT }
+            }
+        }
+    }
+    if !shot.close {
+        // De lejos, cada rasgo son unos pocos píxeles enteros.
+        let marks: Vec<(f64, f64, i64, bool)> = if s.race == bnd.hero.Race.Dragonborn { [(-10.0, -3.0, 2, true), (10.0, -3.0, 2, true), (0.0, 20.0, 5, false)] } else if s.unit < 0.43 { [(-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] } else { [(-9.0, -9.0, 3, false), (9.0, -9.0, 3, false), (-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] }
+        for m in marks {
+            let deep = if s.race == bnd.hero.Race.Dragonborn && m.1 > 0.0 { 38.0 } else { 19.0 }
+            let w = s.head.at(m.0 * s.unit, m.1 * s.unit, deep * s.unit)
+            let cx = (w.x - shot.x + 65.0 - m.2.to_f64() / 2.0 + 0.5).to_i64()
+            let cy = (w.y - shot.y + 100.0).to_i64()
+            for k in 0i64..m.2 {
+                let i = cy * 130 + cx + k
+                if i >= 0 && i < 26000 && cx + k >= 0 && cx + k < 130 {
+                    let o = owner[i.to_u64()]
+                    if o != NONE && s.pieces[o].stuff.grain == Grain.Face {
+                        let hot = m.3 && (s.race == bnd.hero.Race.Tiefling || s.race == bnd.hero.Race.Dragonborn)
+                        px[(y0 + cy.to_u64()) * bnd.render.W + x0 + (cx + k).to_u64()] = if hot { bnd.render.RED } else { bnd.render.NIGHT }
+                    }
+                }
+            }
+        }
+    }
+}

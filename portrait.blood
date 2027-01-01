@@ -1,435 +1,15 @@
-/// Personaje de cuerpo entero hecho con esferas iluminadas y tramadas.
-/// Se dibuja en unidades propias y `View` decide si se ve entero o solo la cara.
+/// Personaje completo: reúne cuerpo, ropa, cabeza y equipo y elige el encuadre.
 namespace bnd.portrait
 
-pub const PW: u64 = 130
-pub const PH: u64 = 200
-const X: f64 = 65.0
-const GROUND: f64 = 192.0
+pub const PW: u64 = bnd.sculpt.PW
+pub const PH: u64 = bnd.sculpt.PH
 
-struct Canvas { depth: Vec<f64>, tone: Vec<f64>, ink: Vec<u32>, zoom: f64, oy: f64 }
-
-/// Material: claridad propia y color de sus puntos.
-@derive(Copy) struct Paint { tone: f64, ink: u32 }
-
-const PALE: Paint = Paint { tone: 1.05, ink: bnd.render.INK }
-const DARK: Paint = Paint { tone: 0.08, ink: bnd.render.INK }
-const STEEL: Paint = Paint { tone: 0.98, ink: bnd.render.INK }
-const WOOD: Paint = Paint { tone: 0.60, ink: bnd.render.INK }
-const ACCENT: Paint = Paint { tone: 1.25, ink: bnd.render.RED }
-const MAGIC: Paint = Paint { tone: 1.25, ink: bnd.render.BLUE }
-const GOLD: Paint = Paint { tone: 1.25, ink: bnd.render.GOLD }
-const HERB: Paint = Paint { tone: 1.25, ink: bnd.render.GREEN }
-
-fn grey(tone: f64) -> Paint { Paint { tone, ink: bnd.render.INK } }
-
-fn ball(mut c: Canvas, x0: f64, y0: f64, z0: f64, rx0: f64, ry0: f64, rz0: f64, p: Paint) {
-    let light = bnd.sim.Vec3 { x: -0.56, y: -0.50, z: 0.66 }
-    let x = (x0 - X) * c.zoom + X
-    let y = (y0 - c.oy) * c.zoom + PH.to_f64() / 2.0
-    let z = z0 * c.zoom
-    let rx = rx0 * c.zoom
-    let ry = ry0 * c.zoom
-    let rz = rz0 * c.zoom
-    let top = std.num.clamp(y - ry, 0.0, PH.to_f64()).to_u64()
-    let low = std.num.clamp(y + ry + 1.0, 0.0, PH.to_f64()).to_u64()
-    let left = std.num.clamp(x - rx, 0.0, PW.to_f64()).to_u64()
-    let right = std.num.clamp(x + rx + 1.0, 0.0, PW.to_f64()).to_u64()
-    for py in top..low {
-        let v = (py.to_f64() - y) / ry
-        for px in left..right {
-            let u = (px.to_f64() - x) / rx
-            let q = u * u + v * v
-            if q < 1.0 {
-                let w = std.f64.sqrt(1.0 - q)
-                let i = py * PW + px
-                if z + rz * w > c.depth[i] {
-                    let n = bnd.sim.Vec3 { x: u / rx, y: v / ry, z: std.num.max(w, 0.02) / rz }.unit()
-                    c.depth[i] = z + rz * w
-                    c.tone[i] = p.tone * (0.12 + 0.90 * std.num.max(n.dot(light), 0.0))
-                    c.ink[i] = p.ink
-                }
-            }
-        }
-    }
-}
-
-/// Cadena de esferas entre dos puntos.
-fn limb(mut c: Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, r0: f64, r1: f64, p: Paint) {
-    let long = std.num.max(std.f64.abs(x1 - x0), std.f64.abs(y1 - y0)) * c.zoom
-    let n = long.to_u64() + 1
-    for i in 0..=n {
-        let t = i.to_f64() / n.to_f64()
-        let r = r0 + (r1 - r0) * t
-        ball(mut c, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z, r, r, r, p)
-    }
-}
-
-/// Cinta pegada a una superficie redonda centrada en `X`, de radios `rx` y `rz`, para que no se hunda en ella.
-fn strap(mut c: Canvas, x0: f64, y0: f64, x1: f64, y1: f64, rx: f64, rz: f64, r: f64, p: Paint) {
-    let n = (std.num.max(std.f64.abs(x1 - x0), std.f64.abs(y1 - y0)) * c.zoom).to_u64() + 1
-    for i in 0..=n {
-        let t = i.to_f64() / n.to_f64()
-        let x = x0 + (x1 - x0) * t
-        let u = (x - X) / rx
-        ball(mut c, x, y0 + (y1 - y0) * t, rz * std.f64.sqrt(std.num.max(1.0 - u * u, 0.0)), r, r, r, p)
-    }
-}
-
-/// Puntos del cuerpo de los que cuelga todo lo demás.
-@derive(Copy) struct Body { tall: f64, wide: f64, head_y: f64, head: f64, neck: f64, hip: f64, hand_x: f64, hand_y: f64 }
-
-fn body_of(r: bnd.hero.Race, build: u64) -> Body {
-    let (size, girth): (f64, f64) = match r {
-        .Human => (0.95, 1.0), .Elf => (1.0, 0.86), .Dwarf => (0.70, 1.12), .Halfling => (0.60, 0.80), .Gnome => (0.56, 0.74),
-        .HalfElf => (0.97, 0.94), .HalfOrc => (1.02, 1.22), .Dragonborn => (1.02, 1.14), .Tiefling => (0.95, 0.96),
-    }
-    let tall = 166.0 * size
-    let wide = 1.08 * girth * (if build == 0 { 0.86 } else if build == 1 { 1.0 } else { 1.18 })
-    let head = 0.50 * (0.40 + 0.60 * size)
-    let neck = GROUND - tall * 0.815
-    Body {
-        tall, wide, head, neck
-        head_y: neck - 29.0 * head - 1.0
-        hip: GROUND - tall * 0.47
-        hand_x: 25.0 * wide
-        hand_y: GROUND - tall * 0.43
-    }
-}
-
-fn skin_of(r: bnd.hero.Race, skin: u64) -> f64 {
-    let t = if skin == 0 { 0.98 } else if skin == 1 { 0.80 } else if skin == 2 { 0.58 } else { 0.38 }
-    match r { .HalfOrc | .Dragonborn | .Tiefling => t * 0.85, _ => t }
-}
-
-fn torso(mut c: Canvas, b: Body, skin: Paint, clothes: u64) {
-    let w = b.wide
-    let waist = b.hip - b.tall * 0.05
-    let chest = b.neck + b.tall * 0.09
-    let (shirt, legs, boots, sleeve): (Paint, Paint, Paint, Paint) = match clothes {
-        0 => (grey(0.72), grey(0.34), grey(0.50), grey(0.72)),
-        1 => (grey(0.44), grey(0.44), grey(0.30), grey(0.44)),
-        2 => (grey(0.32), grey(0.24), grey(0.42), grey(0.58)),
-        3 => (grey(0.92), grey(0.40), STEEL, grey(0.80)),
-        4 => (grey(0.52), skin, grey(0.52), skin),
-        _ => (grey(0.95), grey(0.26), grey(0.20), grey(0.95)),
-    }
-    // Piernas y pies.
-    for side in 0u64..2 {
-        let k = if side == 0 { -1.0 } else { 1.0 }
-        let knee = (b.hip + GROUND) / 2.0
-        limb(mut c, X + k * 7.5 * w, b.hip, X + k * 9.0 * w, knee, 0.0, 8.0 * w, 6.2 * w, legs)
-        limb(mut c, X + k * 9.0 * w, knee, X + k * 10.0 * w, GROUND - 5.0, 0.0, 6.2 * w, 4.6 * w, boots)
-        ball(mut c, X + k * 11.5 * w, GROUND - 3.5, 5.0, 6.5 * w, 3.8, 9.0, boots)
-        // Brazos y manos.
-        let elbow = (b.neck + b.hand_y) / 2.0 + 4.0
-        limb(mut c, X + k * 17.0 * w, b.neck + 7.0 * w, X + k * 22.5 * w, elbow, 0.0, 6.4 * w, 5.0 * w, sleeve)
-        limb(mut c, X + k * 22.5 * w, elbow, X + k * b.hand_x, b.hand_y - 4.0, 3.0, 5.0 * w, 3.8 * w, sleeve)
-        ball(mut c, X + k * b.hand_x, b.hand_y, 5.0, 4.4 * w, 5.0 * w, 4.4 * w, skin)
-    }
-    limb(mut c, X, b.neck - 6.0, X, b.neck + 4.0, 0.0, 5.6 * w, 6.8 * w, skin)
-    ball(mut c, X, chest, 0.0, 19.0 * w, b.tall * 0.115, 12.0 * w, shirt)
-    limb(mut c, X, chest, X, waist, 0.0, 13.5 * w, 12.0 * w, shirt)
-    ball(mut c, X, b.hip, 0.0, 14.5 * w, b.tall * 0.05, 11.5 * w, shirt)
-    let belt = waist + 1.0
-    match clothes {
-        0 => {
-            limb(mut c, X - 7.0 * w, b.hip, X - 9.0 * w, b.hip + b.tall * 0.11, 3.0, 8.5 * w, 8.5 * w, shirt)
-            limb(mut c, X + 7.0 * w, b.hip, X + 9.0 * w, b.hip + b.tall * 0.11, 3.0, 8.5 * w, 8.5 * w, shirt)
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.3, grey(0.2))
-            strap(mut c, X - 15.0 * w, b.neck + 8.0, X + 11.0 * w, belt, 19.0 * w, 12.5 * w, 1.5, grey(0.2))
-        },
-        1 => {
-            for i in 0u64..5 {
-                let d = (i.to_f64() - 2.0) * 0.5
-                limb(mut c, X + d * 9.0 * w, b.hip, X + d * 20.0 * w, GROUND - 8.0, 3.0, 8.5 * w, 7.5 * w, shirt)
-            }
-            for side in 0u64..2 {
-                let k = if side == 0 { -1.0 } else { 1.0 }
-                limb(mut c, X + k * 23.0 * w, (b.neck + b.hand_y) / 2.0, X + k * b.hand_x, b.hand_y - 5.0, 3.0, 5.5 * w, 8.0 * w, shirt)
-            }
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.2, ACCENT)
-            limb(mut c, X + 3.0 * w, belt, X + 5.0 * w, belt + b.tall * 0.2, 14.0 * w, 2.0, 1.6, ACCENT)
-        },
-        2 => {
-            ball(mut c, X - 18.0 * w, b.neck + 7.0 * w, 3.0, 8.0 * w, 6.5 * w, 8.0 * w, grey(0.5))
-            ball(mut c, X + 18.0 * w, b.neck + 7.0 * w, 3.0, 8.0 * w, 6.5 * w, 8.0 * w, grey(0.5))
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.3, grey(0.75))
-            strap(mut c, X - 9.0 * w, b.neck + 9.0, X + 10.0 * w, belt - 4.0, 19.0 * w, 13.0 * w, 1.4, grey(0.75))
-            strap(mut c, X + 9.0 * w, b.neck + 9.0, X - 10.0 * w, belt - 4.0, 19.0 * w, 13.0 * w, 1.4, grey(0.75))
-        },
-        3 => {
-            ball(mut c, X - 19.0 * w, b.neck + 7.0 * w, 3.0, 10.5 * w, 8.5 * w, 10.0 * w, STEEL)
-            ball(mut c, X + 19.0 * w, b.neck + 7.0 * w, 3.0, 10.5 * w, 8.5 * w, 10.0 * w, STEEL)
-            limb(mut c, X, b.neck + 12.0, X, b.hip + b.tall * 0.12, 8.0 * w, 6.5 * w, 6.5 * w, ACCENT)
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.0, grey(0.3))
-        },
-        4 => {
-            for i in 0u64..9 {
-                let d = i.to_f64() - 4.0
-                ball(mut c, X + d * 5.6 * w, b.neck + 5.0 + (i % 2).to_f64() * 3.0, 5.0, 5.5 * w, 6.0 * w, 9.0 * w, grey(0.85))
-                limb(mut c, X + d * 3.4 * w, b.hip, X + d * 4.2 * w, b.hip + b.tall * (0.13 + (i % 2).to_f64() * 0.03), 5.0, 4.8 * w, 2.4 * w, grey(0.62))
-            }
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.4, grey(0.2))
-        },
-        _ => {
-            limb(mut c, X - 9.0 * w, b.hip, X - 14.0 * w, b.hip + b.tall * 0.22, 0.0, 7.0 * w, 5.0 * w, shirt)
-            limb(mut c, X + 9.0 * w, b.hip, X + 14.0 * w, b.hip + b.tall * 0.22, 0.0, 7.0 * w, 5.0 * w, shirt)
-            strap(mut c, X - 7.0 * w, b.neck + 1.0, X, b.neck + 11.0, 19.0 * w, 9.0 * w, 2.2, grey(0.3))
-            strap(mut c, X + 7.0 * w, b.neck + 1.0, X, b.neck + 11.0, 19.0 * w, 9.0 * w, 2.2, grey(0.3))
-            strap(mut c, X - 15.0 * w, b.neck + 10.0, X + 12.0 * w, belt, 19.0 * w, 12.5 * w, 2.4, GOLD)
-            strap(mut c, X - 12.0 * w, belt, X + 12.0 * w, belt, 13.0 * w, 12.5 * w, 2.4, GOLD)
-        },
-    }
-}
-
-/// Dibuja en la cabeza con medidas relativas: la cara mide 24 por 29.
-@derive(Copy) struct Pen { y: f64, s: f64 }
-
-fn blob(mut c: Canvas, p: Pen, x: f64, y: f64, z: f64, rx: f64, ry: f64, rz: f64, m: Paint) {
-    ball(mut c, X + x * p.s, p.y + y * p.s, z * p.s + 6.0, rx * p.s, ry * p.s, rz * p.s, m)
-}
-
-fn stroke(mut c: Canvas, p: Pen, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, r0: f64, r1: f64, m: Paint) {
-    limb(mut c, X + x0 * p.s, p.y + y0 * p.s, X + x1 * p.s, p.y + y1 * p.s, z * p.s + 6.0, r0 * p.s, r1 * p.s, m)
-}
-
-/// Trazo pegado a la cara. `wide` es la anchura relativa de la cabeza.
-fn mark(mut c: Canvas, p: Pen, wide: f64, x0: f64, y0: f64, x1: f64, y1: f64, r: f64, m: Paint) {
-    let n = (std.f64.abs(x1 - x0) * 2.0).to_u64() + 1
-    for i in 0..=n {
-        let t = i.to_f64() / n.to_f64()
-        let x = x0 + (x1 - x0) * t
-        let y = y0 + (y1 - y0) * t
-        let u = x / (24.0 * wide)
-        let v = y / 29.0
-        blob(mut c, p, x, y, 24.0 * std.f64.sqrt(std.num.max(1.0 - u * u - v * v, 0.0)) + 0.4, r, r, r, m)
-    }
-}
-
-/// Aro alrededor de la cabeza a la altura `y`, de radios `rx` y `rz`.
-fn ring(mut c: Canvas, p: Pen, y: f64, z: f64, rx: f64, rz: f64, r: f64, m: Paint) {
-    for i in 0u64..=40 {
-        let a = i.to_f64() * 0.0785398
-        blob(mut c, p, std.f64.cos(a) * rx, y + std.f64.sin(a) * 2.0, z + std.f64.sin(a) * rz, r, r, r, m)
-    }
-}
-
-fn face(mut c: Canvas, race: bnd.hero.Race, p: Pen, skin: Paint) {
-    let wide = match race { .Dwarf => 1.12, .HalfOrc => 1.08, .Elf => 0.88, .HalfElf => 0.94, _ => 1.0 }
-    blob(mut c, p, 0.0, 0.0, 0.0, 24.0 * wide, 29.0, 24.0, skin)
-    let hot = race == bnd.hero.Race.Tiefling || race == bnd.hero.Race.Dragonborn
-    for side in 0u64..2 {
-        let k = if side == 0 { -1.0 } else { 1.0 }
-        mark(mut c, p, wide, k * 6.5 * wide, -2.0, k * 12.0 * wide, -2.0, 2.9, DARK)
-        blob(mut c, p, k * 9.0 * wide, -2.0, 23.5, 1.9, 1.9, 3.4, Paint { tone: 2.5, ink: if hot { bnd.render.RED } else { bnd.render.INK } })
-        mark(mut c, p, wide, k * 4.5, -8.5, k * 15.0 * wide, -10.0, 1.3, DARK)
-        // Orejas.
-        let (ex, ey, er): (f64, f64, f64) = match race {
-            .Elf => (46.0, -22.0, 6.0), .HalfElf => (34.0, -10.0, 5.5), .Gnome => (36.0, -10.0, 8.5), .Halfling => (27.0, -4.0, 5.0),
-            .HalfOrc => (33.0, -9.0, 5.5), .Tiefling => (32.0, -8.0, 5.0), .Dragonborn => (22.0, 0.0, 3.0), _ => (24.0, 0.0, 5.0),
-        }
-        stroke(mut c, p, k * 20.0 * wide, 2.0, k * ex, ey, -2.0, er, 1.2, skin)
-    }
-    if race != bnd.hero.Race.Dragonborn {
-        let nose = match race { .Gnome => 6.5, .Dwarf => 5.5, _ => 3.4 }
-        stroke(mut c, p, 0.0, -2.0, 0.0, 7.0, 21.0, 2.0, nose, skin)
-        mark(mut c, p, wide, -6.5, 15.5, 6.5, 15.5, 1.2, DARK)
-    }
-    match race {
-        .HalfOrc => {
-            blob(mut c, p, 0.0, 17.0, 5.0, 23.0, 14.0, 21.0, skin)
-            stroke(mut c, p, -9.0, 20.0, -11.0, 9.0, 25.0, 2.8, 0.9, PALE)
-            stroke(mut c, p, 9.0, 20.0, 11.0, 9.0, 25.0, 2.8, 0.9, PALE)
-            stroke(mut c, p, -7.0, 19.0, 7.0, 19.0, 25.5, 1.3, 1.3, DARK)
-        },
-        .Dragonborn => {
-            stroke(mut c, p, 0.0, 4.0, 0.0, 20.0, 16.0, 13.0, 12.0, skin)
-            blob(mut c, p, -5.0, 15.0, 30.0, 1.8, 1.4, 2.0, DARK)
-            blob(mut c, p, 5.0, 15.0, 30.0, 1.8, 1.4, 2.0, DARK)
-            stroke(mut c, p, -11.0, 25.0, 11.0, 25.0, 21.0, 1.3, 1.3, DARK)
-            for i in 0u64..5 {
-                let d = i.to_f64() * 9.0 - 18.0
-                let far = std.f64.abs(d)
-                stroke(mut c, p, d, -22.0 + far * 0.3, d * 1.9, -46.0 + far * 0.5, -6.0, 5.5, 0.9, PALE)
-            }
-        },
-        .Tiefling => {
-            for side in 0u64..2 {
-                let k = if side == 0 { -1.0 } else { 1.0 }
-                stroke(mut c, p, k * 13.0, -21.0, k * 31.0, -32.0, 10.0, 6.0, 4.5, PALE)
-                stroke(mut c, p, k * 31.0, -32.0, k * 34.0, -54.0, 10.0, 4.5, 0.9, PALE)
-            }
-        },
-        _ => {},
-    }
-}
-
-fn hair(mut c: Canvas, p: Pen, style: u64, m: Paint, hat: u64) {
-    // Bajo capucha, sombrero o yelmo solo asoma lo que cae por los lados.
-    let open = hat == 0 || hat == 4
-    if style == 0 { return }
-    if open && style != 5 { blob(mut c, p, 0.0, -11.0, -3.0, 26.5, 23.0, 25.0, m) }
-    match style {
-        2 => {
-            stroke(mut c, p, -22.0, -8.0, -27.0, 52.0, -10.0, 9.0, 6.0, m)
-            stroke(mut c, p, 22.0, -8.0, 27.0, 52.0, -10.0, 9.0, 6.0, m)
-        },
-        3 => {
-            if open { blob(mut c, p, 18.0, -28.0, -6.0, 9.0, 9.0, 9.0, m) }
-            stroke(mut c, p, 22.0, -24.0, 38.0, 36.0, -8.0, 7.5, 2.5, m)
-        },
-        4 => {
-            for i in 0u64..13 {
-                let a = 2.9 + i.to_f64() * 0.29
-                if open || i < 2 || i > 10 { blob(mut c, p, std.f64.cos(a) * 24.0, -4.0 + std.f64.sin(a) * 24.0, 3.0, 9.0, 9.0, 9.0, m) }
-            }
-        },
-        5 => {
-            if open { for i in 0u64..5 { stroke(mut c, p, 0.0, -22.0, (i.to_f64() - 2.0) * 7.0, -46.0 + std.f64.abs(i.to_f64() - 2.0) * 4.0, 4.0, 7.0, 1.4, m) } }
-        },
-        _ => {},
-    }
-}
-
-fn beard(mut c: Canvas, p: Pen, style: u64, m: Paint) {
-    if style == 0 { return }
-    stroke(mut c, p, -12.0, 13.0, 0.0, 10.5, 21.0, 2.8, 3.6, m)
-    stroke(mut c, p, 12.0, 13.0, 0.0, 10.5, 21.0, 2.8, 3.6, m)
-    if style >= 2 {
-        stroke(mut c, p, -20.0, 8.0, -7.0, 27.0, 8.0, 6.0, 8.0, m)
-        stroke(mut c, p, 20.0, 8.0, 7.0, 27.0, 8.0, 6.0, 8.0, m)
-        blob(mut c, p, 0.0, 25.0, 12.0, 11.0, 7.0, 10.0, m)
-    }
-    if style == 3 {
-        stroke(mut c, p, -9.0, 26.0, -3.0, 58.0, 14.0, 9.0, 4.0, m)
-        stroke(mut c, p, 9.0, 26.0, 3.0, 58.0, 14.0, 9.0, 4.0, m)
-        stroke(mut c, p, 0.0, 26.0, 0.0, 68.0, 17.0, 11.0, 3.0, m)
-    }
-}
-
-fn hat(mut c: Canvas, p: Pen, kind: u64) {
-    match kind {
-        1 => {
-            let m = grey(0.26)
-            for i in 0u64..34 {
-                let a = 2.75 + i.to_f64() * 0.115
-                blob(mut c, p, std.f64.cos(a) * 25.0, -2.0 + std.f64.sin(a) * 29.0, 6.0, 9.0, 9.0, 17.0, m)
-            }
-            stroke(mut c, p, -26.0, 8.0, -30.0, 46.0, 2.0, 9.0, 13.0, m)
-            stroke(mut c, p, 26.0, 8.0, 30.0, 46.0, 2.0, 9.0, 13.0, m)
-        },
-        2 => {
-            let m = grey(0.36)
-            blob(mut c, p, 0.0, -21.0, 4.0, 42.0, 7.0, 26.0, m)
-            stroke(mut c, p, 0.0, -28.0, 9.0, -64.0, 3.0, 20.0, 3.0, m)
-            ring(mut c, p, -30.0, 3.0, 19.5, 19.5, 2.6, ACCENT)
-        },
-        3 => {
-            blob(mut c, p, 0.0, -12.0, -1.0, 28.0, 25.0, 27.0, STEEL)
-            ring(mut c, p, -13.0, -1.0, 27.0, 26.5, 2.4, grey(0.55))
-            stroke(mut c, p, 0.0, -14.0, 0.0, 6.0, 26.0, 2.8, 2.4, STEEL)
-            stroke(mut c, p, -25.0, -8.0, -22.0, 18.0, 4.0, 5.0, 4.0, STEEL)
-            stroke(mut c, p, 25.0, -8.0, 22.0, 18.0, 4.0, 5.0, 4.0, STEEL)
-            stroke(mut c, p, 0.0, -36.0, 0.0, -48.0, 0.0, 4.0, 2.0, ACCENT)
-        },
-        4 => {
-            ring(mut c, p, -16.0, -2.0, 25.5, 24.5, 2.8, ACCENT)
-            stroke(mut c, p, 24.0, -15.0, 41.0, 8.0, 0.0, 3.0, 1.8, ACCENT)
-        },
-        _ => {},
-    }
-}
-
-/// Lo que lleva en la mano según la clase.
-fn held(mut c: Canvas, k: bnd.hero.Calling, b: Body) {
-    let x = X + b.hand_x
-    let y = b.hand_y
-    let s = 0.45 + b.tall / 300.0
-    let z: f64 = 12.0
-    match k {
-        .Barbarian => {
-            limb(mut c, x, y + 42.0 * s, x, y - 62.0 * s, z, 1.9, 1.9, WOOD)
-            ball(mut c, x - 8.0 * s, y - 54.0 * s, z, 9.0 * s, 14.0 * s, 3.5, STEEL)
-            ball(mut c, x + 8.0 * s, y - 54.0 * s, z, 9.0 * s, 14.0 * s, 3.5, STEEL)
-            limb(mut c, x, y - 46.0 * s, x, y - 62.0 * s, z + 3.0, 2.4, 2.4, ACCENT)
-        },
-        .Fighter => {
-            limb(mut c, x, y - 7.0 * s, x, y - 74.0 * s, z, 2.9 * s, 1.0, STEEL)
-            limb(mut c, x - 9.0 * s, y - 6.0 * s, x + 9.0 * s, y - 6.0 * s, z + 1.0, 2.0, 2.0, ACCENT)
-            limb(mut c, x, y - 4.0, x, y + 9.0 * s, z, 1.7, 2.2, WOOD)
-        },
-        .Paladin => {
-            limb(mut c, x, y - 7.0 * s, x, y - 60.0 * s, z, 2.7 * s, 1.0, STEEL)
-            limb(mut c, x - 8.0 * s, y - 6.0 * s, x + 8.0 * s, y - 6.0 * s, z + 1.0, 1.9, 1.9, STEEL)
-            let sx = X - b.hand_x
-            ball(mut c, sx, y - 4.0, z + 4.0, 17.0 * s, 23.0 * s, 6.0, STEEL)
-            limb(mut c, sx, y - 19.0 * s, sx, y + 11.0 * s, z + 10.0, 2.0, 2.0, ACCENT)
-            limb(mut c, sx - 9.0 * s, y - 8.0 * s, sx + 9.0 * s, y - 8.0 * s, z + 10.0, 2.0, 2.0, ACCENT)
-        },
-        .Ranger => {
-            for i in 0u64..44 {
-                let a = -1.25 + i.to_f64() * 0.0582
-                ball(mut c, x - 9.0 * s + std.f64.cos(a) * 20.0 * s, y - 6.0 + std.f64.sin(a) * 52.0 * s, z, 1.8, 1.8, 1.8, WOOD)
-            }
-            limb(mut c, x - 2.5 * s, y - 6.0 - 49.0 * s, x - 2.5 * s, y - 6.0 + 49.0 * s, z, 0.7, 0.7, PALE)
-            for i in 0u64..3 { limb(mut c, X - 12.0 * b.wide - i.to_f64() * 4.0, b.neck + 6.0, X - 15.0 * b.wide - i.to_f64() * 4.0, b.neck - 12.0, -8.0, 1.2, 2.0, ACCENT) }
-        },
-        .Bard => {
-            ball(mut c, x - 10.0 * s, y - 2.0, z + 2.0, 13.0 * s, 16.0 * s, 6.0, WOOD)
-            ball(mut c, x - 10.0 * s, y - 3.0, z + 8.0, 3.4 * s, 3.4 * s, 1.5, DARK)
-            limb(mut c, x - 5.0 * s, y - 16.0 * s, x + 9.0 * s, y - 52.0 * s, z + 2.0, 2.2, 1.8, WOOD)
-            limb(mut c, x + 5.0 * s, y - 53.0 * s, x + 14.0 * s, y - 50.0 * s, z + 2.0, 1.6, 1.6, GOLD)
-        },
-        .Cleric => {
-            limb(mut c, x, y + 12.0 * s, x, y - 38.0 * s, z, 1.8, 1.8, WOOD)
-            ball(mut c, x, y - 44.0 * s, z, 8.0 * s, 9.0 * s, 8.0, STEEL)
-            ball(mut c, X, b.neck + b.tall * 0.13, 15.0 * b.wide, 4.5, 4.5, 3.0, MAGIC)
-            limb(mut c, X - 9.0 * b.wide, b.neck + 1.0, X, b.neck + b.tall * 0.11, 12.0 * b.wide, 0.9, 0.9, STEEL)
-            limb(mut c, X + 9.0 * b.wide, b.neck + 1.0, X, b.neck + b.tall * 0.11, 12.0 * b.wide, 0.9, 0.9, STEEL)
-        },
-        .Druid => {
-            limb(mut c, x + 1.0, GROUND, x - 1.0, y - 72.0 * s, z, 2.3, 1.9, WOOD)
-            limb(mut c, x - 1.0, y - 64.0 * s, x + 10.0 * s, y - 84.0 * s, z, 1.8, 0.8, WOOD)
-            limb(mut c, x - 1.0, y - 70.0 * s, x - 9.0 * s, y - 88.0 * s, z, 1.8, 0.8, WOOD)
-            ball(mut c, x + 11.0 * s, y - 83.0 * s, z + 2.0, 4.0, 2.4, 2.0, HERB)
-            ball(mut c, x - 9.0 * s, y - 87.0 * s, z + 2.0, 4.0, 2.4, 2.0, HERB)
-            ball(mut c, x + 4.0 * s, y - 62.0 * s, z + 3.0, 3.6, 2.2, 2.0, HERB)
-        },
-        .Monk => {
-            for i in 0u64..9 {
-                let a = 0.35 + i.to_f64() * 0.305
-                ball(mut c, X + std.f64.cos(a) * 12.0 * b.wide, b.neck + 2.0 + std.f64.sin(a) * 14.0, 13.0 * b.wide, 2.2, 2.2, 2.2, STEEL)
-            }
-            limb(mut c, x - 1.0, y - 8.0, x + 1.0, y + 1.0, 9.0, 4.4, 5.0, PALE)
-            limb(mut c, X - b.hand_x + 1.0, y - 8.0, X - b.hand_x - 1.0, y + 1.0, 9.0, 4.4, 5.0, PALE)
-        },
-        .Rogue => {
-            for side in 0u64..2 {
-                let q = if side == 0 { X - b.hand_x } else { x }
-                let k2 = if side == 0 { -1.0 } else { 1.0 }
-                limb(mut c, q, y + 2.0, q + k2 * 5.0 * s, y + 30.0 * s, z, 2.3, 0.7, STEEL)
-                limb(mut c, q - 5.0 * s, y + 3.0, q + 5.0 * s, y + 1.0, z + 1.0, 1.5, 1.5, ACCENT)
-            }
-        },
-        .Warlock => {
-            let ey = y - 34.0 * s
-            ball(mut c, x + 2.0, ey, z, 11.0 * s, 8.0 * s, 7.0, PALE)
-            ball(mut c, x + 2.0, ey, z + 5.0, 4.8 * s, 4.8 * s, 4.0, MAGIC)
-            ball(mut c, x + 2.0, ey, z + 8.5, 1.2, 3.6 * s, 2.0, DARK)
-        },
-        .Sorcerer => {
-            for i in 0u64..3 {
-                let d = i.to_f64() - 1.0
-                limb(mut c, x + d * 5.0, y - 8.0, x + d * 9.0, y - (if i == 1 { 42.0 } else { 27.0 }) * s, z + 2.0, 5.0 * s, 0.9, MAGIC)
-            }
-            ball(mut c, x, y - 9.0, z + 7.0, 4.0, 3.5, 3.0, PALE)
-        },
-        .Wizard => {
-            limb(mut c, x, GROUND, x, y - 62.0 * s, z, 1.9, 1.9, WOOD)
-            ball(mut c, x, y - 69.0 * s, z, 7.0 * s, 7.0 * s, 7.0, MAGIC)
-            ball(mut c, x - 2.0 * s, y - 72.0 * s, z + 6.5, 1.8, 1.8, 2.0, PALE)
-        },
+fn skin_of(r: bnd.hero.Race, skin: u64) -> bnd.sculpt.Stuff {
+    let t = if skin == 0 { 0.98 } else if skin == 1 { 0.82 } else if skin == 2 { 0.62 } else { 0.44 }
+    match r {
+        .HalfOrc | .Tiefling => bnd.sculpt.stuff(t * 0.85)
+        .Dragonborn => bnd.sculpt.Stuff { grain: .Scales, shine: 0.3, ..bnd.sculpt.stuff(t * 0.95) }
+        _ => bnd.sculpt.stuff(t),
     }
 }
 
@@ -437,30 +17,36 @@ fn held(mut c: Canvas, k: bnd.hero.Calling, b: Body) {
 pub fn draw(mut px: [u32], h: bnd.hero.Hero, x0: u64, y0: u64, close: bool)
     requires x0 + PW <= bnd.render.W && y0 + PH <= bnd.render.H
 {
-    let n = PW * PH
-    let b = body_of(h.race, h.look.build)
-    let c = Canvas {
-        depth: Vec.filled<f64>(n, -1000.0f64), tone: Vec.filled<f64>(n, 0.0f64), ink: Vec.filled<u32>(n, 0u32)
-        zoom: if close { 1.35 / b.head } else { 1.0 }
-        oy: if close { b.head_y + 10.0 * b.head } else { PH.to_f64() / 2.0 }
-    }
-    let skin = grey(skin_of(h.race, h.look.skin))
-    let tint = if h.look.tint == 3 { Paint { tone: 0.95, ink: bnd.render.RED } } else { grey(if h.look.tint == 0 { 0.22 } else if h.look.tint == 1 { 0.50 } else { 1.0 }) }
-    let p = Pen { y: b.head_y, s: b.head }
-    torso(mut c, b, skin, h.look.clothes)
-    face(mut c, h.race, p, skin)
-    hair(mut c, p, h.look.hair, tint, h.look.hat)
-    beard(mut c, p, h.look.beard, tint)
-    hat(mut c, p, h.look.hat)
-    held(mut c, h.calling, b)
-    for y in 0..PH {
-        for x in 0..PW {
-            let i = y * PW + x
-            if c.depth[i] > -999.0 {
-                let level = bnd.render.BAYER[((y0 + y) % 4) * 4 + (x0 + x) % 4].to_f64()
-                px[(y0 + y) * bnd.render.W + x0 + x] =
-                    if c.tone[i] > (level + 0.5) / 16.0 { c.ink[i] } else { bnd.render.NIGHT }
-            }
-        }
-    }
+    let b = bnd.figure.pose(h.race, h.look.build)
+    let s = bnd.sculpt.Sculpt.new(h.race)
+    // La cabeza vuelve hacia quien mira y se inclina un poco.
+    s.head = b.f.moved(b.f.at(0.0, b.head * 0.50, b.head * 0.14)).yaw(if h.race == bnd.hero.Race.Dragonborn { 0.18 } else { -0.24 }).roll(-0.04).pitch(0.05)
+    s.unit = b.head / 58.0
+    let skin = skin_of(h.race, h.look.skin)
+    let tint = if h.look.tint == 3 { bnd.sculpt.Stuff { tone: 0.95, ..bnd.sculpt.dyed(bnd.render.RED) } }
+        else { bnd.sculpt.stuff(if h.look.tint == 0 { 0.26 } else if h.look.tint == 1 { 0.48 } else { 1.0 }) }
+    let thick = match h.race { .HalfOrc | .Dwarf => 1.3, .Dragonborn => 1.45, .Elf => 0.88, _ => 1.0 }
+    bnd.figure.flesh(mut s, b, skin, h.look.clothes == 4, s.head, thick)
+    bnd.figure.dress(mut s, b, h.look.clothes, skin.tone, h.look.hat == 1)
+    bnd.figure.hands(mut s, b, skin)
+    tail(mut s, b, h.race, skin)
+    bnd.face.skull(mut s, skin, h.look.hat, close)
+    bnd.face.hair(mut s, h.look.hair, tint, h.look.hat)
+    bnd.face.beard(mut s, h.look.beard, tint)
+    bnd.face.hat(mut s, h.look.hat, b)
+    bnd.gear.carry(mut s, h.calling, b)
+    let c = s.head.o
+    let shot = if close { bnd.sculpt.Shot { x: c.x, y: c.y + b.head * 0.17, zoom: 88.0 / b.head, close } }
+        else { bnd.sculpt.Shot { x: 67.0, y: 100.0, zoom: 1.0, close } }
+    s.draw(mut px, x0, y0, shot)
+}
+
+fn tail(mut s: bnd.sculpt.Sculpt, b: bnd.figure.Body, r: bnd.hero.Race, skin: bnd.sculpt.Stuff) {
+    let thick: f64 = match r { .Dragonborn => 0.30, .Tiefling => 0.10, _ => 0.0 }
+    if thick == 0.0 { return }
+    let h = b.head
+    s.start(skin, h * 0.05)
+    let end = b.f.at(h * 1.75, b.tall - h * 0.75, -h * 0.5)
+    s.vine([b.f.at(h * 0.1, b.hip, -h * 0.4), b.f.at(h * 0.55, b.hip + h * 0.9, -h * 1.1), b.f.at(h * 1.15, b.tall - h * 0.55, -h * 1.1), end], b.f.x, h * thick, h * 0.05, 1.0)
+    if r == bnd.hero.Race.Tiefling { s.rod(end, b.f.at(h * 1.90, b.tall - h * 1.15, -h * 0.4), b.f.x, h * 0.16, h * 0.01, 0.4) }
 }

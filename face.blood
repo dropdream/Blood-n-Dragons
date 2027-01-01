@@ -1,0 +1,292 @@
+/// Cabeza: cráneo, cara, orejas, pelo, barba y tocado. Una cabeza mide 58 unidades de alto.
+namespace bnd.face
+
+fn lump(mut s: bnd.sculpt.Sculpt, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) {
+    let u = s.unit
+    s.egg(s.head, x * u, y * u, z * u, a * u, b * u, c * u)
+}
+
+fn bar(mut s: bnd.sculpt.Sculpt, a: (f64, f64, f64), b: (f64, f64, f64), ra: f64, rb: f64, flat: f64) {
+    let u = s.unit
+    s.rod(s.head.at(a.0 * u, a.1 * u, a.2 * u), s.head.at(b.0 * u, b.1 * u, b.2 * u), s.head.x, ra * u, rb * u, flat)
+}
+
+fn curve(mut s: bnd.sculpt.Sculpt, list: [(f64, f64, f64)], ra: f64, rb: f64, flat: f64) {
+    let u = s.unit
+    let points: Vec<bnd.sculpt.V> = []
+    for a in list { points.push(s.head.at(a.0 * u, a.1 * u, a.2 * u)) }
+    s.vine(points, s.head.x, ra * u, rb * u, flat)
+}
+
+/// Torneado en unidades de cabeza: altura, semiejes y centro.
+fn turned(mut s: bnd.sculpt.Sculpt, list: [(f64, f64, f64, f64, f64)]) {
+    let u = s.unit
+    let out: Vec<bnd.sculpt.Cut> = []
+    for a in list { out.push(bnd.sculpt.bent(a.0 * u, a.1 * u, a.2 * u, a.3 * u, a.4 * u)) }
+    s.loft(s.head, out)
+}
+
+pub fn skull(mut s: bnd.sculpt.Sculpt, skin: bnd.sculpt.Stuff, hat: u64, close: bool) {
+    let u = s.unit
+    let m = bnd.sculpt.Stuff { grain: .Face, tone: if s.race == bnd.hero.Race.Dragonborn { std.num.min(skin.tone, if close { 0.85 } else { 0.72 }) } else { std.num.min(skin.tone + (if close { 0.0 } else { 0.12 }), 1.0) }, ..skin }
+    // Pómulo, mandíbula, mentón, adelanto de la mandíbula, ceño, nariz (ancho, saliente) y mejillas.
+    let (cheek, jaw, chin, jut, ridge, nose, out, puff): (f64, f64, f64, f64, f64, f64, f64, f64) = match s.race {
+        .Human => (19.5, 15.5, 8.5, 0.0, 2.4, 3.6, 6.5, 0.0), .Elf => (18.0, 12.5, 6.0, 0.0, 1.6, 2.8, 6.0, 0.0)
+        .Dwarf => (22.5, 19.5, 12.0, 0.0, 3.6, 5.6, 7.5, 2.0), .Halfling => (21.0, 17.5, 9.0, -1.0, 1.6, 3.8, 5.0, 4.0)
+        .Gnome => (20.0, 14.5, 7.5, -1.0, 2.2, 6.2, 12.0, 3.0), .HalfElf => (18.8, 14.0, 7.0, 0.0, 2.0, 3.2, 6.2, 0.0)
+        .HalfOrc => (21.5, 20.5, 13.0, 4.0, 4.6, 5.2, 4.0, 0.0), .Dragonborn => (19.0, 14.0, 8.0, 0.0, 3.5, 3.0, 2.0, 0.0)
+        .Tiefling => (18.5, 13.5, 6.5, 0.0, 3.0, 3.0, 6.8, 0.0),
+    }
+    s.start(m, 5.0 * u)
+    lump(mut s, 0.0, -7.0, -4.0, 21.0, 22.0, 24.0)
+    s.square = 0.55
+    turned(mut s, [
+        (-16.0, 17.0, 15.0, 0.0, 2.0), (-6.0, cheek - 1.0, 16.5, 0.0, 2.5), (4.0, cheek, 16.5, 0.0, 3.0)
+        (17.0, jaw, 14.5, 0.0, 4.5 + jut), (25.0, (jaw + chin) * 0.5, 11.0, 0.0, 7.5 + jut), (29.0, chin, 8.0, 0.0, 9.5 + jut)
+    ])
+    s.square = 0.0
+    if s.race == bnd.hero.Race.Dragonborn {
+        // Hocico en cuña, belfos, ceño y cresta.
+        s.k = 4.0 * u
+        let a = s.head.at(0.0, 6.0 * u, 8.0 * u)
+        let b = s.head.at(0.0, 15.0 * u, 42.0 * u)
+        let f = bnd.sculpt.span(a, b, s.head.x)
+        s.square = 0.5
+        s.loft(f, [bnd.sculpt.cut(0.0, 17.0 * u, 15.0 * u), bnd.sculpt.cut(16.0 * u, 13.0 * u, 11.0 * u), bnd.sculpt.cut(30.0 * u, 10.0 * u, 7.5 * u), bnd.sculpt.cut(36.0 * u, 7.0 * u, 4.5 * u)])
+        s.square = 0.0
+        lump(mut s, -5.0, 9.0, 39.0, 3.0, 2.6, 3.5)
+        lump(mut s, 5.0, 9.0, 39.0, 3.0, 2.6, 3.5)
+        bar(mut s, (-5.0, -8.0, 19.0), (-19.0, -12.0, 8.0), 4.0, 3.0, 1.0)
+        bar(mut s, (5.0, -8.0, 19.0), (19.0, -12.0, 8.0), 4.0, 3.0, 1.0)
+        s.k = 0.6 * u
+        s.hollow(s.head, -5.2 * u, 9.0 * u, 43.0 * u, 1.3 * u, 1.3 * u, 3.0 * u)
+        s.hollow(s.head, 5.2 * u, 9.0 * u, 43.0 * u, 1.3 * u, 1.3 * u, 3.0 * u)
+    } else {
+        s.k = 3.2 * u
+        bar(mut s, (-3.0, -7.0, 18.0), (-14.0, -8.0, 13.5), ridge, ridge * 0.8, 1.0)
+        bar(mut s, (3.0, -7.0, 18.0), (14.0, -8.0, 13.5), ridge, ridge * 0.8, 1.0)
+        for k in [-1.0f64, 1.0f64] {
+            lump(mut s, k * 12.5, 6.0, 10.5, 6.5 + puff, 5.5 + puff, 6.0 + puff)
+            lump(mut s, k * (jaw - 2.5), 17.0, 2.0, 4.0, 6.0, 7.0)
+        }
+        lump(mut s, 0.0, 26.0, 15.0 + jut, chin * 0.75, 4.2, 5.0)
+        s.hollow(s.head, -9.0 * u, -1.5 * u, 23.5 * u, 6.0 * u, 4.2 * u, 5.5 * u)
+        s.hollow(s.head, 9.0 * u, -1.5 * u, 23.5 * u, 6.0 * u, 4.2 * u, 5.5 * u)
+        s.k = 1.8 * u
+        bar(mut s, (0.0, -5.0, 17.5), (0.0, 8.0, 18.5 + out), nose * 0.65, nose * 0.9, 1.0)
+        lump(mut s, 0.0, 9.0, 18.0 + out, nose, nose * 0.85, nose * 0.9)
+        lump(mut s, -nose, 10.0, 17.5 + out * 0.4, nose * 0.7, nose * 0.65, nose * 0.8)
+        lump(mut s, nose, 10.0, 17.5 + out * 0.4, nose * 0.7, nose * 0.65, nose * 0.8)
+        lump(mut s, 0.0, 15.0, 17.5 + jut, 7.0, 1.8, 3.2)
+        lump(mut s, 0.0, 18.6, 17.4 + jut, 5.6, 2.1, 3.4)
+    }
+    // Orejas: hoja aplanada con la punta hacia atrás.
+    let ear: (f64, f64, f64, f64) = match s.race {
+        .Elf => (36.0, -21.0, -17.0, 6.0), .HalfElf => (28.0, -13.0, -11.0, 5.5), .Gnome => (35.0, -12.0, -10.0, 8.5), .Halfling => (25.0, -9.0, -7.0, 6.0)
+        .HalfOrc => (30.0, -11.0, -10.0, 6.0), .Tiefling => (29.0, -12.0, -12.0, 5.5), _ => (22.5, -6.0, -5.0, 5.0),
+    }
+    // La capucha y el yelmo las tapan.
+    if s.race != bnd.hero.Race.Dragonborn && hat != 1 && hat != 3 {
+        s.k = 2.0 * u
+        for k in [-1.0f64, 1.0f64] {
+            curve(mut s, [(k * (cheek - 1.5), 7.0, -1.0), (k * (cheek + (ear.0 - cheek) * 0.45), 0.0, -3.0), (k * ear.0, ear.1, ear.2)], ear.3, 0.8, 0.45)
+        }
+    }
+    if close {
+        s.start(bnd.sculpt.Stuff { grain: .Eye, ..bnd.sculpt.stuff(1.0) }, 0.0)
+        if s.race == bnd.hero.Race.Dragonborn { lump(mut s, -10.5, -3.0, 15.0, 4.2, 3.2, 4.5); lump(mut s, 10.5, -3.0, 15.0, 4.2, 3.2, 4.5) }
+        else { lump(mut s, -8.8, -1.3, 15.2, 5.0, 2.9, 4.6); lump(mut s, 8.8, -1.3, 15.2, 5.0, 2.9, 4.6) }
+    }
+    let bone = bnd.sculpt.Stuff { shine: 0.3, ..bnd.sculpt.stuff(1.0) }
+    match s.race {
+        .HalfOrc => {
+            s.start(bone, 0.0)
+            // De lejos solo asoma la punta.
+            let tip: f64 = if close { 8.5 } else { 13.0 }
+            curve(mut s, [(-7.5, 21.0, 22.0), (-9.0, 15.0, 24.5), (-9.0, tip, 23.5)], 2.3, 0.5, 1.0)
+            curve(mut s, [(7.5, 21.0, 22.0), (9.0, 15.0, 24.5), (9.0, tip, 23.5)], 2.3, 0.5, 1.0)
+        },
+        .Tiefling => {
+            s.start(bone, 1.5 * u)
+            for k in [-1.0f64, 1.0f64] { curve(mut s, [(k * 11.0, -22.0, 12.0), (k * 19.0, -31.0, 9.0), (k * 27.0, -35.0, 0.0), (k * 32.0, -43.0, -7.0), (k * 30.0, -54.0, -9.0)], 5.2, 0.7, 1.0) }
+        },
+        .Dragonborn => {
+            s.start(bone, 1.0 * u)
+            for k in [-1.0f64, 1.0f64] {
+                curve(mut s, [(k * 11.0, -20.0, 2.0), (k * 18.0, -31.0, -10.0), (k * 19.0, -40.0, -25.0)], 5.0, 0.6, 1.0)
+                curve(mut s, [(k * 19.0, -8.0, -2.0), (k * 27.0, -13.0, -12.0), (k * 32.0, -14.0, -22.0)], 4.0, 0.5, 1.0)
+                curve(mut s, [(k * 15.0, 17.0, 3.0), (k * 22.0, 20.0, -4.0), (k * 27.0, 20.0, -12.0)], 3.2, 0.5, 1.0)
+            }
+        },
+        _ => {},
+    }
+}
+
+pub fn hair(mut s: bnd.sculpt.Sculpt, style: u64, m: bnd.sculpt.Stuff, hat: u64) {
+    let u = s.unit
+    let open = hat == 0 || hat == 4
+    if style == 0 { return }
+    let h = bnd.sculpt.Stuff { grain: .Hair, shine: 0.25, ..m }
+    if open && style != 5 {
+        // Casco con la línea de nacimiento recortada; los mechones la rompen.
+        s.start(h, 1.5 * u)
+        if style == 4 { s.rough = 2.6 * u }
+        let big = if style == 4 { 4.5 } else { 2.0 }
+        lump(mut s, 0.0, -8.0, -5.0, 21.5 + big, 22.5 + big, 24.5 + big)
+        s.hollow(s.head, 0.0, 9.0 * u, 22.0 * u, 18.5 * u, 26.0 * u, 20.0 * u)
+        s.hollow(s.head, 0.0, 34.0 * u, 0.0, 40.0 * u, 29.0 * u, 40.0 * u)
+        s.rough = 0.0
+        if style != 4 {
+            for a in [(-3.0f64, -15.0f64, -13.0f64), (2.0, -4.0, -11.5), (4.0, 7.0, -14.0), (6.0, 15.0, -10.0), (-5.0, -19.0, -6.0)] {
+                curve(mut s, [(a.0, -24.0, 8.0), ((a.0 + a.1) * 0.55, -21.5, 17.0), (a.1, a.2, 20.5 - std.f64.abs(a.1) * 0.35)], 5.5, 0.8, 0.5)
+            }
+        }
+    }
+    match style {
+        1 => {
+            s.start(h, 1.5 * u)
+            for k in [-1.0f64, 1.0f64] { curve(mut s, [(k * 20.0, -12.0, 4.0), (k * 21.5, -2.0, 4.0), (k * 20.0, 8.0, 4.0)], 4.0, 0.8, 0.9) }
+        },
+        2 => {
+            // Melena por detrás y dos caídas sobre los hombros.
+            s.start(h, 2.0 * u)
+            s.folds = 6.0
+            s.depth = 0.16
+            turned(mut s, [(-12.0, 21.0, 14.0, 0.0, -10.0), (10.0, 25.0, 12.0, 0.0, -13.0), (38.0, 27.0, 10.0, 0.0, -15.0), (66.0, 17.0, 6.0, 0.0, -16.0)])
+            s.depth = 0.0
+            for k in [-1.0f64, 1.0f64] {
+                curve(mut s, [(k * (if open { 17.0 } else { 21.0 }), if open { -22.0 } else { -8.0 }, 8.0), (k * 23.0, -4.0, 8.0), (k * 24.0, 18.0, 8.0), (k * 19.0, 40.0, 17.0), (k * 20.0, 62.0, 21.0)], 6.0, 2.0, 0.6)
+                curve(mut s, [(k * 20.0, if open { -12.0 } else { -4.0 }, 2.0), (k * 27.0, 10.0, 2.0), (k * 27.0, 34.0, 8.0), (k * 25.0, 58.0, 13.0)], 6.0, 2.0, 0.6)
+            }
+        },
+        3 => {
+            if hat == 1 { return }
+            s.start(h, 1.5 * u)
+            curve(mut s, [(6.0, -25.0, -22.0), (19.0, -27.0, -28.0), (31.0, -10.0, -26.0), (33.0, 16.0, -20.0), (27.0, 42.0, -14.0)], 7.5, 1.0, 0.8)
+            curve(mut s, [(10.0, -24.0, -22.0), (25.0, -18.0, -24.0), (27.0, 6.0, -20.0), (32.0, 30.0, -14.0)], 6.0, 1.0, 0.8)
+        },
+        4 => {
+            s.start(h, 2.0 * u)
+            s.rough = 2.6 * u
+            for k in [-1.0f64, 1.0f64] { curve(mut s, [(k * 22.0, -14.0, 0.0), (k * 25.0, 2.0, 0.0), (k * 22.0, 14.0, 0.0)], 7.0, 4.0, 0.9) }
+            s.rough = 0.0
+        },
+        5 => {
+            if open {
+                s.start(h, 2.0 * u)
+                lump(mut s, 0.0, -14.0, -7.0, 20.5, 19.0, 22.0)
+                for a in [(-14.0f64, -23.0f64, -30.0f64), (-7.0, -12.0, -44.0), (1.0, 2.0, -50.0), (8.0, 15.0, -44.0), (14.0, 26.0, -31.0)] {
+                    curve(mut s, [(a.0, -20.0, 7.0), ((a.0 + a.1) * 0.5 + 1.0, (a.2 - 24.0) * 0.5, 6.0), (a.1, a.2, -3.0)], 6.5, 0.6, 0.8)
+                    curve(mut s, [(a.0 * 0.9, -20.0, -12.0), (a.1, a.2 + 7.0, -24.0)], 7.0, 0.6, 0.9)
+                }
+            }
+        },
+        _ => {},
+    }
+}
+
+pub fn beard(mut s: bnd.sculpt.Sculpt, style: u64, m: bnd.sculpt.Stuff) {
+    if style == 0 { return }
+    let u = s.unit
+    let h = bnd.sculpt.Stuff { grain: .Hair, shine: 0.15, ..m }
+    let front = if s.race == bnd.hero.Race.Dragonborn { 34.0 } else { 20.5 }
+    let wide = if s.race == bnd.hero.Race.Dwarf { 1.18 } else { 1.0 }
+    if style >= 2 {
+        s.start(h, 2.5 * u)
+        // Marco de la mandíbula de patilla a patilla y masa del mentón.
+        curve(mut s, [(-19.5 * wide, 2.0, 5.0), (-17.5 * wide, 15.0, 9.0), (-10.0, 25.0, 15.0), (0.0, 29.0, 18.0)], 3.0, 5.5, 0.9)
+        curve(mut s, [(19.5 * wide, 2.0, 5.0), (17.5 * wide, 15.0, 9.0), (10.0, 25.0, 15.0), (0.0, 29.0, 18.0)], 3.0, 5.5, 0.9)
+        if style == 2 { curve(mut s, [(0.0, 24.0, 19.0), (0.0, 32.0, 20.0), (1.0, 39.0, 19.0)], 7.5, 1.5, 0.7) }
+        else {
+            s.folds = 7.0
+            s.depth = 0.16
+            turned(mut s, [(19.0, 14.0 * wide, 5.0, 0.0, 14.0), (32.0, 17.0 * wide, 9.0, 0.0, 15.0), (50.0, 12.0 * wide, 7.5, 0.0, 19.0), (70.0, 2.5, 2.5, 1.0, 21.0)])
+            s.depth = 0.0
+            for a in [(-9.0f64, -13.0f64, 60.0f64), (9.0, 12.0, 57.0), (-4.0, -5.0, 70.0), (5.0, 6.0, 66.0)] { curve(mut s, [(a.0 * wide, 34.0, 20.0), (a.1, 50.0, 23.0), (a.1 * 0.8, a.2, 21.0)], 5.0, 0.6, 0.7) }
+        }
+    }
+    s.start(h, 1.5 * u)
+    for k in [-1.0f64, 1.0f64] { curve(mut s, [(0.0, 13.2, front + 1.5), (k * 6.0, 13.8, front), (k * 12.0, 18.0, front - 4.5), (k * 14.5, if style == 3 { 27.0 } else { 15.5 }, front - 5.0)], 2.9, 0.7, 0.8) }
+}
+
+pub fn hat(mut s: bnd.sculpt.Sculpt, kind: u64, b: bnd.figure.Body) {
+    let u = s.unit
+    let red = bnd.sculpt.dyed(bnd.render.RED)
+    let steel = bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(0.80) }
+    match kind {
+        1 => {
+            // Capucha: cáscara abierta, punta caída y esclavina con pliegues.
+            let m = bnd.sculpt.stuff(0.44)
+            s.start(m, 0.0)
+            s.folds = 8.0
+            s.depth = 0.17
+            let h = b.head
+            s.loft(b.f, [
+                bnd.sculpt.bent(b.neck - h * 0.20, h * 0.38, h * 0.40, 0.0, h * 0.02), bnd.sculpt.cut(b.neck + h * 0.06, b.wide * 0.42, h * 0.50)
+                bnd.sculpt.cut(b.neck + h * 0.26, b.wide * 0.58, b.wide * 0.32), bnd.sculpt.cut(b.neck + h * 0.75, b.wide * 0.62, b.wide * 0.36)
+            ])
+            s.depth = 0.0
+            s.start(m, 3.0 * u)
+            lump(mut s, 0.0, -6.0, -3.0, 27.0, 29.0, 29.0)
+            curve(mut s, [(0.0, -24.0, -12.0), (4.0, -30.0, -28.0), (9.0, -19.0, -42.0)], 15.0, 2.0, 0.9)
+            turned(mut s, [(6.0, 26.0, 26.0, 0.0, -2.0), (36.0, 22.0, 21.0, 0.0, -2.0)])
+            s.k = 1.0 * u
+            s.hollow(s.head, 0.0, 3.0 * u, 22.0 * u, 19.0 * u, 27.0 * u, 34.0 * u)
+            // Ribete claro del borde.
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            let rim: Vec<(f64, f64, f64)> = []
+            for i in 0u64..13 {
+                let a = 2.55 + i.to_f64() * 0.3485
+                rim.push((std.f64.cos(a) * 21.5, 2.0 + std.f64.sin(a) * 28.5, 11.0 - std.f64.abs(std.f64.sin(a)) * 1.5))
+            }
+            curve(mut s, rim, 1.7, 1.7, 1.0)
+        },
+        2 => {
+            let m = bnd.sculpt.stuff(0.50)
+            let f = s.head.moved(s.head.at(0.0, -15.0 * u, -3.0 * u)).roll(0.14).pitch(-0.10)
+            s.start(m, 3.0 * u)
+            s.loft(f, [
+                bnd.sculpt.bent(-44.0 * u, 2.5 * u, 2.5 * u, 15.0 * u, -12.0 * u), bnd.sculpt.bent(-36.0 * u, 6.5 * u, 6.5 * u, 9.0 * u, -8.0 * u), bnd.sculpt.bent(-20.0 * u, 15.0 * u, 15.5 * u, 2.0 * u, -2.0 * u)
+                bnd.sculpt.cut(-4.0 * u, 22.0 * u, 24.0 * u), bnd.sculpt.cut(1.0 * u, 23.0 * u, 25.0 * u)
+            ])
+            s.start(m, 0.0)
+            // Ala ondulada.
+            s.folds = 3.0
+            s.depth = 0.05
+            s.loft(f, [bnd.sculpt.cut(-1.0 * u, 30.0 * u, 32.0 * u), bnd.sculpt.cut(1.0 * u, 39.0 * u, 41.0 * u), bnd.sculpt.cut(2.6 * u, 41.0 * u, 43.0 * u)])
+            s.start(red, 0.0)
+            s.loft(f, [bnd.sculpt.cut(-9.0 * u, 20.8 * u, 22.6 * u), bnd.sculpt.cut(-3.0 * u, 23.2 * u, 25.2 * u)])
+        },
+        3 => {
+            // Yelmo: bóveda, banda, nasal, carrilleras y cresta plana.
+            s.start(steel, 1.0 * u)
+            lump(mut s, 0.0, -9.0, -3.5, 24.5, 24.5, 27.5)
+            s.hollow(s.head, 0.0, 29.0 * u, 12.0 * u, 50.0 * u, 37.0 * u, 50.0 * u)
+            turned(mut s, [(-12.0, 24.5, 23.0, 0.0, -8.0), (20.0, 23.0, 18.0, 0.0, -9.0)])
+            s.hollow(s.head, 0.0, 12.0 * u, 26.0 * u, 60.0 * u, 23.0 * u, 25.0 * u)
+            s.start(bnd.sculpt.Stuff { shine: 0.5, ..bnd.sculpt.stuff(0.45) }, 0.0)
+            s.loft(s.head.moved(s.head.at(0.0, -12.0 * u, -3.5 * u)), [bnd.sculpt.cut(-3.0 * u, 25.0 * u, 28.0 * u), bnd.sculpt.cut(2.5 * u, 25.5 * u, 28.5 * u)])
+            s.start(steel, 0.0)
+            s.block(s.head, 0.0, -1.0 * u, 27.0 * u, 2.3 * u, 11.0 * u, 1.6 * u, 0.8 * u)
+            for k in [-1.0f64, 1.0f64] {
+                s.start(steel, 0.0)
+                let f = s.head.moved(s.head.at(k * 20.0 * u, 9.0 * u, 9.0 * u)).yaw(-k * 1.0)
+                s.loft(f, [bnd.sculpt.cut(-19.0 * u, 8.5 * u, 1.8 * u), bnd.sculpt.cut(0.0, 8.0 * u, 1.8 * u), bnd.sculpt.cut(15.0 * u, 3.0 * u, 1.5 * u)])
+            }
+            s.start(red, 1.0 * u)
+            for i in 0u64..6 {
+                let a = 0.35 + i.to_f64() * 0.42
+                let (c, n) = (std.f64.cos(a), std.f64.sin(a))
+                bar(mut s, (0.0, -9.0 - n * 24.0, -3.5 + c * 27.0), (0.0, -9.0 - n * 38.0, -7.0 + c * 36.0), 3.5, 2.4, 2.0)
+            }
+        },
+        4 => {
+            s.start(red, 0.0)
+            s.loft(s.head.moved(s.head.at(0.0, -15.0 * u, -4.5 * u)).roll(0.05), [bnd.sculpt.cut(-3.2 * u, 23.6 * u, 26.6 * u), bnd.sculpt.cut(3.2 * u, 24.6 * u, 27.6 * u)])
+            s.start(red, 1.0 * u)
+            curve(mut s, [(22.0, -15.0, -14.0), (34.0, -10.0, -20.0), (40.0, 4.0, -20.0)], 3.2, 2.2, 0.5)
+            curve(mut s, [(22.0, -14.0, -14.0), (31.0, -3.0, -18.0), (33.0, 12.0, -18.0)], 3.2, 2.0, 0.5)
+        },
+        _ => {},
+    }
+}

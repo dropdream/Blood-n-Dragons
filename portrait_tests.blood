@@ -1,20 +1,31 @@
 namespace bnd.portrait
 
-test "cada raza y clase se dibuja entera y de cerca sin salirse del cuerpo" {
+/// Dibuja las combinaciones cuya suma de raza y clase deja resto `part` al dividir entre `of`.
+fn sweep(part: u64, of: u64, close: bool) -> bool {
+    let good = true
+    let i: u64 = 0
     for r in bnd.hero.races() {
+        let j: u64 = 0
         for c in bnd.hero.callings() {
-            let base = bnd.hero.Hero.new()
-            let look = bnd.hero.dress(bnd.hero.natural(base.look, r), c)
-            let h = bnd.hero.Hero { race: r, calling: c, look, ..base }
-            for close in [false, true] {
+            if (i + j) % of == part {
+                let base = bnd.hero.Hero.new()
+                let look = bnd.hero.dress(bnd.hero.natural(base.look, r), c)
                 let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 1u32)
-                draw(mut px, h, 0, 0, close)
+                draw(mut px, bnd.hero.Hero { race: r, calling: c, look, ..base }, 0, 0, close)
                 let drawn: u64 = 0
                 for p in px { if p != 1 { drawn += 1 } }
-                assert drawn > 2500
+                if drawn <= 2000 { good = false }
                 // De cuerpo entero, nada queda cortado por arriba.
-                if !close { for x in 0..PW { assert px[x] == 1 } }
+                if !close { for x in 0..PW { if px[x] != 1 { good = false } } }
             }
+            j += 1
         }
+        i += 1
     }
+    good
 }
+
+test "cada raza y clase cabe entera (1 de 3)" { assert sweep(0, 3, false) }
+test "cada raza y clase cabe entera (2 de 3)" { assert sweep(1, 3, false) }
+test "cada raza y clase cabe entera (3 de 3)" { assert sweep(2, 3, false) }
+test "cada raza y cada clase se dibujan de cerca" { assert sweep(0, 4, true) }

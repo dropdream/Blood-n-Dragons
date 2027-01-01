@@ -1,0 +1,498 @@
+/// Cuerpo y ropa. Las medidas salen de la altura de la cabeza y de la estatura.
+namespace bnd.figure
+
+const GROUND: f64 = 191.0
+
+/// Esqueleto en pose: peso en la pierna derecha de la imagen, la otra adelantada.
+pub struct Body {
+    /// Ejes del cuerpo girados hacia la izquierda; el origen está a la altura de la coronilla.
+    f: bnd.sculpt.Frame
+    tall: f64, head: f64, neck: f64, hip: f64
+    /// Anchura de hombros, factor de cintura y grosor de miembros.
+    wide: f64, waist: f64, limb: f64
+    shoulder: Vec<bnd.sculpt.V>, elbow: Vec<bnd.sculpt.V>, hand: Vec<bnd.sculpt.V>
+    thigh: Vec<bnd.sculpt.V>, knee: Vec<bnd.sculpt.V>, ankle: Vec<bnd.sculpt.V>
+}
+
+pub fn pose(r: bnd.hero.Race, build: u64) -> Body {
+    // Estatura relativa, cabezas de alto, hombros en cabezas y pierna en estaturas.
+    let (size, heads, broad, leg): (f64, f64, f64, f64) = match r {
+        .Human => (0.95, 6.6, 2.05, 0.48), .Elf => (1.0, 7.2, 1.90, 0.51), .Dwarf => (0.72, 4.5, 2.25, 0.38)
+        .Halfling => (0.63, 5.0, 1.62, 0.44), .Gnome => (0.57, 4.2, 1.38, 0.40), .HalfElf => (0.97, 6.9, 1.95, 0.50)
+        .HalfOrc => (1.02, 6.6, 2.55, 0.46), .Dragonborn => (1.02, 6.8, 2.40, 0.47), .Tiefling => (0.95, 6.9, 1.95, 0.49),
+    }
+    let tall = 160.0 * size
+    let head = tall / heads
+    let girth = if r == bnd.hero.Race.Halfling { 1.12 } else if r == bnd.hero.Race.Dwarf { 1.10 } else { 1.0 }
+    let wide = broad * head * (if build == 0 { 0.93 } else if build == 1 { 1.0 } else { 1.07 })
+    let limb = broad / 2.05 * (if build == 0 { 0.88 } else if build == 1 { 1.0 } else { 1.13 })
+    let f = bnd.sculpt.Frame.world().moved(bnd.sculpt.v(65.0, GROUND - tall, 0.0)).yaw(0.48)
+    let neck = head * 1.22
+    let hip = tall * (1.0 - leg)
+    let arm = tall * 0.172
+    let sx = wide * 0.5 - head * 0.23 * limb
+    let sy = neck + head * 0.32
+    // Hombro izquierdo de la imagen algo más alto: compensa la pelvis.
+    let (ay, by) = (sy - head * 0.05, sy + head * 0.06)
+    let hx = wide * 0.155
+    let free = hip + head * 0.10
+    let foot = tall - head * 0.20
+    Body {
+        f, tall, head, neck, hip, wide, limb
+        waist: girth * (if build == 0 { 0.86 } else if build == 1 { 1.0 } else { 1.2 })
+        shoulder: [f.at(-sx, ay, 0.0), f.at(sx, by, 0.0)]
+        elbow: [f.at(-sx - arm * 0.26, ay + arm * 0.95, -arm * 0.16), f.at(sx + arm * 0.30, by + arm * 0.93, -arm * 0.20)]
+        hand: [f.at(-sx - arm * 0.34, ay + arm * 1.80, arm * 0.26), f.at(sx + arm * 0.62, by + arm * 1.48, arm * 0.48)]
+        thigh: [f.at(-hx, free, 0.0), f.at(hx + head * 0.10, hip + head * 0.04, 0.0)]
+        knee: [f.at(-hx - head * 0.12, (free + foot) * 0.5 - head * 0.05, head * 0.34), f.at(hx + head * 0.14, (hip + foot) * 0.5, head * 0.05)]
+        ankle: [f.at(-hx - head * 0.20, foot, head * 0.28), f.at(hx + head * 0.16, foot, -head * 0.14)]
+    }
+}
+
+/// Contorno del torso, ampliado en `e` para la ropa, de `from` a `to` (0 es el hombro y 1 la cadera).
+fn trunk(b: Body, e: f64, from: f64, to: f64) -> Vec<bnd.sculpt.Cut> {
+    let h = b.head
+    let w = b.wide
+    let d = w / 2.05
+    let all: Vec<(f64, f64, f64, f64, f64)> = [
+        (-0.07, h * 0.27, h * 0.26, 0.0, -0.05), (0.02, w * 0.29, d * 0.28, 0.0, -0.06), (0.11, w * 0.365, d * 0.38, 0.0, -0.03)
+        (0.28, w * 0.35, d * 0.46, 0.0, 0.03), (0.45, w * 0.30 * (0.6 + 0.4 * b.waist), d * 0.41 * (0.6 + 0.4 * b.waist), 0.03, 0.03)
+        (0.62, w * 0.262 * b.waist, d * 0.36 * b.waist, 0.06, 0.02), (0.86, w * 0.315 * (0.5 + 0.5 * b.waist), d * 0.41 * (0.5 + 0.5 * b.waist), 0.10, -0.02)
+        (1.02, w * 0.31, d * 0.40, 0.11, -0.03), (1.14, w * 0.20, d * 0.30, 0.10, -0.03)
+    ]
+    let out: Vec<bnd.sculpt.Cut> = []
+    for a in all {
+        if a.0 >= from - 0.001 && a.0 <= to + 0.001 { out.push(bnd.sculpt.bent(b.neck + a.0 * (b.hip - b.neck), a.1 + e, a.2 + e, a.3 * h, a.4 * h)) }
+    }
+    out
+}
+
+/// Altura del torso a la fracción `t`.
+fn level(b: Body, t: f64) -> f64 { b.neck + t * (b.hip - b.neck) }
+
+/// Brazo o su manga: `e` es la holgura, de `from` a `to` a lo largo del tramo.
+fn upper(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, e: f64) {
+    let h = b.head * b.limb
+    let p = bnd.sculpt.span(b.shoulder[i], b.elbow[i], b.f.x)
+    let n = b.elbow[i].plus(b.shoulder[i], -1.0).len()
+    s.loft(p, [
+        bnd.sculpt.cut(-h * 0.19, h * 0.05 + e * 0.5, h * 0.08 + e * 0.5), bnd.sculpt.cut(-h * 0.09, h * 0.17 + e, h * 0.19 + e), bnd.sculpt.cut(h * 0.07, h * 0.235 + e, h * 0.26 + e), bnd.sculpt.cut(n * 0.25, h * 0.215 + e, h * 0.235 + e)
+        bnd.sculpt.bent(n * 0.55, h * 0.17 + e, h * 0.205 + e, 0.0, h * 0.02), bnd.sculpt.cut(n * 0.92, h * 0.135 + e, h * 0.145 + e), bnd.sculpt.cut(n + h * 0.10, h * 0.08 + e, h * 0.09 + e)
+    ])
+}
+
+fn fore(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, e: f64, flare: f64) {
+    let h = b.head * b.limb
+    let p = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x)
+    let n = b.hand[i].plus(b.elbow[i], -1.0).len()
+    s.loft(p, [
+        bnd.sculpt.cut(-h * 0.10, h * 0.09 + e, h * 0.10 + e), bnd.sculpt.cut(h * 0.03, h * 0.14 + e, h * 0.145 + e), bnd.sculpt.cut(n * 0.28, h * 0.175 + e, h * 0.155 + e)
+        bnd.sculpt.cut(n * 0.65, h * 0.13 + e + flare * 0.4, h * 0.11 + e + flare * 0.4), bnd.sculpt.cut(n * 0.90, h * 0.10 + e + flare, h * 0.078 + e + flare)
+    ])
+}
+
+/// Puño cerrado con pulgar y nudillos.
+fn fist(mut s: bnd.sculpt.Sculpt, b: Body, i: u64) {
+    let h = b.head * (0.5 + 0.5 * b.limb)
+    let p = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x).moved(b.hand[i])
+    let side = if i == 0 { 1.0 } else { -1.0 }
+    s.block(p, 0.0, h * 0.10, 0.0, h * 0.145, h * 0.16, h * 0.12, h * 0.06)
+    for k in 0u64..4 {
+        let x = (k.to_f64() - 1.5) * h * 0.072
+        s.rod(p.at(x, h * 0.20, h * 0.08), p.at(x, h * 0.27, -h * 0.03), p.x, h * 0.045, h * 0.04, 1.0)
+    }
+    s.rod(p.at(side * h * 0.13, h * 0.02, h * 0.06), p.at(side * h * 0.08, h * 0.20, h * 0.13), p.x, h * 0.055, h * 0.042, 1.0)
+}
+
+fn leg(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, e: f64) {
+    let h = b.head * b.limb
+    let p = bnd.sculpt.span(b.thigh[i], b.knee[i], b.f.x)
+    let n = b.knee[i].plus(b.thigh[i], -1.0).len()
+    s.loft(p, [
+        bnd.sculpt.cut(-h * 0.22, h * 0.24 + e, h * 0.30 + e), bnd.sculpt.cut(h * 0.10, h * 0.325 + e, h * 0.36 + e), bnd.sculpt.bent(n * 0.45, h * 0.285 + e, h * 0.32 + e, 0.0, h * 0.03)
+        bnd.sculpt.cut(n * 0.85, h * 0.205 + e, h * 0.225 + e), bnd.sculpt.cut(n + h * 0.10, h * 0.17 + e, h * 0.19 + e)
+    ])
+}
+
+fn shin(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, e: f64, from: f64) {
+    let h = b.head * b.limb
+    let p = bnd.sculpt.span(b.knee[i], b.ankle[i], b.f.x)
+    let n = b.ankle[i].plus(b.knee[i], -1.0).len()
+    let all: Vec<bnd.sculpt.Cut> = [
+        bnd.sculpt.cut(-h * 0.10, h * 0.17 + e, h * 0.19 + e), bnd.sculpt.cut(n * 0.10, h * 0.20 + e, h * 0.215 + e), bnd.sculpt.bent(n * 0.32, h * 0.225 + e, h * 0.265 + e, 0.0, -h * 0.07)
+        bnd.sculpt.bent(n * 0.68, h * 0.15 + e, h * 0.175 + e, 0.0, -h * 0.03), bnd.sculpt.cut(n * 1.02, h * 0.12 + e, h * 0.15 + e)
+    ]
+    let out: Vec<bnd.sculpt.Cut> = []
+    for c in all { if c.y >= n * from { out.push(c) } }
+    s.loft(p, out)
+}
+
+fn foot(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, e: f64) {
+    let big = if b.tall < 105.0 { 1.12 } else { 1.0 }
+    let h = b.head * (0.6 + 0.4 * b.limb) * big
+    let f = if i == 0 { b.f.yaw(0.08) } else { b.f.yaw(-0.55) }
+    let a = b.ankle[i]
+    let low = h * 0.20
+    let heel = a.plus(f.z, -h * 0.20).plus(f.y, low * 0.55)
+    let toe = a.plus(f.z, h * 0.66).plus(f.y, low * 0.72)
+    let p = bnd.sculpt.span(heel, toe, f.x)
+    let n = toe.plus(heel, -1.0).len()
+    s.square = 0.35
+    s.loft(p, [
+        bnd.sculpt.cut(-h * 0.04, h * 0.09 + e, h * 0.11 + e), bnd.sculpt.bent(n * 0.18, h * 0.13 + e, h * 0.16 + e, 0.0, h * 0.05), bnd.sculpt.bent(n * 0.45, h * 0.13 + e, h * 0.14 + e, 0.0, h * 0.03)
+        bnd.sculpt.cut(n * 0.75, h * 0.18 + e, h * 0.085 + e), bnd.sculpt.cut(n * 1.0, h * 0.11 + e, h * 0.05 + e)
+    ])
+    s.square = 0.0
+}
+
+/// Cuello y cuerpo desnudo allí donde la ropa deja ver piel.
+pub fn flesh(mut s: bnd.sculpt.Sculpt, b: Body, m: bnd.sculpt.Stuff, bare: bool, head: bnd.sculpt.Frame, thick: f64) {
+    let h = b.head
+    s.start(m, h * 0.13)
+    let a = head.at(0.0, h * 0.20, -h * 0.13)
+    let z = b.f.at(0.0, b.neck + h * 0.16, -h * 0.04)
+    let p = bnd.sculpt.span(a, z, b.f.x)
+    let n = z.plus(a, -1.0).len()
+    s.loft(p, [
+        bnd.sculpt.cut(0.0, h * 0.20 * thick, h * 0.21 * thick), bnd.sculpt.cut(n * 0.6, h * 0.20 * thick, h * 0.20 * thick), bnd.sculpt.cut(n, h * 0.30 * thick, h * 0.22 * thick)
+    ])
+    if bare {
+        s.square = 0.25
+        s.loft(b.f, trunk(b, 0.0, -0.07, 1.14))
+        s.square = 0.0
+        // Pectorales, abdomen y clavículas.
+        for k in [-1.0f64, 1.0f64] {
+            s.egg(b.f, k * b.wide * 0.155, level(b, 0.25), b.wide * 0.145, b.wide * 0.185, h * 0.16, h * 0.28)
+            s.egg(b.f, k * b.wide * 0.055 + h * 0.03, level(b, 0.50), b.wide * 0.155, b.wide * 0.05, h * 0.26, h * 0.10)
+        }
+        upper(mut s, b, 0, 0.0)
+        upper(mut s, b, 1, 0.0)
+        fore(mut s, b, 0, 0.0, 0.0)
+        fore(mut s, b, 1, 0.0, 0.0)
+        leg(mut s, b, 0, 0.0)
+        leg(mut s, b, 1, 0.0)
+        shin(mut s, b, 0, 0.0, -1.0)
+        shin(mut s, b, 1, 0.0, -1.0)
+    }
+}
+
+pub fn hands(mut s: bnd.sculpt.Sculpt, b: Body, m: bnd.sculpt.Stuff) {
+    s.start(m, b.head * 0.02)
+    fist(mut s, b, 0)
+    s.start(m, b.head * 0.02)
+    fist(mut s, b, 1)
+}
+
+/// Cinto a la altura `t` del torso, con hebilla.
+fn belt(mut s: bnd.sculpt.Sculpt, b: Body, t: f64, e: f64, m: bnd.sculpt.Stuff, buckle: bnd.sculpt.Stuff) {
+    let h = b.head
+    let y = level(b, t)
+    let w = b.wide
+    let rx = w * 0.285 * b.waist + e
+    let rz = w / 2.05 * 0.385 * b.waist + e
+    s.start(m, 0.0)
+    let f = b.f.moved(b.f.at(h * 0.08, y, 0.0)).roll(0.05)
+    s.loft(f, [bnd.sculpt.cut(-h * 0.085, rx, rz), bnd.sculpt.cut(h * 0.085, rx * 1.02, rz * 1.02)])
+    s.start(buckle, 0.0)
+    s.block(f, 0.0, 0.0, rz, h * 0.10, h * 0.10, h * 0.05, h * 0.02)
+}
+
+/// Cuello de la prenda, abierto en pico por delante.
+fn collar(mut s: bnd.sculpt.Sculpt, b: Body, m: bnd.sculpt.Stuff) {
+    let h = b.head
+    let r = h * 0.35
+    s.start(m, 0.0)
+    s.loft(b.f.moved(b.f.at(0.0, b.neck, -h * 0.03)).pitch(0.16), [bnd.sculpt.cut(-h * 0.17, r * 0.98, r), bnd.sculpt.cut(-h * 0.02, r * 1.10, r * 1.12), bnd.sculpt.cut(h * 0.10, r * 1.45, r * 1.30)])
+    s.hollow(b.f.moved(b.f.at(0.0, b.neck - h * 0.14, r * 1.25)), 0.0, 0.0, 0.0, h * 0.13, h * 0.24, h * 0.24)
+}
+
+/// Falda de tela desde la cintura hasta la altura `to`, con pliegues.
+fn skirt(mut s: bnd.sculpt.Sculpt, b: Body, e: f64, to: f64, open: f64, folds: f64, deep: f64) {
+    let h = b.head
+    let y = level(b, 0.60)
+    let w = b.wide
+    let d = w / 2.05
+    s.folds = folds
+    s.depth = deep
+    s.loft(b.f.moved(b.f.at(0.0, 0.0, 0.0)), [
+        bnd.sculpt.bent(y, w * 0.262 * b.waist + e, d * 0.36 * b.waist + e, h * 0.06, h * 0.02)
+        bnd.sculpt.bent(y + (b.hip - y) * 0.75, w * 0.33 * (0.5 + 0.5 * b.waist) + e, d * 0.45 * (0.5 + 0.5 * b.waist) + e, h * 0.09, h * 0.02)
+        bnd.sculpt.bent(y + (to - y) * 0.7, w * 0.345 + e + open * 0.6, d * 0.52 + e + open * 0.7, h * 0.05, h * 0.06)
+        bnd.sculpt.bent(to, w * 0.35 + e + open, d * 0.55 + e + open * 1.1, h * 0.02, h * 0.08)
+    ])
+    s.folds = 0.0
+    s.depth = 0.0
+}
+
+/// Paño colgado por delante de una falda hecha con las mismas medidas, hasta `down`.
+fn panel(mut s: bnd.sculpt.Sculpt, b: Body, e: f64, to: f64, open: f64, half: f64, down: f64) {
+    let h = b.head
+    let y = level(b, 0.60)
+    let d = b.wide / 2.05
+    let a = d * 0.36 * b.waist + e + h * 0.06
+    let m = d * 0.45 * (0.5 + 0.5 * b.waist) + e + h * 0.06
+    let z = d * 0.55 + e + open * 1.1 + h * 0.13
+    let t = std.num.min((down - y) / (to - y), 1.0)
+    s.square = 1.0
+    s.loft(b.f, [
+        bnd.sculpt.bent(y, half * 0.92, h * 0.05, h * 0.05, a), bnd.sculpt.bent(y + (b.hip - y) * 0.75, half, h * 0.05, h * 0.06, m + h * 0.03)
+        bnd.sculpt.bent(down, half * 1.12, h * 0.05, h * 0.02, m + (z - m) * t + h * 0.03)
+    ])
+    s.square = 0.0
+}
+
+/// Banda plana cruzada sobre el pecho.
+fn sash(mut s: bnd.sculpt.Sculpt, b: Body, e: f64, left: bool, m: bnd.sculpt.Stuff) {
+    let h = b.head
+    let k = if left { -1.0 } else { 1.0 }
+    s.start(m, h * 0.03)
+    let d = b.wide / 2.05
+    let pts: Vec<(f64, f64, f64)> = [(0.66, 0.05, 0.20), (0.55, 0.14, 0.42), (0.20, 0.30, 0.50), (-0.25, 0.45, 0.44), (-0.60, 0.58, 0.28)]
+    for i in 0u64..4 {
+        let a = pts[i]
+        let z = pts[i + 1]
+        let p = b.f.at(k * a.0 * b.wide * 0.34, level(b, a.1), d * a.2 + e)
+        let q = b.f.at(k * z.0 * b.wide * 0.34, level(b, z.1), d * z.2 + e)
+        s.rod(p, q, b.f.x, h * 0.085, h * 0.085, 0.45)
+    }
+}
+
+fn boots(mut s: bnd.sculpt.Sculpt, b: Body, m: bnd.sculpt.Stuff, cuff: bnd.sculpt.Stuff, from: f64) {
+    let h = b.head
+    for i in 0u64..2 {
+        s.start(m, h * 0.06)
+        shin(mut s, b, i, h * 0.025, from)
+        foot(mut s, b, i, h * 0.03)
+        // Vuelta de la bota.
+        s.start(cuff, 0.0)
+        let n = b.ankle[i].plus(b.knee[i], -1.0).len()
+        let p = bnd.sculpt.span(b.knee[i], b.ankle[i], b.f.x)
+        let r = h * b.limb * (if from > 0.2 { 0.23 } else { 0.215 }) + h * 0.085
+        s.loft(p, [bnd.sculpt.bent(n * from, r * 1.03, r * 1.10, 0.0, -h * 0.04), bnd.sculpt.bent(n * from + h * 0.20, r * 0.94, r * 1.03, 0.0, -h * 0.05)])
+    }
+}
+
+/// Lámina curva de armadura sobre el hombro.
+fn lames(mut s: bnd.sculpt.Sculpt, b: Body, i: u64, m: bnd.sculpt.Stuff, count: u64, size: f64) {
+    let h = b.head * (0.4 + 0.6 * b.limb)
+    let k = if i == 0 { -1.0 } else { 1.0 }
+    for j in 0..count {
+        let n = j.to_f64()
+        s.start(m, 0.0)
+        let f = b.f.moved(b.shoulder[i]).roll(k * (0.50 + n * 0.16))
+        let r = h * size * (1.0 - n * 0.07)
+        s.loft(f, [
+            bnd.sculpt.cut(-h * 0.30 + n * h * 0.17, r * 0.30, r * 0.32), bnd.sculpt.cut(-h * 0.20 + n * h * 0.17, r * 0.80, r * 0.84)
+            bnd.sculpt.cut(h * 0.02 + n * h * 0.17, r * 1.02, r * 1.06), bnd.sculpt.cut(h * 0.09 + n * h * 0.17, r * 1.06, r * 1.10)
+        ])
+    }
+}
+
+/// Separa el tono de la tela del de la piel para que no parezcan lo mismo.
+fn apart(tone: f64, skin: f64) -> f64 {
+    if std.f64.abs(tone - skin) >= 0.25 { tone } else if skin > 0.6 { skin - 0.28 } else { skin + 0.28 }
+}
+
+pub fn dress(mut s: bnd.sculpt.Sculpt, b: Body, clothes: u64, skin: f64, hood: bool) {
+    let h = b.head
+    let steel = bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(0.78) }
+    let mail = bnd.sculpt.Stuff { grain: .Mail, ..bnd.sculpt.stuff(0.80) }
+    let hide = bnd.sculpt.Stuff { shine: 0.25, ..bnd.sculpt.stuff(0.50) }
+    let light = bnd.sculpt.Stuff { shine: 0.2, ..bnd.sculpt.stuff(0.62) }
+    let gold = bnd.sculpt.dyed(bnd.render.GOLD)
+    let red = bnd.sculpt.dyed(bnd.render.RED)
+    match clothes {
+        0 => {
+            // De viaje: camisa, jubón largo, bolsa y botas.
+            s.start(bnd.sculpt.stuff(0.36), h * 0.12)
+            leg(mut s, b, 0, h * 0.05)
+            leg(mut s, b, 1, h * 0.05)
+            shin(mut s, b, 0, h * 0.04, -1.0)
+            shin(mut s, b, 1, h * 0.04, -1.0)
+            boots(mut s, b, hide, light, 0.38)
+            let vest = apart(0.50, skin)
+            let shirt = bnd.sculpt.stuff(if vest + 0.32 > 1.0 { vest - 0.32 } else { vest + 0.32 })
+            s.start(shirt, h * 0.10)
+            for i in 0u64..2 { upper(mut s, b, i, h * 0.06); fore(mut s, b, i, h * 0.05, 0.0) }
+            s.start(bnd.sculpt.stuff(vest), h * 0.06)
+            s.square = 0.25
+            s.loft(b.f, trunk(b, h * 0.05, -0.07, 0.86))
+            s.square = 0.0
+            skirt(mut s, b, h * 0.06, b.hip + b.tall * 0.09, h * 0.10, 7.0, 0.16)
+            // Abertura lateral del faldón.
+            s.hollow(b.f.roll(0.10), b.wide * 0.16, b.hip + b.tall * 0.10, b.wide * 0.34, h * 0.13, b.tall * 0.09, h * 0.5)
+            collar(mut s, b, shirt)
+            sash(mut s, b, h * 0.07, false, hide)
+            belt(mut s, b, 0.64, h * 0.09, hide, gold)
+            // Bolsa al costado.
+            s.start(hide, h * 0.03)
+            s.block(b.f.roll(0.08), -b.wide * 0.20, level(b, 0.94), b.wide * 0.255, h * 0.17, h * 0.19, h * 0.10, h * 0.06)
+            s.start(light, 0.0)
+            s.block(b.f.roll(0.08), -b.wide * 0.20, level(b, 0.94) - h * 0.10, b.wide * 0.255 + h * 0.04, h * 0.18, h * 0.09, h * 0.09, h * 0.03)
+        },
+        1 => {
+            // Túnica con esclavina, mangas anchas y fajín.
+            boots(mut s, b, hide, hide, 0.60)
+            s.start(bnd.sculpt.stuff(0.62), h * 0.10)
+            s.square = 0.2
+            s.loft(b.f, trunk(b, h * 0.06, -0.07, 0.86))
+            s.square = 0.0
+            skirt(mut s, b, h * 0.06, b.tall - h * 0.22, h * 0.34, 8.0, 0.13)
+            for i in 0u64..2 {
+                s.start(bnd.sculpt.stuff(0.62), h * 0.08)
+                upper(mut s, b, i, h * 0.07)
+                s.folds = 5.0
+                s.depth = 0.12
+                fore(mut s, b, i, h * 0.07, h * 0.16)
+                s.depth = 0.0
+            }
+            s.start(bnd.sculpt.stuff(0.70), 0.0)
+            s.folds = 9.0
+            s.depth = 0.09
+            if !hood { s.loft(b.f, [
+                bnd.sculpt.bent(level(b, -0.05), h * 0.30, h * 0.30, 0.0, -h * 0.04), bnd.sculpt.cut(level(b, 0.04), b.wide * 0.38, b.wide * 0.21)
+                bnd.sculpt.cut(level(b, 0.13), b.wide * 0.56, b.wide * 0.28), bnd.sculpt.bent(level(b, 0.30), b.wide * 0.60, b.wide * 0.33, 0.0, h * 0.02)
+            ]) }
+            s.folds = 0.0
+            s.depth = 0.0
+            belt(mut s, b, 0.64, h * 0.10, red, gold)
+            s.start(red, 0.0)
+            panel(mut s, b, h * 0.06, b.tall - h * 0.22, h * 0.34, h * 0.11, b.hip + b.tall * 0.20)
+        },
+        2 => {
+            // Cuero: coraza de placas blandas, brazales y botas altas.
+            s.start(bnd.sculpt.stuff(0.50), h * 0.12)
+            leg(mut s, b, 0, h * 0.03)
+            leg(mut s, b, 1, h * 0.03)
+            shin(mut s, b, 0, h * 0.03, -1.0)
+            shin(mut s, b, 1, h * 0.03, -1.0)
+            boots(mut s, b, hide, light, 0.12)
+            s.start(bnd.sculpt.stuff(apart(0.85, skin)), h * 0.10)
+            for i in 0u64..2 { upper(mut s, b, i, h * 0.04); fore(mut s, b, i, h * 0.03, 0.0) }
+            s.start(hide, h * 0.05)
+            s.square = 0.35
+            s.loft(b.f, trunk(b, h * 0.07, -0.07, 1.02))
+            s.square = 0.0
+            skirt(mut s, b, h * 0.05, b.hip + b.tall * 0.05, h * 0.05, 9.0, 0.07)
+            for i in 0u64..2 {
+                if !hood { lames(mut s, b, i, light, 2, 0.36) }
+                // Brazal.
+                s.start(hide, 0.0)
+                let p = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x)
+                let n = b.hand[i].plus(b.elbow[i], -1.0).len()
+                s.loft(p, [bnd.sculpt.cut(n * 0.25, h * b.limb * 0.18 + h * 0.06, h * b.limb * 0.16 + h * 0.06), bnd.sculpt.cut(n * 0.82, h * b.limb * 0.11 + h * 0.06, h * b.limb * 0.09 + h * 0.06)])
+            }
+            collar(mut s, b, light)
+            sash(mut s, b, h * 0.10, false, light)
+            sash(mut s, b, h * 0.09, true, light)
+            belt(mut s, b, 0.68, h * 0.11, light, gold)
+        },
+        3 => {
+            // Malla y placas con tabardo.
+            s.start(mail, h * 0.12)
+            leg(mut s, b, 0, h * 0.03)
+            leg(mut s, b, 1, h * 0.03)
+            s.start(mail, h * 0.08)
+            for i in 0u64..2 { upper(mut s, b, i, h * 0.03); fore(mut s, b, i, h * 0.02, 0.0) }
+            s.start(mail, 0.0)
+            skirt(mut s, b, h * 0.06, b.hip + b.tall * 0.07, h * 0.08, 8.0, 0.06)
+            for i in 0u64..2 {
+                // Greba, rodillera y guantelete con canto.
+                s.start(steel, h * 0.04)
+                s.square = 0.3
+                shin(mut s, b, i, h * 0.05, 0.05)
+                foot(mut s, b, i, h * 0.04)
+                s.start(steel, 0.0)
+                let p = bnd.sculpt.span(b.thigh[i], b.knee[i], b.f.x).moved(b.knee[i])
+                s.block(p, 0.0, 0.0, h * 0.14 * b.limb, h * 0.17 * b.limb, h * 0.19, h * 0.13, h * 0.09)
+                s.start(steel, 0.0)
+                let a = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x)
+                let n = b.hand[i].plus(b.elbow[i], -1.0).len()
+                s.loft(a, [bnd.sculpt.cut(n * 0.35, h * b.limb * 0.17 + h * 0.07, h * b.limb * 0.15 + h * 0.07), bnd.sculpt.cut(n * 0.92, h * b.limb * 0.10 + h * 0.05, h * b.limb * 0.08 + h * 0.05)])
+            }
+            s.start(steel, h * 0.04)
+            s.square = 0.45
+            s.loft(b.f, trunk(b, h * 0.09, -0.07, 0.62))
+            s.square = 0.0
+            // Arista central del peto y gola.
+            s.egg(b.f, 0.0, level(b, 0.30), b.wide * 0.21, h * 0.10, h * 0.55, h * 0.16)
+            s.start(steel, 0.0)
+            s.loft(b.f, [bnd.sculpt.bent(level(b, -0.06), h * 0.29, h * 0.29, 0.0, 0.0), bnd.sculpt.cut(level(b, 0.06), h * 0.42, h * 0.36)])
+            lames(mut s, b, 0, steel, 3, 0.46)
+            lames(mut s, b, 1, steel, 3, 0.46)
+            s.start(red, 0.0)
+            panel(mut s, b, h * 0.06, b.hip + b.tall * 0.07, h * 0.08, h * 0.27, b.hip + b.tall * 0.13)
+            belt(mut s, b, 0.62, h * 0.13, hide, gold)
+        },
+        4 => {
+            // Pieles: torso al aire, manto de mechones, faldellín y botas de pelo.
+            let fur = bnd.sculpt.Stuff { grain: .Fur, ..bnd.sculpt.stuff(apart(0.62, skin)) }
+            let deep = bnd.sculpt.Stuff { grain: .Fur, ..bnd.sculpt.stuff(0.42) }
+            boots(mut s, b, deep, fur, 0.25)
+            s.start(deep, h * 0.06)
+            skirt(mut s, b, h * 0.05, b.hip + b.tall * 0.05, h * 0.06, 6.0, 0.10)
+            for i in 0u64..7 {
+                let x = (i.to_f64() - 3.0) / 3.0
+                let y = b.hip + b.tall * 0.03
+                let z = b.wide * 0.26 * std.f64.sqrt(1.05 - x * x)
+                s.rod(b.f.at(x * b.wide * 0.33 + h * 0.06, y, z), b.f.at(x * b.wide * 0.37 + h * 0.06, y + b.tall * (0.055 + (i % 3).to_f64() * 0.014), z + h * 0.06), b.f.x, h * 0.16, h * 0.02, 0.5)
+            }
+            s.start(fur, h * 0.07)
+            s.loft(b.f, [
+                bnd.sculpt.bent(level(b, -0.05), h * 0.34, h * 0.33, 0.0, -h * 0.06), bnd.sculpt.cut(level(b, 0.03), b.wide * 0.38, b.wide * 0.20)
+                bnd.sculpt.cut(level(b, 0.13), b.wide * 0.52, b.wide * 0.25)
+            ])
+            for i in 0u64..11 {
+                let a = -1.75 + i.to_f64() * 0.35
+                let (sx, cz) = (std.f64.sin(a), std.f64.cos(a))
+                let down = 0.24 + (i * 5 % 3).to_f64() * 0.06
+                s.rod(b.f.at(sx * b.wide * 0.47, level(b, 0.10), cz * b.wide * 0.22), b.f.at(sx * b.wide * 0.57, level(b, down), cz * b.wide * 0.30), b.f.at(cz, 0.0, -sx).plus(b.f.o, -1.0), h * 0.17, h * 0.015, 0.5)
+            }
+            sash(mut s, b, h * 0.03, false, hide)
+            belt(mut s, b, 0.68, h * 0.08, hide, steel)
+        },
+        _ => {
+            // De gala: casaca entallada con faldones, cuello alto, puños y banda.
+            s.start(bnd.sculpt.stuff(0.95), h * 0.12)
+            leg(mut s, b, 0, h * 0.03)
+            leg(mut s, b, 1, h * 0.03)
+            shin(mut s, b, 0, h * 0.03, -1.0)
+            shin(mut s, b, 1, h * 0.03, -1.0)
+            boots(mut s, b, bnd.sculpt.Stuff { shine: 0.5, ..bnd.sculpt.stuff(0.25) }, light, 0.10)
+            let coat = bnd.sculpt.stuff(0.46)
+            s.start(coat, h * 0.08)
+            s.square = 0.25
+            s.loft(b.f, trunk(b, h * 0.06, -0.07, 0.86))
+            s.square = 0.0
+            skirt(mut s, b, h * 0.06, b.hip + b.tall * 0.14, h * 0.16, 6.0, 0.12)
+            // La casaca se abre por delante.
+            s.hollow(b.f.roll(-0.06), h * 0.02, b.hip + b.tall * 0.14, b.wide * 0.30, h * 0.26, b.tall * 0.17, h * 0.40)
+            for i in 0u64..2 {
+                s.start(coat, h * 0.08)
+                upper(mut s, b, i, h * 0.07)
+                fore(mut s, b, i, h * 0.05, 0.0)
+                s.start(bnd.sculpt.stuff(1.0), 0.0)
+                let p = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x)
+                let n = b.hand[i].plus(b.elbow[i], -1.0).len()
+                s.folds = 6.0
+                s.depth = 0.10
+                s.loft(p, [bnd.sculpt.cut(n * 0.70, h * b.limb * 0.13 + h * 0.07, h * b.limb * 0.11 + h * 0.07), bnd.sculpt.cut(n * 0.96, h * b.limb * 0.12 + h * 0.12, h * b.limb * 0.10 + h * 0.11)])
+                // Charretera.
+                s.start(gold, 0.0)
+                s.loft(b.f.moved(b.shoulder[i]).roll(if i == 0 { -0.45 } else { 0.45 }), [
+                    bnd.sculpt.cut(-h * 0.33 * b.limb, h * 0.13, h * 0.13), bnd.sculpt.cut(-h * 0.25 * b.limb, h * 0.25 * b.limb, h * 0.27 * b.limb), bnd.sculpt.cut(-h * 0.02, h * 0.33 * b.limb, h * 0.36 * b.limb)
+                ])
+            }
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            s.loft(b.f, [bnd.sculpt.bent(level(b, -0.09), h * 0.27, h * 0.29, 0.0, 0.0), bnd.sculpt.cut(level(b, 0.03), h * 0.33, h * 0.33)])
+            // Pechera y botones.
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            s.folds = 5.0
+            s.depth = 0.20
+            s.loft(b.f.moved(b.f.at(0.0, level(b, 0.04), b.wide * 0.17 + h * 0.05)).pitch(-0.22), [bnd.sculpt.cut(-h * 0.06, h * 0.07, h * 0.06), bnd.sculpt.cut(h * 0.14, h * 0.13, h * 0.08), bnd.sculpt.cut(h * 0.52, h * 0.17, h * 0.07)])
+            s.depth = 0.0
+            sash(mut s, b, h * 0.09, true, gold)
+            belt(mut s, b, 0.64, h * 0.10, gold, steel)
+        },
+    }
+}

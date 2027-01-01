@@ -1,5 +1,7 @@
 # Blood-n-Dragons
 
+> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Early development: world generation, the world map, the character creator, menus and saved games work on Windows 11; combat, towns, sound and multiplayer do not exist yet. To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
+
 RPG de fantasía por turnos con mundo procedural, escrito en [Blood](https://blood-lang.org). Cada partida nace de una semilla, comienza en un pueblo pequeño y deja que el grupo decida a qué dedicarse.
 
 El proyecto está en **desarrollo temprano** y todavía no es jugable. Este documento distingue entre lo que se busca y lo que ya existe.
@@ -8,7 +10,9 @@ El proyecto está en **desarrollo temprano** y todavía no es jugable. Este docu
 
 ![Mapa del mundo con una nación seleccionada](docs/mundo.png)
 
-![Elección de rasgos y ropa del personaje](docs/personaje.png)
+![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
+
+![Las doce clases, con distintas razas](docs/personajes.png)
 
 Existe:
 
@@ -35,7 +39,7 @@ Todavía **no** hay combate, pueblos visitables, sonido ni multijugador.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
 - **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
 
-El diseño completo, con las decisiones todavía abiertas, está en [DISENO.md](DISENO.md).
+El diseño completo está en [DISENO.md](DISENO.md).
 
 ## Hoja de ruta
 
@@ -69,7 +73,7 @@ El soporte de Blood para Windows es experimental. Por ahora, el proyecto solo se
 
 Las ideas, los informes de errores y los cambios de código son bienvenidos.
 
-1. Lee [DISENO.md](DISENO.md) para conocer la visión y las decisiones abiertas.
+1. Lee [DISENO.md](DISENO.md) para conocer la visión y las decisiones tomadas.
 2. Para cambios grandes, abre primero una incidencia y coméntalos antes de programar.
 3. Haz un fork, trabaja en una rama y comprueba que `blood test` pasa antes de abrir el pull request.
 4. Si añades un recurso de terceros, anota su autoría, licencia y enlace en [CREDITOS.md](CREDITOS.md) y en `credits.blood`. Nada entra al juego sin su línea en ese archivo.

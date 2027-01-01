@@ -37,6 +37,8 @@ En los retratos, el rojo también aparece en telas y en el pelo pelirrojo.
 
 El juego calcula una imagen en grises y le aplica el tramado al final. Así, un mismo sistema sirve para planeta, pueblos, mazmorras y retratos.
 
+Los personajes se esculpen por cálculo, sin imágenes: un esqueleto con las proporciones de cada raza se recubre de volúmenes que se funden entre sí, y cada punto recibe luz, sombra y contorno antes del tramado. `figure` hace cuerpo y ropa; `face`, la cabeza; `gear`, el equipo; `sculpt` los dibuja.
+
 ## 3. Generación del mundo
 
 **[Pedido]** El jugador elige la cantidad de continentes y el rango de naciones; el mundo incluye mazmorras y aventuras.
@@ -165,14 +167,24 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 
 ### Gremio compartido y afinidades
 
-- **[Pedido]** Si todo el grupo pertenece al mismo gremio, recibe una bonificación. También se pueden mezclar gremios, pero sin ella.
-- **[Pedido]** Ningún gremio prohíbe razas ni clases; algunas encajan mejor y tienen ventajas.
+- **[Pedido]** Si todo el grupo pertenece al mismo gremio, recibe la bonificación de la tabla. También se pueden mezclar gremios, pero sin ella.
+- **[Pedido]** En un grupo mixto, cada jugador puede usar los edificios de su gremio y aceptar sus misiones exclusivas, pero estas pagan x0,5.
+- **[Propuesta]** En ese caso, las misiones normales del gremio se pagan completas.
+
+| Gremio | Bonificación de grupo **[Pedido]** | Edificios **[Pedido]** |
+|---|---|---|
+| Comerciantes | x1,5 de dinero en las misiones completadas del gremio | Tiendas con NPC contratados que generan riqueza pasiva; antes hay que comprar bodegas |
+| Mercenarios | x1,5 en misiones de defensa de poblados, ciudades o naciones, y acceso exclusivo a misiones de los ejércitos nacionales | Campo de entrenamiento, único, en ciudades medianas y metrópolis: usarlo sube un poco los atributos |
+| Aventureros | Misiones exclusivas del gremio y encargos personales de nobles, senadores o ministros | Guarida, única: almacén, armería y mejores precios al comprar y vender objetos de aventuras |
+
+- **[Propuesta]** Equilibrio: la mejora del campo de entrenamiento tiene un tope, y las tiendas pagan sueldos y abastecimiento.
+- **[Pedido]** Ningún gremio prohíbe razas ni clases; algunas encajan mejor y tienen ventajas. Afinidades acordadas:
 
 | Gremio | Afines | Ventaja |
 |---|---|---|
-| Comerciantes | Humanos y enanos **[Pedido]**; bardo y pícaro **[Propuesta]** | Generan más riqueza o tienen más fácil el trato con NPC |
-| Aventureros **[Propuesta]** | Elfos, medianos y gnomos; explorador, druida, mago y pícaro | Encuentran más tesoros y recursos |
-| Mercenarios **[Propuesta]** | Semiorcos, dracónidos y enanos; guerrero, bárbaro y paladín | Cobran más por escoltas y defensas |
+| Comerciantes | Humanos y enanos; bardo y pícaro | Generan más riqueza o tienen más fácil el trato con NPC |
+| Aventureros | Elfos, medianos y gnomos; explorador, druida, mago y pícaro | Encuentran más tesoros y recursos |
+| Mercenarios | Semiorcos, dracónidos y enanos; guerrero, bárbaro y paladín | Cobran más por escoltas y defensas |
 
 ### Riqueza
 
@@ -254,8 +266,3 @@ Por cada tema que entre al juego se guardarán autor, enlace, licencia y fecha d
 - **[Pedido]** El juego tendrá una ventana de créditos con todo lo que usemos: música, reglas, herramientas y cualquier otro recurso.
 - **[Pedido]** Si el proyecto se publica en GitHub, incluirá a quienes colaboren.
 - **[Propuesta]** `CREDITOS.md` y la ventana del juego dicen lo mismo, y un test lo comprueba. Nada entra al juego sin su línea ahí.
-
-## 13. Decisiones abiertas
-
-- ¿Qué da la bonificación de gremio compartido: dinero, rango más rápido o una habilidad común?
-- ¿Son correctas las afinidades propuestas para aventureros y mercenarios?
