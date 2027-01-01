@@ -20,3 +20,11 @@ test "races, classes, features and keys have translations" {
     for b in bnd.crypt.beasts() { assert english(bnd.duel.beast_name(b)).is_some() }
     for i in 0..bnd.options.ACTIONS { assert english(bnd.options.action_name(i)).is_some() }
 }
+
+test "items, slots and their effects have translations" {
+    let r = bnd.sim.Rng.new(1)
+    for k in 0..bnd.item.RARITIES { assert english(bnd.item.rarity_name(k)).is_some() }
+    for s in bnd.item.slots() { assert english(bnd.market.slot_name(s)).is_some() }
+    for make in 0u64..4 { assert english(bnd.item.forge(mut r, .Ring, 0, make).origin()).is_some() }
+    for s in ["DAÑO", "PARA ACERTAR", "PROTECCIÓN", "DE DEFENSA", "DE VIDA", "DE ENERGÍA", "DE VELOCIDAD", "A RESISTIR VENENO Y PARÁLISIS", "CRÍTICO AL ATACAR CON", "CADA ATAQUE TE CURA", "FUEGO AL ATACAR", "QUIEN TE GOLPEA SUFRE", "DE VIDA TRAS CADA COMBATE", "DE ORO EN COFRES Y COMBATES", "EMPIEZA CON LA BARRA", "A TIRADAS DE", "ESPINAS"] { assert english(s).is_some() }
+}

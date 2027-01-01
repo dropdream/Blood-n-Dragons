@@ -173,7 +173,27 @@ pub fn natural(k: Look, r: Race) -> Look {
 }
 
 /// `base` is the attributes before race; `extra`, the two +1 chosen by the half-elf.
-@derive(std.Json, Eq, Show) pub struct Hero { name: str, race: Race, calling: Calling, level: u64, base: Vec<u64>, extra: Vec<u64>, look: Look }
+@derive(std.Json, Eq, Show) pub struct Hero { name: str, race: Race, calling: Calling, level: u64, base: Vec<u64>, extra: Vec<u64>, look: Look
+    /// Items in use, at most one per slot. Without any, the class outfit.
+    worn: Option<Vec<bnd.item.Item>>
+}
+
+pub fn Hero.items(h: Hero) -> Vec<bnd.item.Item> { h.worn.clone() ?? [] }
+
+pub fn Hero.gains(h: Hero) -> bnd.item.Gains { if h.worn is .Some(w) { bnd.item.Gains.of(w) } else { bnd.item.Gains.none() } }
+
+pub fn Hero.wears(h: Hero, s: bnd.item.Slot) -> Option<bnd.item.Item> {
+    if h.worn is .Some(w) { for i in w { if i.form.info().slot == s { return .Some(i) } } }
+    .None
+}
+
+/// Appearance with the clothes and headwear in use.
+pub fn Hero.dressed(h: Hero) -> Look {
+    let k = h.look
+    if h.wears(.Body) is .Some(i) { k = Look { clothes: match i.form { .Robe => 1, .Doublet => 5, .Leather => 2, .Furs => 4, _ => 3 }, ..k } }
+    if h.wears(.Head) is .Some(i) { k = Look { hat: match i.form { .Hood => 1, .Hat => 2, .Helm => 3, _ => 4 }, ..k } }
+    k
+}
 
 /// Allocates 15, 14, 13, 12, 10, 8 according to what the class uses most. Spends exactly the 27 points.
 pub fn advised(c: Calling) -> Vec<u64> {
@@ -185,7 +205,7 @@ pub fn advised(c: Calling) -> Vec<u64> {
 }
 
 pub fn Hero.new() -> Hero {
-    Hero { name: "", race: .Human, calling: .Fighter, level: 1, base: advised(.Fighter), extra: [], look: dress(natural(Look { skin: 0, build: 0, hair: 0, tint: 0, beard: 0, clothes: 0, hat: 0 }, .Human), .Fighter) }
+    Hero { name: "", race: .Human, calling: .Fighter, level: 1, base: advised(.Fighter), extra: [], look: dress(natural(Look { skin: 0, build: 0, hair: 0, tint: 0, beard: 0, clothes: 0, hat: 0 }, .Human), .Fighter), worn: .None }
 }
 
 /// Points it costs to reach a value from 8 to 15.
@@ -214,10 +234,46 @@ pub fn Hero.life(h: Hero) -> u64 {
     let n: i64 = std.num.max(die + each, 1)
     // After first level you gain the die average.
     for _ in 1..h.level { n += std.num.max(die / 2 + 1 + each, 1) }
-    n.to_u64()
+    n.to_u64() + h.gains().life
 }
 
-pub fn Hero.armor(h: Hero) -> i64 { 10 + modifier(h.total(DEX)) }
+/// Defense in combat: reflexes and clothes. Each class has its outfit, and an item only replaces it if it protects more.
+pub fn Hero.armor(h: Hero) -> i64 {
+    let coat: i64 = match h.calling { .Fighter | .Paladin => 4, .Cleric | .Barbarian | .Ranger | .Monk => 3, .Wizard | .Sorcerer => 1, _ => 2 }
+    let g = h.gains()
+    10 + modifier(h.total(DEX)) + std.num.max(coat, g.guard) + g.armor
+}
+
+/// Die of the weapon in hand.
+pub fn Hero.weapon(h: Hero) -> u64 {
+    let g = h.gains()
+    if g.die > 0 { return g.die }
+    match h.calling { .Barbarian => 10, .Fighter | .Paladin | .Ranger | .Warlock | .Sorcerer | .Wizard => 8, _ => 6 }
+}
+
+/// Bonus to hit and to damage. Each item used without training takes 2 from the first.
+pub fn Hero.aim(h: Hero) -> (i64, i64) {
+    let key: i64 = -5
+    for k in h.calling.info().keys { key = std.num.max(key, modifier(h.total(k))) }
+    let g = h.gains()
+    let clumsy: i64 = 0
+    for i in h.items() { if !bnd.item.trained(h, i.form) { clumsy += 2 } }
+    (key + 2 + g.aim - clumsy, key + g.force)
+}
+
+pub fn Hero.speed(h: Hero) -> u64 {
+    let n = 100 + modifier(h.total(DEX)) * 6 + (if h.calling == Calling.Monk { 12 } else { 0 }) - (if h.race.info().pace < 90 { 4 } else { 0 }) + h.gains().speed
+    std.num.max(n, 50).to_u64()
+}
+
+fn Hero.outfit_ok(h: Hero) -> bool {
+    let list = h.items()
+    for i in 0..list.len() {
+        if !list[i].valid() { return false }
+        for j in 0..i { if list[j].form.info().slot == list[i].form.info().slot { return false } }
+    }
+    true
+}
 
 /// Kilos that can be carried.
 pub fn Hero.load(h: Hero) -> u64 { h.total(STR) * 7 * h.race.info().load / 100 }
@@ -247,7 +303,7 @@ pub fn Hero.valid(h: Hero) -> bool {
     for v in h.base { if v < 8 || v > 15 { return false } }
     let letters: u64 = 0
     for _c: u32 in h.name.chars() { letters += 1 }
-    h.look.valid() && h.spent() <= POINTS && h.extra_ok() && letters >= 1 && letters <= NAME_MAX && h.name.trim() == h.name
+    h.look.valid() && h.outfit_ok() && h.spent() <= POINTS && h.extra_ok() && letters >= 1 && letters <= NAME_MAX && h.name.trim() == h.name
 }
 
 /// Letter allowed in a name, already uppercased.

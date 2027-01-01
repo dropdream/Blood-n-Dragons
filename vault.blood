@@ -204,6 +204,9 @@ pub fn Vault.new(hero: bnd.hero.Hero, mate: Option<bnd.party.Mate>) -> Vault {
     Vault { views: move views, party: move party, beasts: move beasts, chests: chest() }
 }
 
+/// The player has changed clothes.
+pub fn Vault.dress(mut v: Vault, hero: bnd.hero.Hero) { v.party[0] = walker(hero) }
+
 pub fn Vault.ready(v: Vault, spin: u64) -> bool { v.views[spin].tone.len() > 0 }
 
 pub fn Vault.prepare(mut v: Vault, t: bnd.crypt.Crypt, spin: u64) { if !v.ready(spin) { v.views[spin] = view(t, spin) } }

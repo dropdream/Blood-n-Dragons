@@ -227,6 +227,8 @@ fn App.conclude(mut a: App, good: bool) {
         bag.gold += gold
         a.save.bag = .Some(bag)
         lines.push(("+$gold ${l.t("MONEDAS DE ORO")}", bnd.render.GOLD))
+        // Special jobs also pay with something worth keeping.
+        if p.desk > 0 { let found = a.find(m.0.seed, 2); lines.push(a.gain(found)) }
         lines.push(("${l.t("MISIONES CUMPLIDAS PARA ESTE GREMIO")}: ${r.fame[bnd.quest.guild_index(p.guild)]}", bnd.render.GREEN))
     } else {
         // Everyday jobs are always needed again.

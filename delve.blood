@@ -19,6 +19,7 @@ fn App.vigor(a: App) -> bnd.party.Vigor {
 fn App.renew(mut a: App) {
     a.save.vigor = .None
     a.save.bag = .None
+    a.save.pack = .None
     a.save.quest = .None
     // The world remembers what was done, but the guilds do not know the newcomer.
     if a.save.record.clone() is .Some(r) { r.fame = [0, 0, 0]; a.save.record = .Some(move r) }
@@ -174,6 +175,7 @@ fn App.fight(mut a: App) {
     let bag = a.bag()
     let side: Vec<bnd.duel.Fighter> = []
     for p in a.party() { side.push(bnd.duel.Fighter.hero(p.0, p.1, bag)) }
+    if a.burdened() { side[0].speed -= 10 }
     a.carve_poses()
     let d = bnd.duel.Duel.new(move side, a.rivals(), bag.potions, bnd.sim.mix(a.clock))
     for i in 0..d.all.len() {
@@ -214,7 +216,7 @@ fn App.finish(mut a: App) {
     let v = bnd.party.Vigor { life: std.num.max(me.life, 1), energy: me.energy, xp: was.xp }
     if won {
         let coins = a.clash[0].duel.gold()
-        let gold = a.share(coins)
+        let gold = a.bounty(a.share(coins))
         bag.gold += gold
         lines.push(("+$xp ${l.t("EXPERIENCIA")}", bnd.render.INK))
         if gold > 0 { lines.push(("+$gold ${l.t("MONEDAS DE ORO")}", bnd.render.GOLD)) }
@@ -315,6 +317,7 @@ fn App.fortune(a: App, mut px: [u32], h: bnd.hero.Hero) {
     bnd.render.text(mut px, "${l.t("VIDA")}: ${v.life}/${h.life()}", 14, 184, bnd.render.INK)
     bnd.render.text(mut px, "${l.t("POCIONES")}: ${bag.potions}", 120, 210, bnd.render.GREEN)
     bnd.render.text(mut px, "${l.t("ARMAS")} +${bag.blade}   ${l.t("ARMADURAS")} +${bag.ward}", 120, 223, bnd.render.GREY)
+    bnd.render.text(mut px, "E: ${l.t("EQUIPO")}", 170, 256, bnd.render.INK)
     bnd.render.text(mut px, "${l.t("ORO")}: ${bag.gold}", 14, 239, bnd.render.GOLD)
     bnd.render.text(mut px, "${l.t("EXPERIENCIA")}: $xp", 78, 239, bnd.render.GREY)
 }

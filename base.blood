@@ -862,6 +862,7 @@ pub fn files() -> Vec<(str, str)> {
             "  BIEN: La cruz del mapa no mentía: hay un cofre pequeño y seco."
             "  EN: The cross on the map was true: there is a small, dry chest."
             "    oro 14"
+            "    objeto 1"
             ""
             "ESCENA fondo"
             "PAISAJE cueva"

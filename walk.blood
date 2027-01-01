@@ -141,7 +141,11 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
         let .Some(t) = a.talk.clone() else { return }
         let end = t.press(key)
         if t.taken is .Some(name) { a.take_on(name); t.agree(a.options.lang) }
+        let deal = t.trade
+        t.trade = false
+        let smith = t.kind == bnd.arch.Kind.Smith
         a.talk = if end { .None } else { .Some(move t) }
+        if deal { a.browse(.Market, smith) }
         return
     }
     a.note = ""

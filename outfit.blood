@@ -1,0 +1,332 @@
+/// Shops and equipment: what is on each list, what is done with it and how it looks.
+namespace bnd
+
+/// Open list. `seen` is the item in the picture; `fresh` says that what the character wears has changed.
+struct Counter { smith: bool, sell: bool, at: u64, sure: bool, picture: Vec<u32>, seen: Option<bnd.item.Item>, fresh: bool }
+
+fn Counter.new(smith: bool) -> Counter { Counter { smith, sell: false, at: 0, sure: false, picture: [], seen: .None, fresh: false } }
+
+/// A row: potion, slot of the character, something from the pack or something on sale, with its position.
+@derive(Copy, Eq) enum Ware { Potion, Slot(bnd.item.Slot), Pack(u64), Stock(u64) }
+
+const SHOWN: u64 = 12
+
+fn App.pack(a: App) -> Vec<bnd.item.Item> { a.save.pack.clone() ?? [] }
+
+/// Deliveries come as the player does things, never by just waiting.
+fn App.round(a: App) -> u64 { a.delve().done.len() / 3 + a.record().done.len() }
+
+fn App.trade(a: App) -> bnd.market.Trade {
+    let now = a.round()
+    if a.save.trade is .Some(t) && t.round == now { t.clone() } else { bnd.market.Trade { round: now, sold: [] } }
+}
+
+fn App.stock(a: App) -> Vec<bnd.item.Item> {
+    let .Some(h) = a.save.hero else { return [] }
+    let make: u64 = 0
+    if a.game is .Some(g) {
+        let c = g.world.nations[g.world.settlements[g.world.start].nation].culture
+        for i in 0u64..4 { if bnd.world.cultures()[i] == c { make = i } }
+    }
+    bnd.market.stock(a.seed(), a.counter.smith, a.round(), make, h.calling)
+}
+
+fn App.wares(a: App) -> Vec<Ware> {
+    let out: Vec<Ware> = []
+    let pack = a.pack().len()
+    if a.mode == Mode.Gear { for s in bnd.item.slots() { out.push(.Slot(s)) } }
+    if a.mode == Mode.Gear || a.counter.sell { for i in 0..pack { out.push(.Pack(i)) }; return out }
+    let sold = a.trade().sold
+    if !a.counter.smith && !sold.contains(89 + bnd.market.POTIONS) { out.push(.Potion) }
+    for i in 0..a.stock().len() { if !sold.contains(i + (if a.counter.smith { 0 } else { 30 })) { out.push(.Stock(i)) } }
+    out
+}
+
+fn App.thing(a: App, w: Ware) -> Option<bnd.item.Item> {
+    match w {
+        .Potion => .None,
+        .Slot(s) => if a.save.hero is .Some(h) { h.wears(s) } else { .None },
+        .Pack(i) => .Some(a.pack()[i]),
+        .Stock(i) => .Some(a.stock()[i]),
+    }
+}
+
+/// Keeps the cursor inside the list and the picture up to date.
+fn App.study(mut a: App) {
+    let list = a.wares()
+    a.counter.sure = false
+    if list.len() == 0 { a.counter.at = 0; a.counter.seen = .None; a.counter.picture = []; return }
+    a.counter.at = std.num.min(a.counter.at, list.len() - 1)
+    let now = a.thing(list[a.counter.at])
+    if now != a.counter.seen || a.counter.picture.len() == 0 { a.counter.picture = if now is .Some(i) { bnd.arms.picture(i) } else { [] } }
+    a.counter.seen = now
+}
+
+fn App.browse(mut a: App, mode: Mode, smith: bool) {
+    a.counter = Counter.new(smith)
+    a.go(mode, 0)
+    a.study()
+}
+
+/// Redraws the character after changing clothes or weapon.
+fn App.refit(mut a: App) {
+    if !a.counter.fresh { return }
+    a.counter.fresh = false
+    let .Some(h) = a.save.hero.clone() else { return }
+    a.poses = []
+    if a.stage.clone() is .Some(s) { let t = s; t.dress(h); a.stage = .Some(move t) }
+    if a.vault.len() > 0 { a.vault[0].dress(h) }
+    if a.home == Mode.Crypt || a.home == Mode.Quest { a.task = .Arrive }
+}
+
+fn App.keep_pack(mut a: App, move p: Vec<bnd.item.Item>) { a.save.pack = .Some(p); a.unsaved = true }
+
+/// Puts on `i`; what was there goes to the pack.
+fn App.don(mut a: App, i: bnd.item.Item) {
+    let .Some(h) = a.save.hero.clone() else { return }
+    let v = a.vigor()
+    let (next, old) = bnd.market.swap(h, i)
+    if old is .Some(k) { let p = a.pack(); p.push(k); a.keep_pack(move p) }
+    a.save.vigor = .Some(v.fit(next))
+    a.save.hero = .Some(move next)
+    a.counter.fresh = true
+    a.unsaved = true
+}
+
+/// Keeps something found. If nothing else fits, it is exchanged for coins.
+fn App.gain(mut a: App, i: bnd.item.Item) -> (str, u32) {
+    let p = a.pack()
+    if p.len() >= bnd.market.ROOM {
+        let bag = a.bag()
+        let n = if a.save.hero is .Some(h) { bnd.market.offer(h, i) } else { 1 }
+        bag.gold += n
+        a.save.bag = .Some(bag)
+        return ("${a.options.lang.t("NO CABE MÁS: LO CAMBIAS POR")} $n ${a.options.lang.t("MONEDAS DE ORO")}", bnd.render.GOLD)
+    }
+    p.push(i)
+    a.keep_pack(move p)
+    (i.name(a.options.lang), bnd.render.INK)
+}
+
+/// Something for this party, from a chest or as a reward. Half of the times, something their class can use.
+fn App.find(a: App, seed: u64, rarity: u64) -> bnd.item.Item {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(seed) ^ 0x17E3)
+    let all = bnd.item.forms()
+    let form = all[r.pick(all.len())]
+    if a.save.hero is .Some(h) && r.pick(2) == 0 { for _ in 0u64..30 { if bnd.item.trained(h, form) { break }; form = all[r.pick(all.len())] } }
+    let make = r.pick(4)
+    bnd.item.forge(mut r, form, rarity, make)
+}
+
+/// Gold found, with the luck of whoever carries something lucky.
+fn App.bounty(a: App, gold: u64) -> u64 { if a.save.hero is .Some(h) { gold + gold * h.gains().luck / 100 } else { gold } }
+
+/// Carrying too much slows the player down.
+fn App.burdened(a: App) -> bool { if a.save.hero is .Some(h) { bnd.market.kilos(h, a.pack()) > h.load() } else { false } }
+
+fn App.buy(mut a: App, w: Ware) {
+    let .Some(h) = a.save.hero.clone() else { return }
+    let bag = a.bag()
+    let item = a.thing(w)
+    let price = if item is .Some(i) { bnd.market.cost(h, i) } else { bnd.market.draught(h) }
+    if bag.gold < price { a.note = "NO TE ALCANZA EL ORO"; return }
+    if item.is_some() && a.pack().len() >= bnd.market.ROOM { a.note = "NO CABE NADA MÁS"; return }
+    bag.gold -= price
+    let t = a.trade()
+    a.note = "COMPRADO"
+    match w {
+        .Stock(i) => t.sold.push(i + (if a.counter.smith { 0 } else { 30 })),
+        _ => {
+            bag.potions += 1
+            let n: u64 = 90
+            while t.sold.contains(n) { n += 1 }
+            t.sold.push(n)
+        },
+    }
+    a.save.bag = .Some(bag)
+    a.save.trade = .Some(move t)
+    a.unsaved = true
+    if item is .Some(i) {
+        // An empty place is filled right away.
+        if h.wears(i.form.info().slot).is_none() && bnd.item.trained(h, i.form) { a.don(i); a.note = "COMPRADO Y PUESTO" }
+        else { let p = a.pack(); p.push(i); a.keep_pack(move p) }
+    }
+}
+
+fn App.sell(mut a: App, k: u64) {
+    let .Some(h) = a.save.hero.clone() else { return }
+    let p = a.pack()
+    let bag = a.bag()
+    bag.gold += bnd.market.offer(h, p[k])
+    a.save.bag = .Some(bag)
+    let _ = try p.remove(k)
+    a.keep_pack(move p)
+    a.note = "VENDIDO"
+}
+
+fn App.counter_key(mut a: App, key: i32) {
+    let list = a.wares()
+    let n = list.len()
+    let shop = a.mode == Mode.Market
+    if key == 27 || !shop && key == 69 {
+        a.refit()
+        // The conversation with the keeper is still open.
+        if shop { a.go(.Town, 0) } else { a.go(.Card, 0) }
+        return
+    }
+    let sure = a.counter.sure
+    a.note = ""
+    if shop && (key == 37 || key == 39 || key == 9) { a.counter.sell = !a.counter.sell; a.counter.at = 0; a.study(); return }
+    if n == 0 { return }
+    if key == 38 || key == 40 { a.counter.at = turn(a.counter.at, n, key == 40) }
+    let w = list[a.counter.at]
+    if key == 46 && !shop {
+        if w is .Pack(k) {
+            if !sure { a.counter.sure = true; a.note = "SUPR OTRA VEZ PARA TIRARLO"; return }
+            let p = a.pack()
+            let _ = try p.remove(k)
+            a.keep_pack(move p)
+        }
+    }
+    if key == 13 || key == 32 {
+        match w {
+            .Potion | .Stock(_) => a.buy(w),
+            .Pack(k) => if shop { a.sell(k) } else {
+                let p = a.pack()
+                let i = p[k]
+                let _ = try p.remove(k)
+                a.keep_pack(move p)
+                a.don(i)
+                a.note = "PUESTO"
+            },
+            .Slot(s) => if a.thing(w) is .Some(i) {
+                if a.pack().len() >= bnd.market.ROOM { a.note = "NO CABE NADA MÁS" }
+                else if a.save.hero.clone() is .Some(h) {
+                    let v = a.vigor()
+                    let rest: Vec<bnd.item.Item> = []
+                    for k in h.items() { if k.form.info().slot != s { rest.push(k) } }
+                    let next = bnd.hero.Hero { worn: .Some(move rest), ..h.clone() }
+                    a.save.vigor = .Some(v.fit(next))
+                    a.save.hero = .Some(move next)
+                    let p = a.pack()
+                    p.push(i)
+                    a.keep_pack(move p)
+                    a.counter.fresh = true
+                    a.note = "GUARDADO EN LA BOLSA"
+                }
+            } else { a.note = "AHÍ LLEVAS LO DE TU CLASE" },
+        }
+    }
+    a.study()
+}
+
+/// At most `n` letters, with dots if something is missing.
+fn clip(s: str, n: u64) -> str {
+    let out = ""
+    let k: u64 = 0
+    for c: u32 in s.chars() { k += 1; let _ = c }
+    if k <= n { return s.clone() }
+    let (i, bytes): (u64, u64) = (0, 0)
+    for c: u32 in s.chars() { if i < n - 2 { bytes += if c < 128 { 1 } else if c < 2048 { 2 } else { 3 } }; i += 1 }
+    out.push(s[0..bytes])
+    out.push("..")
+    out
+}
+
+/// Figures of the character that items can change.
+fn figures_of(h: bnd.hero.Hero, bag: bnd.party.Bag) -> Vec<(str, i64, str)> {
+    let (aim, force) = h.aim()
+    let blade = bag.blade.to_i64()
+    let plus = force + blade
+    [
+        ("DAÑO", h.weapon().to_i64() * 5 + plus * 10, "D${h.weapon()}${if plus == 0 { "" } else { bnd.sheet.signed(plus) }}")
+        ("ACERTAR", aim + blade, bnd.sheet.signed(aim + blade)), ("DEFENSA", h.armor() + bag.ward.to_i64(), "${h.armor() + bag.ward.to_i64()}")
+        ("VIDA", h.life().to_i64(), "${h.life()}"), ("ENERGÍA", bnd.party.energy(h).to_i64(), "${bnd.party.energy(h)}"), ("VELOCIDAD", h.speed().to_i64(), "${h.speed()}")
+    ]
+}
+
+fn App.show_counter(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    let .Some(h) = a.save.hero else { return }
+    let shop = a.mode == Mode.Market
+    let list = a.wares()
+    let bag = a.bag()
+    let (ink, grey, dim, red) = (bnd.render.INK, bnd.render.GREY, bnd.render.DIM, bnd.render.RED)
+    bnd.talk.frame(mut px, 0, 0, 480, 270)
+    let title = if !shop { l.t("EQUIPO") } else { bnd.talk.house_name(if a.counter.smith { .Smith } else { .Shop }, l) }
+    bnd.render.text(mut px, title, 16, 14, ink)
+    if shop {
+        let x = 34 + bnd.render.width(title)
+        bnd.render.text(mut px, l.t("COMPRAR"), x, 14, if a.counter.sell { dim } else { red })
+        bnd.render.text(mut px, l.t("VENDER"), x + bnd.render.width(l.t("COMPRAR")) + 14, 14, if a.counter.sell { red } else { dim })
+    } else {
+        let load = bnd.market.kilos(h, a.pack())
+        bnd.render.text(mut px, "${l.t("CARGA")}: $load/${h.load()} KG", 34 + bnd.render.width(title), 14, if load > h.load() { red } else { grey })
+    }
+    let gold = "${bag.gold} ${l.t("ORO")}"
+    bnd.render.text(mut px, gold, 306 - bnd.render.width(gold), 14, bnd.render.GOLD)
+    bnd.render.line(mut px, 14.0, 26.0, 308.0, 26.0, dim)
+    // The list moves when the cursor reaches the end.
+    let top = if a.counter.at >= SHOWN { a.counter.at + 1 - SHOWN } else { 0 }
+    for k in top..std.num.min(list.len(), top + SHOWN) {
+        let y = 34 + (k - top).to_i64() * 12
+        let hot = k == a.counter.at
+        let item = a.thing(list[k])
+        let color = if hot { red } else { ink }
+        if hot { bnd.render.disc(mut px, 11.0, y.to_f64() + 3.0, 0.0, 2.3, red) }
+        match list[k] {
+            .Slot(s) => {
+                bnd.render.text(mut px, l.t(bnd.market.slot_name(s)), 18, y, if hot { red } else { grey })
+                if item is .Some(i) { bnd.render.text(mut px, clip(i.name(l), 40), 66, y, color) } else { bnd.render.text(mut px, l.t("LO DE SU CLASE"), 66, y, dim) }
+            },
+            _ => {
+                let price: u64 = match list[k] { .Potion => bnd.market.draught(h), .Stock(_) => if item is .Some(i) { bnd.market.cost(h, i) } else { 0 }, _ => if item is .Some(i) { bnd.market.offer(h, i) } else { 0 } }
+                if item is .Some(i) { bnd.render.text(mut px, clip(i.name(l), if shop { 42 } else { 47 }), 18, y, color) } else { bnd.render.text(mut px, l.t("POCIÓN"), 18, y, if hot { red } else { bnd.render.GREEN }) }
+                if shop { bnd.render.text(mut px, "$price", 306 - bnd.render.width("$price"), y, if !a.counter.sell && price > bag.gold { dim } else { bnd.render.GOLD }) }
+            },
+        }
+    }
+    if list.len() > top + SHOWN { bnd.render.text(mut px, "...", 18, 34 + SHOWN.to_i64() * 12 - 4, dim) }
+    if list.len() == 0 { bnd.render.text(mut px, l.t(if a.counter.sell { "NO LLEVAS NADA QUE VENDER." } else { "NO QUEDA NADA. VUELVE TRAS TU PRÓXIMA SALIDA." }), 18, 34, grey) }
+    bnd.render.line(mut px, 14.0, 184.0, 308.0, 184.0, dim)
+    let item = a.counter.seen
+    // What would change if it were put on.
+    let now = figures_of(h, bag)
+    let worn = list.len() > 0 && (match list[a.counter.at] { .Slot(_) => true, _ => false })
+    let then = if item is .Some(i) && !worn { figures_of(bnd.market.swap(h, i).0, bag) } else { figures_of(h, bag) }
+    for k in 0..now.len() {
+        let (x, y) = ([18i64, 116, 204][k % 3], 191 + (k / 3).to_i64() * 12)
+        let s = "${l.t(now[k].0)} "
+        bnd.render.text(mut px, s, x, y, grey)
+        let value = if then[k].2 != now[k].2 { "${now[k].2}>${then[k].2}" } else { now[k].2.clone() }
+        bnd.render.text(mut px, value, x + bnd.render.width(s), y, if then[k].1 > now[k].1 { bnd.render.GREEN } else if then[k].1 < now[k].1 { red } else { ink })
+    }
+    if item is .Some(i) {
+        if !worn && h.wears(i.form.info().slot) is .Some(k) { bnd.render.text(mut px, clip("${l.t("LLEVAS")}: ${k.name(l)}", 48), 18, 217, dim) }
+        if !bnd.item.trained(h, i.form) { bnd.render.text(mut px, l.t("TU CLASE NO LO DOMINA: -2 PARA ACERTAR"), 18, 229, red) }
+        else if a.burdened() { bnd.render.text(mut px, l.t("VAS CON DEMASIADA CARGA: -10 DE VELOCIDAD"), 18, 229, red) }
+    }
+    let note = l.t(a.note)
+    bnd.render.text(mut px, note, 18, 241, if a.counter.sure || a.note == "NO TE ALCANZA EL ORO" || a.note == "NO CABE NADA MÁS" { red } else { bnd.render.GREEN })
+    let help = if !shop { "ENTRAR: USAR   SUPR: TIRAR   ESC: VOLVER" } else if a.counter.sell { "LADOS: COMPRAR   ENTRAR: VENDER   ESC: SALIR" } else { "LADOS: VENDER   ENTRAR: COMPRAR   ESC: SALIR" }
+    bnd.render.text(mut px, l.t(help), 18, 254, grey)
+    // Detail, on the right.
+    bnd.render.line(mut px, 314.0, 10.0, 314.0, 260.0, dim)
+    if a.counter.picture.len() > 0 {
+        for y in 0..bnd.arms.H { for x in 0..bnd.arms.W { let c = a.counter.picture[y * bnd.arms.W + x]; if c != 0 { px[(y + 12) * bnd.render.W + x + 332] = c } } }
+    }
+    let y: i64 = 122
+    if item is .Some(i) {
+        for row in bnd.talk.wrap(i.name(l), 24) { bnd.render.text(mut px, row, 322, y, ink); y += 10 }
+        let r = i.rarity()
+        y += 3
+        for k in 0..=r { bnd.render.disc(mut px, 325.0 + k.to_f64() * 8.0, y.to_f64() + 3.0, 0.0, 2.3, bnd.render.GOLD) }
+        bnd.render.text(mut px, l.t(bnd.item.rarity_name(r)), 332 + r.to_i64() * 8, y, bnd.render.GOLD)
+        y += 13
+        for s in i.about(l) { for row in bnd.talk.wrap(s, 24) { if y < 244 { bnd.render.text(mut px, row, 322, y, ink); y += 10 } } }
+        bnd.render.text(mut px, l.t(i.origin()), 322, 254, dim)
+    } else if list.len() > 0 {
+        let s = match list[a.counter.at] { .Potion => "CURA 2D4+3 DE VIDA EN COMBATE A QUIEN ESTÉ PEOR.", _ => "EL EQUIPO CON EL QUE EMPEZÓ. SIGUE AHÍ AUNQUE TE PONGAS OTRA COSA." }
+        for row in bnd.talk.wrap(l.t(s), 24) { bnd.render.text(mut px, row, 322, y, grey); y += 11 }
+    }
+}

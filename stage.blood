@@ -234,6 +234,9 @@ pub fn Stage.new(t: bnd.town.Town, hero: bnd.hero.Hero) -> Stage {
     Stage { w: bnd.town.N * 32, h: bnd.town.N * 16 + HEAD, views: move views, people: move people, hero: cast(hero, 2) }
 }
 
+/// The player has changed clothes.
+pub fn Stage.dress(mut s: Stage, hero: bnd.hero.Hero) { s.hero = cast(hero, 2) }
+
 pub fn Stage.ready(s: Stage, spin: u64) -> bool { s.views[spin].px.len() > 0 }
 
 /// Draws the town from that side, if it was not drawn yet.

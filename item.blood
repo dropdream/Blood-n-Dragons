@@ -1,0 +1,323 @@
+/// Items made by combination: form, material, grade, powers and culture. What they are worth decides their rarity and price.
+namespace bnd.item
+
+@derive(std.Json, Copy, Eq, Show) pub enum Slot { Weapon, Body, Head, Feet, Charm }
+
+@derive(std.Json, Copy, Eq, Show) pub enum Form {
+    Dagger, Sword, Axe, Hammer, Mace, Spear, Bow, Staff, Wand, Book, Lute, Wraps
+    Robe, Doublet, Leather, Furs, Mail, Plate
+    Hood, Hat, Circlet, Band, Helm
+    Sandals, Boots, Greaves
+    Ring, Amulet, Talisman, Brooch
+}
+
+/// The last six add to the narrator's rolls, in the order of the attributes.
+@derive(std.Json, Copy, Eq, Show) pub enum Power {
+    Nothing, Keen, Thirst, Fire, Swift, Sturdy, Blessed, Deep, Thorns, Mending, Fortune, Ready
+    Might, Stealth, Grit, Lore, Calm, Grace
+}
+
+/// Style of the workshop, from 0 to 3, in the order of `bnd.world.cultures`.
+@derive(std.Json, Copy, Eq, Show) pub struct Item { form: Form, stuff: u64, grade: u64, make: u64, first: Power, rank: u64, second: Power, extra: u64 }
+
+pub const STUFFS: u64 = 6
+pub const GRADES: u64 = 4
+pub const RANKS: u64 = 3
+pub const RARITIES: u64 = 5
+/// Most that an ordinary item can be worth. Only the unique ones will go beyond.
+pub const CEILING: i64 = 28
+
+@derive(Copy, Eq) enum Family { Metal, Wood, Cloth, Hide, Jewel }
+
+/// `die` of weapons, `guard` of clothing and weight class: 0 light, 1 medium, 2 heavy. `speed` and `kilos` are those of a plain one.
+pub struct Info { slot: Slot, family: Family, es: str, en: str, sort: u64, die: u64, guard: i64, heavy: u64, speed: i64, kilos: u64, cost: u64 }
+
+pub fn slots() -> Vec<Slot> { [.Weapon, .Body, .Head, .Feet, .Charm] }
+
+pub fn forms() -> Vec<Form> {
+    [.Dagger, .Sword, .Axe, .Hammer, .Mace, .Spear, .Bow, .Staff, .Wand, .Book, .Lute, .Wraps, .Robe, .Doublet, .Leather, .Furs, .Mail, .Plate
+        .Hood, .Hat, .Circlet, .Band, .Helm, .Sandals, .Boots, .Greaves, .Ring, .Amulet, .Talisman, .Brooch]
+}
+
+pub fn powers() -> Vec<Power> {
+    [.Keen, .Thirst, .Fire, .Swift, .Sturdy, .Blessed, .Deep, .Thorns, .Mending, .Fortune, .Ready, .Might, .Stealth, .Grit, .Lore, .Calm, .Grace]
+}
+
+/// `sort` is the gender and number of the Spanish name: 0 masculine, 1 feminine, 2 and 3 their plurals.
+pub fn Form.info(f: Form) -> Info {
+    let weapon = Info { slot: .Weapon, family: .Metal, es: "", en: "", sort: 0, die: 8, guard: 0, heavy: 0, speed: 0, kilos: 2, cost: 10 }
+    let body = Info { slot: .Body, family: .Cloth, die: 0, kilos: 3, cost: 6, ..weapon.clone() }
+    let head = Info { slot: .Head, kilos: 1, cost: 5, ..body.clone() }
+    let feet = Info { slot: .Feet, family: .Hide, sort: 3, ..head.clone() }
+    let charm = Info { slot: .Charm, family: .Jewel, kilos: 0, cost: 9, ..body.clone() }
+    match f {
+        .Dagger => Info { es: "DAGA", en: "DAGGER", sort: 1, die: 6, speed: 8, kilos: 1, cost: 6, ..weapon }
+        .Sword => Info { es: "ESPADA", en: "SWORD", sort: 1, cost: 12, ..weapon }
+        .Axe => Info { es: "HACHA", en: "AXE", sort: 1, die: 10, speed: -4, kilos: 3, cost: 14, ..weapon }
+        .Hammer => Info { es: "MARTILLO", en: "HAMMER", die: 12, speed: -10, kilos: 6, cost: 16, ..weapon }
+        .Mace => Info { es: "MAZA", en: "MACE", sort: 1, kilos: 3, ..weapon }
+        .Spear => Info { es: "LANZA", en: "SPEAR", sort: 1, speed: 2, ..weapon }
+        .Bow => Info { family: .Wood, es: "ARCO", en: "BOW", kilos: 1, cost: 12, ..weapon }
+        .Staff => Info { family: .Wood, es: "BASTÓN", en: "STAFF", cost: 8, ..weapon }
+        .Wand => Info { family: .Wood, es: "VARITA", en: "WAND", sort: 1, die: 6, speed: 8, kilos: 0, cost: 8, ..weapon }
+        .Book => Info { family: .Hide, es: "GRIMORIO", en: "GRIMOIRE", kilos: 3, cost: 12, ..weapon }
+        .Lute => Info { family: .Wood, es: "LAÚD", en: "LUTE", cost: 10, ..weapon }
+        .Wraps => Info { family: .Cloth, es: "VENDAJE", en: "HAND WRAP", die: 6, speed: 8, kilos: 0, cost: 5, ..weapon }
+        .Robe => Info { es: "TÚNICA", en: "ROBE", sort: 1, guard: 1, ..body }
+        .Doublet => Info { es: "JUBÓN", en: "DOUBLET", guard: 2, cost: 10, ..body }
+        .Leather => Info { family: .Hide, es: "COSELETE", en: "JERKIN", guard: 3, heavy: 1, kilos: 6, cost: 14, ..body }
+        .Furs => Info { family: .Hide, es: "ABRIGO", en: "COAT", guard: 3, heavy: 1, kilos: 7, cost: 12, ..body }
+        .Mail => Info { family: .Metal, es: "COTA DE MALLA", en: "MAIL SHIRT", sort: 1, guard: 5, heavy: 2, speed: -4, kilos: 18, cost: 32, ..body }
+        .Plate => Info { family: .Metal, es: "CORAZA", en: "CUIRASS", sort: 1, guard: 6, heavy: 2, speed: -8, kilos: 24, cost: 50, ..body }
+        .Hood => Info { es: "CAPUCHA", en: "HOOD", sort: 1, ..head }
+        .Hat => Info { es: "SOMBRERO", en: "HAT", ..head }
+        .Circlet => Info { family: .Jewel, es: "DIADEMA", en: "CIRCLET", sort: 1, kilos: 0, cost: 12, ..head }
+        .Band => Info { family: .Hide, es: "CINTA", en: "HEADBAND", sort: 1, ..head }
+        .Helm => Info { family: .Metal, es: "YELMO", en: "HELM", heavy: 2, speed: -2, kilos: 2, cost: 12, ..head }
+        .Sandals => Info { es: "SANDALIAS", en: "SANDALS", speed: 2, kilos: 0, ..feet }
+        .Boots => Info { es: "BOTAS", en: "BOOTS", cost: 8, ..feet }
+        .Greaves => Info { family: .Metal, es: "GREBAS", en: "GREAVES", heavy: 2, speed: -2, kilos: 3, cost: 12, ..feet }
+        .Ring => Info { es: "ANILLO", en: "RING", ..charm }
+        .Amulet => Info { es: "AMULETO", en: "AMULET", ..charm }
+        .Talisman => Info { es: "TALISMÁN", en: "TALISMAN", ..charm }
+        .Brooch => Info { es: "BROCHE", en: "BROOCH", ..charm }
+    }
+}
+
+/// Material of each family, from worst to best.
+fn stuff_name(k: Family, i: u64) -> (str, str) {
+    match k {
+        .Metal => match i { 0 => ("BRONCE", "BRONZE"), 1 => ("HIERRO", "IRON"), 2 => ("ACERO", "STEEL"), 3 => ("ACERO ENANO", "DWARVEN STEEL"), 4 => ("PLATA LUNAR", "MOONSILVER"), _ => ("HIERRO ESTELAR", "STAR IRON") },
+        .Wood => match i { 0 => ("PINO", "PINE"), 1 => ("FRESNO", "ASH"), 2 => ("TEJO", "YEW"), 3 => ("ÉBANO", "EBONY"), 4 => ("MADERA ÉLFICA", "ELVENWOOD"), _ => ("LEÑO DEL RAYO", "THUNDERWOOD") },
+        .Cloth => match i { 0 => ("LANA", "WOOL"), 1 => ("LINO", "LINEN"), 2 => ("TERCIOPELO", "VELVET"), 3 => ("SEDA", "SILK"), 4 => ("SEDA DE ARAÑA", "SPIDERSILK"), _ => ("TELA DE NIEBLA", "MISTCLOTH") },
+        .Hide => match i { 0 => ("OVEJA", "SHEEPSKIN"), 1 => ("CIERVO", "DEERSKIN"), 2 => ("JABALÍ", "BOARHIDE"), 3 => ("OSO", "BEARSKIN"), 4 => ("BASILISCO", "BASILISK"), _ => ("GUIVERNO", "WYVERN") },
+        .Jewel => match i { 0 => ("COBRE", "COPPER"), 1 => ("PLATA", "SILVER"), 2 => ("ÁMBAR", "AMBER"), 3 => ("JADE", "JADE"), 4 => ("ORO", "GOLD"), _ => ("ÓPALO", "OPAL") },
+    }
+}
+
+/// Adjective without its last letter, in Spanish and in English, and the name it gives as a second power.
+fn power_name(p: Power) -> (str, str, str, str) {
+    match p {
+        .Nothing => ("", "", "", "")
+        .Keen => ("AFILAD", "KEEN", "DEL HALCÓN", "OF THE FALCON")
+        .Thirst => ("SEDIENT", "THIRSTY", "DEL VAMPIRO", "OF THE VAMPIRE")
+        .Fire => ("ENCENDID", "BURNING", "DE LA HOGUERA", "OF THE BONFIRE")
+        .Swift => ("LIGER", "SWIFT", "DEL VIENTO", "OF THE WIND")
+        .Sturdy => ("ROBUST", "STURDY", "DEL ROBLE", "OF THE OAK")
+        .Blessed => ("BENDIT", "BLESSED", "DEL SANTUARIO", "OF THE SHRINE")
+        .Deep => ("ARCAN", "ARCANE", "DEL POZO", "OF THE WELL")
+        .Thorns => ("ESPINOS", "THORNY", "DEL ERIZO", "OF THE HEDGEHOG")
+        .Mending => ("COMPASIV", "MERCIFUL", "DEL MANANTIAL", "OF THE SPRING")
+        .Fortune => ("AFORTUNAD", "LUCKY", "DE LA URRACA", "OF THE MAGPIE")
+        .Ready => ("DESPIERT", "WAKEFUL", "DEL CENTINELA", "OF THE SENTRY")
+        .Might => ("FORZUD", "MIGHTY", "DEL BUEY", "OF THE OX")
+        .Stealth => ("FURTIV", "STEALTHY", "DEL GATO", "OF THE CAT")
+        .Grit => ("TERC", "STUBBORN", "DE LA MULA", "OF THE MULE")
+        .Lore => ("ERUDIT", "LEARNED", "DEL BÚHO", "OF THE OWL")
+        .Calm => ("SEREN", "SERENE", "DE LA TORTUGA", "OF THE TORTOISE")
+        .Grace => ("HERMOS", "GRACEFUL", "DEL CISNE", "OF THE SWAN")
+    }
+}
+
+fn agree(stem: str, sort: u64) -> str {
+    if stem.len() == 0 { return "" }
+    "$stem${match sort { 0 => "O", 1 => "A", 2 => "OS", _ => "AS" }}"
+}
+
+pub fn Item.name(i: Item, l: bnd.lang.Lang) -> str {
+    let f = i.form.info()
+    let (es, en) = stuff_name(f.family, i.stuff)
+    let (a, b) = (power_name(i.first), power_name(i.second))
+    let out = ""
+    if l == bnd.lang.Lang.En {
+        for w in [match i.grade { 0 => "WORN", 2 => "FINE", 3 => "MASTER", _ => "" }, a.1, en, f.en, b.3] { if w.len() > 0 { if out.len() > 0 { out.push(" ") }; out.push(w) } }
+    } else {
+        let grade = match i.grade { 0 => agree("GASTAD", f.sort), 2 => agree("FIN", f.sort), 3 => match f.sort { 0 | 1 => "MAGISTRAL", _ => "MAGISTRALES" }, _ => "" }
+        for w in [f.es.clone(), "DE $es", grade, agree(a.0, f.sort), b.2] { if w.len() > 0 { if out.len() > 0 { out.push(" ") }; out.push(w) } }
+    }
+    out
+}
+
+/// Workshop that made it.
+pub fn Item.origin(i: Item) -> str { match i.make { 0 => "HECHURA CLÁSICA", 1 => "HECHURA NÓRDICA", 2 => "HECHURA DE LEVANTE", _ => "HECHURA DE ORIENTE" } }
+
+/// Where each power can go. Those of the attributes fit anything.
+pub fn Power.suits(p: Power, s: Slot) -> bool {
+    match p {
+        .Nothing => false
+        .Keen | .Thirst | .Fire => s == Slot.Weapon
+        .Thorns => s == Slot.Body
+        .Sturdy | .Mending => s != Slot.Weapon
+        .Blessed => s == Slot.Body || s == Slot.Head || s == Slot.Charm
+        .Deep => s == Slot.Weapon || s == Slot.Head || s == Slot.Charm
+        .Fortune => s == Slot.Feet || s == Slot.Charm
+        .Ready => s == Slot.Weapon || s == Slot.Head || s == Slot.Feet
+        .Swift => s == Slot.Weapon || s == Slot.Feet || s == Slot.Charm
+        _ => true,
+    }
+}
+
+fn worth(stuff: u64, grade: u64, ranks: u64) -> i64 {
+    (stuff * 2 + ranks * 3).to_i64() + (match grade { 0 => -1, 1 => 0, 2 => 2, _ => 4 })
+}
+
+/// Everything that makes it good, in one number.
+pub fn Item.points(i: Item) -> i64 { worth(i.stuff, i.grade, i.rank + i.extra) }
+
+fn scale(points: i64) -> u64 { if points <= 2 { 0 } else if points <= 6 { 1 } else if points <= 12 { 2 } else if points <= 19 { 3 } else { 4 } }
+
+/// From 0, common, to 4, legendary.
+pub fn Item.rarity(i: Item) -> u64 { scale(i.points()) }
+
+pub fn rarity_name(r: u64) -> str { match r { 0 => "COMÚN", 1 => "POCO COMÚN", 2 => "RARO", 3 => "ÉPICO", _ => "LEGENDARIO" } }
+
+/// Base price, before haggling.
+pub fn Item.price(i: Item) -> u64 {
+    let n = std.num.max(i.points(), 0).to_u64()
+    let base = i.form.info().cost
+    std.num.max((if i.grade == 0 { base * 2 / 3 } else { base }) + n * 3 + n * n / 2, 3)
+}
+
+pub fn Item.valid(i: Item) -> bool {
+    let s = i.form.info().slot
+    if i.stuff >= STUFFS || i.grade >= GRADES || i.make > 3 || i.rank > RANKS || i.extra > RANKS { return false }
+    if (i.first == Power.Nothing) != (i.rank == 0) || (i.second == Power.Nothing) != (i.extra == 0) { return false }
+    if i.rank == 0 && i.extra > 0 || i.extra > 0 && i.first == i.second { return false }
+    if i.rank > 0 && !i.first.suits(s) || i.extra > 0 && !i.second.suits(s) { return false }
+    i.points() <= CEILING
+}
+
+/// A new item of that form and rarity. Rarity comes first and the qualities are shared out from it.
+pub fn forge(mut r: bnd.sim.Rng, form: Form, rarity: u64, make: u64) -> Item {
+    let all: Vec<(u64, u64, u64, u64)> = []
+    for stuff in 0..STUFFS { for grade in 0..GRADES { for rank in 0..=RANKS { for extra in 0..=RANKS {
+        let n = worth(stuff, grade, rank + extra)
+        if (rank > 0 || extra == 0) && n <= CEILING && scale(n) == rarity { all.push((stuff, grade, rank, extra)) }
+    } } } }
+    let (stuff, grade, rank, extra) = all[r.pick(all.len())]
+    let fit: Vec<Power> = []
+    for p in powers() { if p.suits(form.info().slot) { fit.push(p) } }
+    let a = r.pick(fit.len())
+    let b = (a + 1 + r.pick(fit.len() - 1)) % fit.len()
+    Item { form, stuff, grade, make: make % 4, first: if rank > 0 { fit[a] } else { .Nothing }, rank, second: if extra > 0 { fit[b] } else { .Nothing }, extra }
+}
+
+/// What the things worn add up to. `guard` replaces the protection of the class outfit if it is better.
+@derive(Eq, Show) pub struct Gains {
+    die: u64, guard: i64
+    aim: i64, force: i64, armor: i64, speed: i64, save: i64
+    life: u64, energy: u64
+    /// Only when attacking: wider criticals, health drained and fire die.
+    keen: u64, drain: u64, fire: u64
+    thorns: u64, mend: u64, luck: u64, ready: u64
+    checks: Vec<i64>
+}
+
+pub fn Gains.none() -> Gains {
+    Gains { die: 0, guard: 0, aim: 0, force: 0, armor: 0, speed: 0, save: 0, life: 0, energy: 0, keen: 0, drain: 0, fire: 0, thorns: 0, mend: 0, luck: 0, ready: 0, checks: [0, 0, 0, 0, 0, 0] }
+}
+
+/// Bonus that material and grade give, from -1 to +3.
+pub fn Item.plus(i: Item) -> i64 {
+    let n = worth(i.stuff, i.grade, 0)
+    if n < 0 { -1 } else { std.num.min(n / 4, 3) }
+}
+
+fn Gains.power(mut g: Gains, p: Power, n: u64) {
+    let k = n.to_i64()
+    match p {
+        .Nothing => {}
+        .Keen => { g.keen += n }, .Thirst => { g.drain += n }, .Fire => { g.fire = 2 + n * 2 }, .Swift => { g.speed += k * 4 }
+        .Sturdy => { g.life += n * 3 }, .Blessed => { g.save += k }, .Deep => { g.energy += n }, .Thorns => { g.thorns += n }
+        .Mending => { g.mend += n * 2 }, .Fortune => { g.luck += n * 10 }, .Ready => { g.ready += n * 12 }
+        .Might => { g.checks[0] += k }, .Stealth => { g.checks[1] += k }, .Grit => { g.checks[2] += k }
+        .Lore => { g.checks[3] += k }, .Calm => { g.checks[4] += k }, .Grace => { g.checks[5] += k }
+    }
+}
+
+pub fn Gains.add(mut g: Gains, i: Item) {
+    let f = i.form.info()
+    let plus = i.plus()
+    let extra = std.num.max(plus, 0).to_u64()
+    g.speed += f.speed
+    match f.slot {
+        .Weapon => { g.die = f.die; g.aim += plus; g.force += plus },
+        .Body => { g.guard = f.guard; g.armor += plus },
+        .Head => { g.life += extra * 2 },
+        .Feet => { g.speed += plus * 3 },
+        .Charm => { g.save += extra.to_i64() },
+    }
+    match i.form {
+        .Hood => { g.checks[1] += 1 }, .Hat | .Brooch => { g.checks[5] += 1 }, .Circlet | .Talisman => { g.energy += 1 }
+        .Helm | .Greaves => { g.armor += 1 }, .Band | .Boots | .Amulet => { g.life += 2 }, .Ring => { g.save += 1 }
+        _ => {},
+    }
+    g.power(i.first, i.rank)
+    g.power(i.second, i.extra)
+}
+
+pub fn Gains.of(list: [Item]) -> Gains {
+    let g = Gains.none()
+    for i in list { g.add(i) }
+    g
+}
+
+fn signed(n: i64) -> str { if n >= 0 { "+$n" } else { "$n" } }
+
+/// What it does, one line per effect.
+pub fn Item.about(i: Item, l: bnd.lang.Lang) -> Vec<str> {
+    let g = Gains.of([i])
+    let out: Vec<str> = []
+    if g.die > 0 { out.push("${l.t("DAÑO")}: D${g.die}${if g.force == 0 { "" } else { " ${signed(g.force)}" }}") }
+    if g.aim != 0 { out.push("${signed(g.aim)} ${l.t("PARA ACERTAR")}") }
+    if g.guard > 0 { out.push("${l.t("PROTECCIÓN")}: ${g.guard + g.armor}") } else if g.armor != 0 { out.push("${signed(g.armor)} ${l.t("DE DEFENSA")}") }
+    if g.life > 0 { out.push("+${g.life} ${l.t("DE VIDA")}") }
+    if g.energy > 0 { out.push("+${g.energy} ${l.t("DE ENERGÍA")}") }
+    if g.speed != 0 { out.push("${signed(g.speed)} ${l.t("DE VELOCIDAD")}") }
+    if g.save != 0 { out.push("${signed(g.save)} ${l.t("A RESISTIR VENENO Y PARÁLISIS")}") }
+    if g.keen > 0 { out.push("${l.t("CRÍTICO AL ATACAR CON")} ${20 - g.keen}-20") }
+    if g.drain > 0 { out.push("${l.t("CADA ATAQUE TE CURA")} ${g.drain}") }
+    if g.fire > 0 { out.push("${l.t("FUEGO AL ATACAR")}: +D${g.fire}") }
+    if g.thorns > 0 { out.push("${l.t("QUIEN TE GOLPEA SUFRE")} ${g.thorns}") }
+    if g.mend > 0 { out.push("+${g.mend} ${l.t("DE VIDA TRAS CADA COMBATE")}") }
+    if g.luck > 0 { out.push("+${g.luck}% ${l.t("DE ORO EN COFRES Y COMBATES")}") }
+    if g.ready > 0 { out.push("${l.t("EMPIEZA CON LA BARRA")} +${g.ready}%") }
+    for k in 0..bnd.hero.STATS { if g.checks[k] > 0 { out.push("+${g.checks[k]} ${l.t("A TIRADAS DE")} ${l.t(bnd.hero.stat_long(k))}") } }
+    out
+}
+
+/// True if the class has been taught to use it. Nobody is forbidden anything: without training, aim suffers.
+pub fn trained(h: bnd.hero.Hero, f: Form) -> bool {
+    let c = h.calling
+    let info = f.info()
+    // The halfling's drawback: clumsy with heavy weapons.
+    if h.race == bnd.hero.Race.Halfling && (f == Form.Axe || f == Form.Hammer) { return false }
+    if info.slot != Slot.Weapon {
+        let most: u64 = match c { .Fighter | .Paladin | .Cleric => 2, .Wizard | .Sorcerer | .Monk => 0, _ => 1 }
+        return info.heavy <= most
+    }
+    arsenal(c).contains(f)
+}
+
+/// Weapons of each class. The first is the one it usually carries.
+pub fn arsenal(c: bnd.hero.Calling) -> Vec<Form> {
+    match c {
+        .Barbarian => [.Axe, .Hammer, .Sword, .Spear, .Mace], .Fighter => [.Sword, .Axe, .Hammer, .Mace, .Spear, .Bow, .Dagger]
+        .Paladin => [.Sword, .Hammer, .Mace, .Spear, .Axe], .Ranger => [.Bow, .Sword, .Spear, .Dagger], .Bard => [.Lute, .Sword, .Dagger, .Wand]
+        .Cleric => [.Mace, .Hammer, .Staff, .Book], .Druid => [.Staff, .Spear, .Mace, .Wand], .Monk => [.Wraps, .Staff, .Spear]
+        .Rogue => [.Dagger, .Sword, .Bow], .Warlock => [.Book, .Wand, .Dagger, .Staff], .Sorcerer => [.Wand, .Staff, .Dagger], .Wizard => [.Staff, .Wand, .Book, .Dagger]
+    }
+}
+
+/// How many different items can exist, counting names and qualities.
+pub fn variety() -> u64 {
+    let n: u64 = 0
+    for f in forms() {
+        let p: u64 = 0
+        for q in powers() { if q.suits(f.info().slot) { p += 1 } }
+        for stuff in 0..STUFFS { for grade in 0..GRADES { for rank in 0..=RANKS { for extra in 0..=RANKS {
+            if (rank > 0 || extra == 0) && worth(stuff, grade, rank + extra) <= CEILING { n += 4 * (if rank == 0 { 1 } else { p }) * (if extra == 0 { 1 } else { p - 1 }) }
+        } } } }
+    }
+    n
+}

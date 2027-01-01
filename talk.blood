@@ -1,7 +1,7 @@
 /// Conversations: what each neighbor says and what each building offers, in both languages.
 namespace bnd.talk
 
-@derive(Copy, Eq, Show) pub enum Topic { Board, Desk, About, Chat, Leave }
+@derive(Copy, Eq, Show) pub enum Topic { Trade, Board, Desk, About, Chat, Leave }
 
 /// Mission on offer. Pays in gold coins.
 pub struct Mission { name: str, title: str, about: str, pay: u64, group: str }
@@ -21,6 +21,8 @@ pub struct Talk {
     current: str, sure: bool
     /// Name of the one just accepted.
     taken: Option<str>
+    /// Wants to see what is on sale.
+    trade: bool
     kind: bnd.arch.Kind
     /// Portrait of the speaker, `FW` by `FH`. Set by `portrait`, which is slow.
     face: Vec<u32>
@@ -54,6 +56,7 @@ pub fn role_name(r: bnd.town.Role, l: bnd.lang.Lang) -> str {
 
 pub fn topic_name(t: Topic, k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
     match t {
+        .Trade => pick(l, "COMPRAR Y VENDER", "BUY AND SELL")
         .Board => pick(l, "TABLÓN DE MISIONES", "MISSION BOARD"), .Desk => pick(l, "MESÓN DE RECEPCIÓN", "FRONT DESK")
         .About => pick(l, "SOBRE EL GREMIO", "ABOUT THE GUILD"), .Leave => pick(l, "SALIR", "LEAVE")
         .Chat => match k {
@@ -98,7 +101,7 @@ pub fn portrait(h: bnd.hero.Hero) -> Vec<u32> {
 }
 
 fn blank(title: str, who: str) -> Talk {
-    Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, special: false, missions: [], desks: [], at: 0, current: "", sure: false, taken: .None, kind: .House, face: [], desk: [], about: [] }
+    Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, special: false, missions: [], desks: [], at: 0, current: "", sure: false, taken: .None, trade: false, kind: .House, face: [], desk: [], about: [] }
 }
 
 /// Conversation with someone on the street.
@@ -193,7 +196,7 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
         }
         return t
     }
-    t.topics = [.Chat, .Leave]
+    t.topics = if bnd.market.sells(k) { [.Trade, .Chat, .Leave] } else { [.Chat, .Leave] }
     t.desk = match k {
         .Inn => [
             pick(l, "Dicen que en la cripta vieja se oye picar piedra. Los muertos no pican piedra, ¿verdad?", "They say you can hear digging in the old crypt. The dead don't dig, do they?")
@@ -212,7 +215,7 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
             .Nahar => pick(l, "Seguimos el Sendero de Nahar: un solo creador, disciplina y una mano tendida a quien menos tiene.", "We follow the Path of Nahar: one creator, discipline, and a hand held out to those who have least.")
             .River => pick(l, "Esta es la Vía del Río Quieto. Lo que empujas se te escapa; lo que dejas correr te lleva.", "This is the Way of the Still River. What you push slips away; what you let flow carries you.")
         }, pick(l, "Cada pueblo reza a su manera. Nosotros curamos primero y preguntamos después.", "Every town prays in its own way. We heal first and ask questions later.")],
-        .Smith => [pick(l, "Me falta hierro del bueno. Si el gremio de comerciantes trae más, hablaremos de armas de verdad.", "I'm short on good iron. If the merchants' guild brings more, we'll talk about real weapons.")],
+        .Smith => [pick(l, "El hierro bueno llega a cuentagotas. Cuando vuelvas de tu próxima salida tendré otras cosas.", "Good iron comes in drips and drops. When you're back from your next outing I'll have other things.")],
         .Shop => [pick(l, "Si vas a la cripta, lleva dos antorchas. La segunda es para cuando se te caiga la primera.", "If you go to the crypt, take two torches. The second is for when you drop the first.")],
         _ => [
             pick(l, "Mi familia lleva aquí toda la vida. Lo único que cambia es quién cobra los impuestos.", "My family has always lived here. The only thing that changes is who collects the taxes.")
@@ -260,6 +263,7 @@ pub fn Talk.press(mut t: Talk, key: i32) -> bool {
     if t.topics.len() == 0 { return true }
     match t.topics[t.row] {
         .Leave => return true,
+        .Trade => { t.trade = true },
         .Board => { t.board = true; t.special = false; t.at = 0 },
         .Desk if t.desks.len() > 0 => { t.board = true; t.special = true; t.at = 0 },
         .About => { t.pages = t.about.clone(); t.page = 0 },

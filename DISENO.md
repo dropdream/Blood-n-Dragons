@@ -327,9 +327,21 @@ EN: Earn its trust
 
 ### Objetos y enciclopedia
 
-Por ahora el botín es oro, pociones y mejoras de +1 para todas las armas o armaduras.
+**Hecho.** El generador, el equipo y las tiendas:
 
-**[Pedido]** Después de la cripta:
+- Hay 30 tipos de objeto en cinco lugares del cuerpo: arma, cuerpo, cabeza, pies y adorno. Cada objeto combina tipo, material (6), acabado (4), cultura (4) y hasta dos habilidades de 17, con tres rangos. Salen 3.081.808 objetos distintos, contados por el propio juego.
+- El material, el acabado y las habilidades suman puntos, y de esos puntos salen la rareza (común, poco común, raro, épico y legendario) y el precio. Por eso nunca se contradicen. Por encima del tope solo estarán los diez únicos.
+- Se dibujan por piezas. Las armas y los adornos cambian de forma según la cultura, y una piedra azul señala las habilidades. Lo que se lleva puesto se ve en la figura: armas, ropa y sombreros.
+- Ninguna clase tiene prohibido nada, pero lo que no domina le resta 2 al acertar. El equipo inicial siempre está debajo: una prenda peor no quita defensa.
+- La herrería vende armas y armaduras; la tienda, ropa, adornos, arcos y hasta tres pociones por entrega. Casi todo es común y siempre hay algo que destaca. El género cambia al cumplir misiones o limpiar criptas, no por esperar.
+- Se vende por bastante menos de lo que cuesta. El Carisma y la raza cambian los precios, pero nunca se gana revendiendo.
+- Los cofres de la cripta dan un objeto poco común y el del final, uno raro. Las misiones del mesón y las ocultas añaden uno raro. Los archivos de la comunidad pueden darlos con `objeto`.
+- En la bolsa caben 40 cosas; lo que no cabe se cambia por oro. Ir con demasiado peso resta 10 de velocidad en combate.
+- El acompañante conserva su propio equipo.
+
+Medido con personajes de nivel 2 y los cinco lugares ocupados, 400 combates a solas por caso: contra un cavador, el clérigo gana el 47 % sin objetos, el 67 % con comunes y el 90 % con raros; el bardo pasa del 64 % al 77 % y al 93 %. Las clases que ya ganaban casi siempre apenas lo notan, así que harán falta monstruos más fuertes.
+
+**[Pedido]** La idea completa:
 
 - Objetos, ropa, pociones y muebles generados por combinación, tantos que sea casi imposible reunirlos todos. De sus características salen la rareza y dónde aparecen: lo genérico, al principio; lo mejor, en misiones y mazmorras difíciles. Lo mismo para las tiendas.
 - Dibujo por piezas que se combinan.
@@ -338,12 +350,9 @@ Por ahora el botín es oro, pociones y mejoras de +1 para todas las armas o arma
   - Los otros siete se reparten entre misiones de naciones, monstruos de muy alto rango y retos parecidos.
 - **Enciclopedia de objetos** dentro del juego. Empiezan ocultos, con datos básicos sacados de textos antiguos y rumores, y se revelan al encontrarlos.
 
-**[Propuesta]** Cómo hacerlo:
+**[Propuesta]** Lo que falta:
 
-- Primero se fijan rareza y nivel, y de ellos sale un presupuesto de poder que se reparte entre características y habilidades. Así, la rareza y las características siempre concuerdan.
-- Cada objeto es una combinación de tipo, material, grado, habilidad, cultura y nombre. Sale de la semilla del mundo, así que el guardado solo apunta los encontrados.
-- Las habilidades tienen una lista de tipos compatibles, y cada tienda, cofre, misión y mazmorra, su tabla de aparición.
-- Un arma se dibuja con hoja, guarda, mango y pomo, con formas propias de cada cultura. Ropa y muebles siguen la misma idea.
+- Muebles, con el mismo sistema de piezas, cuando haya interiores.
 - Los diez únicos se hacen a mano, con historia, aspecto y función propios, y marcan el techo del presupuesto de poder. Lo roto está en lo que permiten hacer más que en números enormes, para que siga habiendo reto.
 - «Único» significa uno por mundo, porque cada partida es independiente. En multijugador, solo un jugador del grupo puede tener cada uno.
 - En la enciclopedia, lo oculto se ve como silueta. Los rumores pueden equivocarse.
@@ -518,7 +527,7 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Gremios | Aventureros, mercenarios y comerciantes, con razas y clases afines. Las misiones propias pagan x1,5, x1 o x0,5 según cuántos del grupo sean del gremio, y las bonificaciones tienen tope. Sedes desde poblado mediano y en el pueblo inicial; en el resto, un Tablón del pueblo |
 | Naciones | Cuatro arquitecturas y tres religiones. Reglas de afinidad religiosa aprobadas |
 | Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
-| Objetos | Generados por combinación, con enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
+| Objetos | Generados por combinación, con equipo y tiendas (hecho); faltan la enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
 | Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
 | Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay trece misiones; faltan las aventuras |
 | Lugares | Se generan al visitarlos, con reglas propias de cada tipo, y su distribución queda guardada |
@@ -529,7 +538,7 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 
 Orden **[Propuesta]**; puedes cambiarlo:
 
-1. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
+1. **Enciclopedia y los diez objetos únicos.** El generador, el equipo y las tiendas ya están.
 2. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
 3. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
 4. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.

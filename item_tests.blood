@@ -1,0 +1,87 @@
+namespace bnd.item
+
+fn letters(s: str) -> u64 { let n: u64 = 0; for _c: u32 in s.chars() { n += 1 }; n }
+
+fn drawable(s: str) -> bool { for c: u32 in s.chars() { if !bnd.render.known(c) { return false } }; true }
+
+test "every forged item is valid, has the rarity asked for and can be drawn in both languages" {
+    let r = bnd.sim.Rng.new(9)
+    for f in forms() { for rarity in 0..RARITIES { for make in 0u64..4 {
+        let i = forge(mut r, f, rarity, make)
+        assert i.valid()
+        assert i.rarity() == rarity
+        assert i.price() >= 3
+        for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            assert letters(i.name(l)) <= 72
+            assert drawable(i.name(l))
+            assert bnd.talk.wrap(i.name(l), 24).len() <= 4
+        }
+        for s in i.about(.Es) { assert drawable(s) }
+    } } }
+}
+
+test "the same seed forges the same item" {
+    let (a, b) = (bnd.sim.Rng.new(3), bnd.sim.Rng.new(3))
+    for _ in 0u64..20 { assert forge(mut a, .Sword, 3, 1) == forge(mut b, .Sword, 3, 1) }
+}
+
+test "better items are rarer and cost more" {
+    let base = Item { form: .Sword, stuff: 1, grade: 1, make: 0, first: .Nothing, rank: 0, second: .Nothing, extra: 0 }
+    let list = [Item { grade: 0, ..base }, base, Item { stuff: 2, ..base }, Item { stuff: 3, grade: 3, first: .Keen, rank: 2, ..base }, Item { stuff: 5, grade: 3, first: .Keen, rank: 3, second: .Fire, extra: 1, ..base }]
+    for k in 1..list.len() { assert list[k].price() > list[k - 1].price(); assert list[k].rarity() >= list[k - 1].rarity() }
+    assert list[4].rarity() == 4
+}
+
+test "impossible items are rejected" {
+    let base = Item { form: .Sword, stuff: 1, grade: 1, make: 0, first: .Keen, rank: 1, second: .Nothing, extra: 0 }
+    assert base.valid()
+    assert !Item { stuff: 6, ..base }.valid()
+    assert !Item { rank: 0, ..base }.valid()
+    assert !Item { rank: 4, ..base }.valid()
+    assert !Item { second: .Keen, extra: 1, ..base }.valid()
+    assert !Item { first: .Thorns, ..base }.valid()
+    // Beyond the ceiling there are only unique items.
+    assert !Item { stuff: 5, grade: 3, rank: 3, second: .Fire, extra: 3, ..base }.valid()
+}
+
+test "there are too many different items to collect them all" {
+    assert variety() > 1000000
+}
+
+test "every class is trained in its usual weapon and in clothes" {
+    for c in bnd.hero.callings() {
+        let h = bnd.hero.Hero { calling: c, ..bnd.hero.Hero.new() }
+        assert trained(h, arsenal(c)[0])
+        for f in [Form.Robe, .Hat, .Boots, .Ring] { assert trained(h, f) }
+    }
+    assert !trained(bnd.hero.Hero { calling: .Wizard, ..bnd.hero.Hero.new() }, .Plate)
+    assert !trained(bnd.hero.Hero { race: .Halfling, ..bnd.hero.Hero.new() }, .Hammer)
+}
+
+test "what is worn changes the numbers, and a poor outfit never protects less" {
+    let h = bnd.hero.Hero.new()
+    let sword = Item { form: .Sword, stuff: 4, grade: 1, make: 0, first: .Sturdy, rank: 0, second: .Nothing, extra: 0 }
+    let blade = bnd.hero.Hero { worn: .Some([Item { first: .Nothing, ..sword }]), ..h.clone() }
+    assert blade.aim() == (h.aim().0 + 2, h.aim().1 + 2)
+    let robe = bnd.hero.Hero { worn: .Some([Item { form: .Robe, stuff: 0, grade: 1, first: .Sturdy, rank: 2, ..sword }]), ..h.clone() }
+    assert robe.armor() == h.armor()
+    assert robe.life() == h.life() + 6
+    let hat = bnd.hero.Hero { worn: .Some([Item { form: .Hat, first: .Grace, rank: 2, ..sword }]), ..h.clone() }
+    assert bnd.tale.bonus(hat, bnd.hero.CHA) == bnd.tale.bonus(h, bnd.hero.CHA) + 3
+    // Using something without training spoils the aim.
+    let wizard = bnd.hero.Hero { calling: .Wizard, ..h.clone() }
+    assert bnd.hero.Hero { worn: .Some([Item { form: .Plate, stuff: 1, first: .Nothing, ..sword }]), ..wizard.clone() }.aim().0 == wizard.aim().0 - 2
+}
+
+test "weapon powers work in plain attacks" {
+    let h = bnd.hero.Hero { worn: .Some([Item { form: .Sword, stuff: 1, grade: 1, make: 0, first: .Thirst, rank: 3, second: .Fire, extra: 1 }]), name: "A", ..bnd.hero.Hero.new() }
+    let healed = false
+    for seed in 0u64..12 {
+        let f = bnd.duel.Fighter.hero(h, bnd.party.Vigor { life: 3, energy: 0, xp: 0 }, bnd.party.Bag.new())
+        let d = bnd.duel.Duel.new([move f], [.Digger], 0, seed)
+        d.all[0].bar = bnd.duel.FULL
+        d.act(0, .Strike, 1)
+        if d.all[1].life < d.all[1].top { healed = true; assert d.all[0].life == 6; assert d.throws[0].rolls[0].dice.len() >= 2 }
+    }
+    assert healed
+}

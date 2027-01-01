@@ -85,6 +85,7 @@ Options can use `{clue}`, `{truth}` and `{plea}`, which are the lines of the cur
 | `noise` | Nearby rooms become alert | Events, places and passages |
 | `gold 12` | Gives two rolls of 1 to 12 coins; from 2 to 20 | Events, places and missions |
 | `potion` | Gives a potion | Events, places and missions |
+| `item 1` | Gives a generated item: 1 uncommon, 2 rare, 3 epic | Events, places and missions |
 | `heal` | Heals the party | Events, places and missions |
 | `reveal` | Shows what is in the nearby rooms | Events and places |
 | `clue` | Gives the clue of the story | Events and places |

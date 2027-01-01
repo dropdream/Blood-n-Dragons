@@ -36,7 +36,11 @@ pub struct Fighter {
     /// Already used their half-orc endurance.
     spent: bool
     turns: u64
+    perk: Perk
 }
+
+/// What the items add when fighting: wider criticals, health per blow, fire die, damage to whoever hits, resistance and head start.
+@derive(Copy, Eq, Show) pub struct Perk { keen: u64, drain: u64, fire: u64, thorns: u64, save: i64, ready: u64 }
 
 pub struct Duel { all: Vec<Fighter>, heroes: u64, potions: u64, luck: bnd.sim.Rng, log: Vec<Event>, end: End, throws: Vec<Throw>, rolls: Vec<Roll>, dice: Vec<(u64, u64)> }
 
@@ -80,20 +84,14 @@ pub fn joint(a: bnd.hero.Calling, b: bnd.hero.Calling) -> str {
     if magic(a) && magic(b) { "TORMENTA GEMELA" } else if magic(a) || magic(b) { "FILO ENCANTADO" } else { "TENAZA" }
 }
 
-fn weapon(c: bnd.hero.Calling) -> u64 { match c { .Barbarian => 10, .Fighter | .Paladin | .Ranger => 8, .Warlock | .Sorcerer | .Wizard => 8, _ => 6 } }
-
 pub fn Fighter.hero(h: bnd.hero.Hero, v: bnd.party.Vigor, bag: bnd.party.Bag) -> Fighter {
-    let key: i64 = -5
-    for k in h.calling.info().keys { key = std.num.max(key, bnd.hero.modifier(h.total(k))) }
-    let nimble = bnd.hero.modifier(h.total(bnd.hero.DEX))
-    // Clothing for each class: combat outfits protect more.
-    let coat: i64 = match h.calling { .Fighter | .Paladin => 4, .Cleric | .Barbarian | .Ranger | .Monk => 3, .Wizard | .Sorcerer => 1, _ => 2 }
-    let pace = h.race.info().pace
+    let (aim, force) = h.aim()
+    let g = h.gains()
     Fighter {
         name: h.name.clone(), hero: .Some(h.clone()), beast: .None, life: v.life, top: h.life(), energy: v.energy
-        armor: h.armor() + coat + bag.ward.to_i64(), aim: key + 2 + bag.blade.to_i64(), die: weapon(h.calling), force: key + bag.blade.to_i64()
-        speed: (100 + nimble * 6 + (if h.calling == bnd.hero.Calling.Monk { 12 } else { 0 })).to_u64() - (if pace < 90 { 4 } else { 0 })
-        bar: 0, guard: false, hold: false, venom: 0, spent: false, turns: 0
+        armor: h.armor() + bag.ward.to_i64(), aim: aim + bag.blade.to_i64(), die: h.weapon(), force: force + bag.blade.to_i64()
+        speed: h.speed(), bar: 0, guard: false, hold: false, venom: 0, spent: false, turns: 0
+        perk: Perk { keen: g.keen, drain: g.drain, fire: g.fire, thorns: g.thorns, save: g.save, ready: g.ready }
     }
 }
 
@@ -102,6 +100,7 @@ pub fn Fighter.beast(b: bnd.crypt.Beast) -> Fighter {
     Fighter {
         name: beast_name(b), hero: .None, beast: .Some(b), life: k.life, top: k.life, energy: 0, armor: k.armor, aim: k.aim, die: k.die, force: k.force
         speed: k.speed, bar: 0, guard: false, hold: false, venom: 0, spent: false, turns: 0
+        perk: Perk { keen: 0, drain: 0, fire: 0, thorns: 0, save: 0, ready: 0 }
     }
 }
 
@@ -110,7 +109,7 @@ pub fn Duel.new(move party: Vec<Fighter>, beasts: [bnd.crypt.Beast], potions: u6
     let d = Duel { all: party, heroes: 0, potions, luck: bnd.sim.Rng.new(seed), log: [], end: .Open, throws: [], rolls: [], dice: [] }
     d.heroes = d.all.len()
     for b in beasts { d.all.push(Fighter.beast(b)) }
-    for i in 0..d.all.len() { d.all[i].bar = d.luck.pick(FULL / 2) + (if i < d.heroes { FULL / 3 } else { 0 }) }
+    for i in 0..d.all.len() { d.all[i].bar = d.luck.pick(FULL / 2) + (if i < d.heroes { FULL / 3 } else { 0 }); d.all[i].bar = std.num.min(d.all[i].bar + FULL * d.all[i].perk.ready / 100, FULL) }
     d
 }
 
@@ -261,18 +260,25 @@ fn Duel.swing(mut d: Duel, who: u64, whom: u64, n: u64, die: u64, force: i64, su
     let shield: i64 = if d.all[whom].guard { 4 } else { 0 }
     let (bonus, need) = (d.all[who].aim, d.all[whom].armor + shield)
     let row = Roll { kind: .Attack, hero: who < d.heroes, d20: dice, spare: 0, bonus, need, made: true, lucky, dice: [], force, total: 0 }
-    if !sure && dice != 20 && (dice == 1 || dice.to_i64() + bonus < need) {
+    // The powers of a weapon only work in plain attacks.
+    let plain = name.len() == 0
+    let perk = d.all[who].perk
+    let edge = if plain { 20 - perk.keen } else { 20 }
+    if !sure && dice < edge && (dice == 1 || dice.to_i64() + bonus < need) {
         row.made = false
         d.record(row)
         d.note(.Miss, who, whom, 0, name)
         return 0
     }
-    let crit = dice == 20
+    let crit = dice >= edge
     let count = if crit { n * 2 + (if d.is(who, .HalfOrc) { 1 } else { 0 }) } else { n }
     let pain = d.roll(count, die) + force
+    if plain && perk.fire > 0 { pain += d.roll(1, perk.fire) }
     row.total = std.num.max(pain, 1).to_u64()
     d.record(row)
-    d.hurt(who, whom, pain, crit, name)
+    let n = d.hurt(who, whom, pain, crit, name)
+    if plain && perk.drain > 0 { d.heal(who, who, perk.drain.to_i64(), "") }
+    n
 }
 
 /// Party member with the lowest proportional health.
@@ -388,8 +394,11 @@ fn Duel.bite(mut d: Duel, who: u64) {
         .Digger if d.all[who].turns % 3 == 0 => { for i in list { let _ = d.swing(who, i, 1, die, 0, false, "PALADA DE TIERRA") } },
         _ => {
             let pain = d.swing(who, whom, 1, die, force, false, "")
-            if pain == 0 || !d.alive(whom) { return }
-            let stout = if d.all[whom].hero is .Some(h) { bnd.hero.modifier(h.total(bnd.hero.CON)) } else { 0 }
+            if pain == 0 { return }
+            let thorns = d.all[whom].perk.thorns
+            if thorns > 0 { let _ = d.hurt(whom, who, thorns.to_i64(), false, "ESPINAS") }
+            if !d.alive(whom) || !d.alive(who) { return }
+            let stout = (if d.all[whom].hero is .Some(h) { bnd.hero.modifier(h.total(bnd.hero.CON)) } else { 0 }) + d.all[whom].perk.save
             if kind == bnd.crypt.Beast.Spider && d.all[whom].venom == 0 && !d.is(whom, .Dwarf) && !d.check(whom, .Save, stout, 11) {
                 d.all[whom].venom = 3
                 d.note(.Poison, who, whom, 0, "VENENO")

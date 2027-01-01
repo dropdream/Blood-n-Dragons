@@ -26,6 +26,8 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pase
 
 ![Los dados de una acción, sobre la mesa](docs/dados.png)
 
+![La herrería, con lo que cambiaría al ponerse la pieza](docs/tienda.png)
+
 ![Mapa del mundo](docs/mundo.png)
 
 ![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
@@ -42,9 +44,10 @@ Existe:
 - Una cripta a las afueras, distinta en cada mundo: nueve salas a oscuras, cofres, trampas y un jefe con su historia. Un narrador cuenta cada escena, el grupo elige y los dados deciden. Se baja a solas o con otro aventurero.
 - Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
 - Trece misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
+- Más de tres millones de objetos posibles, generados por combinación y dibujados por piezas. Se compran y venden en la herrería y la tienda, se encuentran en cofres y misiones, y se ven en la figura al ponérselos.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay aventuras largas, tiendas, otros pueblos visitables, sonido ni multijugador.
+Todavía **no** hay aventuras largas, enciclopedia de objetos, otros pueblos visitables, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -69,8 +72,8 @@ El diseño completo está en [DISENO.md](DISENO.md), con un resumen de [decision
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
 2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones. Hecho.
-5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
+4. **Primera partida completa:** una mazmorra, combate, botín, tiendas y misiones. Hecho.
+5. **Mercenarios y comerciantes:** escoltas, defensas y mercado.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y, después, internet.
 

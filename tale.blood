@@ -340,7 +340,8 @@ pub fn once(e: Deed) -> bool { e.key.len() > 0 || e.id == 2 || e.id == 8 }
 /// A character's bonus: the attribute, and two more if it is one of theirs.
 pub fn bonus(h: bnd.hero.Hero, stat: u64) -> i64 {
     let own = h.calling.info().keys.contains(stat)
-    bnd.hero.modifier(h.total(stat)) + (if own { 2 } else { 0 })
+    let gear = if stat < bnd.hero.STATS { h.gains().checks[stat] } else { 0 }
+    bnd.hero.modifier(h.total(stat)) + (if own { 2 } else { 0 }) + gear
 }
 
 /// Roll for an attempt. With advantage two d20 are rolled and the best counts. A 20 always succeeds and a 1 always fails.

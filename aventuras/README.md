@@ -85,6 +85,7 @@ En las opciones se pueden usar `{pista}`, `{verdad}` y `{ruego}`, que son las fr
 | `ruido` | Las salas vecinas se ponen alerta | Sucesos, lugares y pasos |
 | `oro 12` | Da dos tiradas de 1 a 12 monedas; de 2 a 20 | Sucesos, lugares y misiones |
 | `poción` | Da una poción | Sucesos, lugares y misiones |
+| `objeto 1` | Da un objeto generado: 1 poco común, 2 raro, 3 épico | Sucesos, lugares y misiones |
 | `curar` | Cura al grupo | Sucesos, lugares y misiones |
 | `mostrar` | Enseña qué hay en las salas vecinas | Sucesos y lugares |
 | `pista` | Da la pista de la historia | Sucesos y lugares |

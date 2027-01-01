@@ -22,6 +22,9 @@ pub const SLOTS: u64 = 8
     /// Missing in v0.2.0 saves: the accepted mission and what has been achieved.
     quest: Option<bnd.quest.Quest>
     record: Option<bnd.quest.Record>
+    /// Items carried but not in use, and what the shops have already sold.
+    pack: Option<Vec<bnd.item.Item>>
+    trade: Option<bnd.market.Trade>
 }
 
 /// An occupied slot. Without `save`, the file exists but this program cannot open it.
@@ -37,6 +40,7 @@ pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
     if s.hero is .Some(h) && !h.valid() { return .None }
     if s.crypt is .Some(d) && !d.valid() { return .None }
     if s.record is .Some(r) && !r.valid() { return .None }
+    if s.pack is .Some(p) { if p.len() > bnd.market.ROOM { return .None }; for i in p { if !i.valid() { return .None } } }
     .Some(s.clone())
 }
 

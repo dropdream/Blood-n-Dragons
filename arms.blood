@@ -1,0 +1,348 @@
+/// Shape of each item, by pieces: blade, guard, handle and pommel. Each culture has its own, and the material sets the shine.
+namespace bnd.arms
+
+fn cut(y: f64, x: f64, z: f64) -> bnd.sculpt.Cut { bnd.sculpt.cut(y, x, z) }
+fn bent(y: f64, x: f64, z: f64, cx: f64) -> bnd.sculpt.Cut { bnd.sculpt.bent(y, x, z, cx, 0.0) }
+
+/// Main material: the better it is, the brighter.
+fn bulk(i: bnd.item.Item) -> bnd.sculpt.Stuff {
+    let t = i.stuff.to_f64()
+    match i.form.info().family {
+        .Metal => bnd.sculpt.Stuff { shine: 0.4 + t * 0.14, ..bnd.sculpt.stuff(0.58 + t * 0.08) }
+        .Wood => bnd.sculpt.Stuff { shine: t * 0.08, ..bnd.sculpt.stuff([0.72f64, 0.60, 0.50, 0.26, 0.88, 1.0][i.stuff]) }
+        .Cloth => bnd.sculpt.Stuff { shine: t * 0.08, ..bnd.sculpt.stuff(0.45 + t * 0.10) }
+        .Hide => bnd.sculpt.Stuff { shine: 0.2, grain: if i.stuff >= 4 { .Scales } else { .Hide }, ..bnd.sculpt.stuff(0.44 + t * 0.07) }
+        .Jewel => if i.stuff == 4 { bnd.sculpt.dyed(bnd.render.GOLD) } else { bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(0.52 + t * 0.09) } },
+    }
+}
+
+/// Decoration: plain, red cloth on fine work and gold on masterwork.
+fn trim(i: bnd.item.Item) -> bnd.sculpt.Stuff {
+    match i.grade { 0 => bnd.sculpt.stuff(0.30), 1 => bnd.sculpt.stuff(0.52), 2 => bnd.sculpt.dyed(bnd.render.RED), _ => bnd.sculpt.dyed(bnd.render.GOLD) }
+}
+
+/// Magic things carry a blue stone; the rest, a plain one.
+fn gem(i: bnd.item.Item) -> bnd.sculpt.Stuff { if i.rank > 0 { bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.dyed(bnd.render.BLUE) } } else { bnd.sculpt.stuff(0.9) } }
+
+/// Handle along `y`, from `a` to `b`.
+fn shaft(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, a: f64, b: f64, r: f64) { s.rod(f.at(0.0, a, 0.0), f.at(0.0, b, 0.0), f.x, r, r, 1.0) }
+
+/// Blade upwards from `base`, `long` and `wide`, with the shape of its culture.
+fn blade(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, base: f64, long: f64, wide: f64, make: u64, m: bnd.sculpt.Stuff) {
+    s.start(m, 0.0)
+    let z = wide * 0.40
+    let list: Vec<bnd.sculpt.Cut> = match make {
+        // Leaf, wider near the tip.
+        0 => [cut(-base - long, wide * 0.1, z * 0.3), cut(-base - long * 0.80, wide * 1.1, z), cut(-base - long * 0.40, wide * 0.72, z), cut(-base, wide, z)]
+        // Broad and straight.
+        1 => [cut(-base - long, wide * 0.25, z * 0.3), cut(-base - long * 0.90, wide * 0.95, z), cut(-base, wide * 1.2, z)]
+        // Curved.
+        2 => [bent(-base - long * 0.96, wide * 0.1, z * 0.3, long * 0.27), bent(-base - long * 0.74, wide * 0.9, z, long * 0.11), bent(-base - long * 0.40, wide * 0.85, z, 0.0), bent(-base, wide * 0.75, z, 0.0)]
+        // Narrow and long.
+        _ => [cut(-base - long * 1.08, wide * 0.1, z * 0.3), cut(-base - long * 0.98, wide * 0.62, z), cut(-base, wide * 0.72, z)]
+    }
+    s.loft(f, list)
+}
+
+fn guard(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, h: f64, y: f64, wide: f64, i: bnd.item.Item) {
+    s.start(trim(i), h * 0.03)
+    match i.make {
+        0 => s.block(f, 0.0, y, 0.0, wide * 0.72, h * 0.07, h * 0.09, h * 0.03)
+        1 => { s.block(f, 0.0, y, 0.0, wide, h * 0.05, h * 0.06, h * 0.03); for k in [-1.0f64, 1.0f64] { s.egg(f, k * wide, y, 0.0, h * 0.07, h * 0.07, h * 0.07) } }
+        2 => for k in [-1.0f64, 1.0f64] { s.vine([f.at(0.0, y, 0.0), f.at(k * wide * 0.7, y, 0.0), f.at(k * wide, y - h * 0.16, 0.0)], f.z, h * 0.06, h * 0.03, 1.0) }
+        _ => s.egg(f, 0.0, y, 0.0, wide * 0.62, h * 0.05, wide * 0.5)
+    }
+}
+
+/// Places a weapon on the axes of a fist. `h` is the measure of the hand.
+pub fn weapon(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item, f: bnd.sculpt.Frame, h: f64) {
+    let (main, trim, gem) = (bulk(i), trim(i), gem(i))
+    let wood = bnd.sculpt.stuff(0.50)
+    let hide = bnd.sculpt.stuff(0.34)
+    let steel = bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(0.82) }
+    let r = h * 0.05
+    match i.form {
+        .Sword | .Dagger => {
+            let long = if i.form == bnd.item.Form.Sword { h * 2.05 } else { h * 0.95 }
+            blade(mut s, f, h * 0.20, long, h * 0.11, i.make, main)
+            guard(mut s, f, h, -h * 0.20, if i.form == bnd.item.Form.Sword { h * 0.36 } else { h * 0.22 }, i)
+            s.start(hide, 0.0)
+            shaft(mut s, f, -h * 0.16, h * 0.28, r)
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, h * 0.36, 0.0, h * 0.085, h * 0.085, h * 0.085)
+            if i.make == 3 { s.start(bnd.sculpt.dyed(bnd.render.RED), 0.0); s.vine([f.at(0.0, h * 0.42, 0.0), f.at(h * 0.10, h * 0.68, 0.0), f.at(h * 0.04, h * 0.92, 0.0)], f.x, h * 0.04, h * 0.06, 0.6) }
+        },
+        .Axe => {
+            s.start(wood, 0.0)
+            shaft(mut s, f, h * 0.9, -h * 1.9, r)
+            s.start(main, 0.0)
+            let sides: Vec<f64> = if i.make == 0 || i.make == 2 { [-1.0, 1.0] } else { [1.0] }
+            for k in sides {
+                let g = f.moved(f.at(k * h * 0.28, -h * 1.55, 0.0))
+                let tall = if i.make == 1 { h * 0.58 } else { h * 0.44 }
+                s.egg(g, 0.0, if i.make == 1 { h * 0.10 } else { 0.0 }, 0.0, h * 0.32, tall, h * 0.045)
+                s.hollow(g, -k * h * 0.15, -tall * 1.08, 0.0, h * 0.27, h * 0.30, h * 0.3)
+                s.hollow(g, -k * h * 0.15, tall * 1.20, 0.0, h * 0.27, h * 0.30, h * 0.3)
+            }
+            s.start(trim, 0.0)
+            s.block(f, 0.0, -h * 1.55, 0.0, h * 0.085, h * 0.18, h * 0.085, h * 0.02)
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, -h * 1.55, h * 0.09, h * 0.06, h * 0.08, h * 0.04)
+        },
+        .Hammer => {
+            s.start(wood, 0.0)
+            shaft(mut s, f, h * 1.0, -h * 1.6, r * 1.1)
+            s.start(main, h * 0.03)
+            let y = -h * 1.62
+            match i.make {
+                1 => s.block(f, 0.0, y, 0.0, h * 0.46, h * 0.22, h * 0.20, h * 0.03)
+                3 => for k in [-1.0f64, 1.0f64] { s.egg(f, k * h * 0.28, y, 0.0, h * 0.27, h * 0.27, h * 0.27) }
+                _ => { s.block(f, h * 0.12, y, 0.0, h * 0.24, h * 0.20, h * 0.18, h * 0.05); s.rod(f.at(-h * 0.06, y, 0.0), f.at(-h * 0.54, y + h * 0.06, 0.0), f.y, h * 0.15, h * 0.02, 1.0) }
+            }
+            s.start(trim, 0.0)
+            s.block(f, 0.0, y, 0.0, h * 0.09, h * 0.26, h * 0.22, h * 0.02)
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, y, h * 0.22, h * 0.07, h * 0.09, h * 0.05)
+        },
+        .Mace => {
+            s.start(wood, 0.0)
+            shaft(mut s, f, h * 0.45, -h * 1.25, r)
+            s.start(main, h * 0.02)
+            s.egg(f, 0.0, -h * 1.42, 0.0, h * 0.17, h * 0.21, h * 0.17)
+            if i.make == 1 || i.make == 3 { for k in 0u64..8 { let (y, x) = std.f64.sin_cos(k.to_f64() * 0.785); s.rod(f.at(x * h * 0.12, -h * 1.42 + y * h * 0.15, 0.0), f.at(x * h * 0.30, -h * 1.42 + y * h * 0.33, h * 0.05), f.z, h * 0.055, h * 0.01, 1.0) } }
+            else { for k in 0u64..4 {
+                let g = f.moved(f.at(0.0, -h * 1.42, 0.0)).yaw(k.to_f64() * 0.785)
+                s.loft(g, [cut(-h * 0.26, h * 0.06, h * 0.025), cut(-h * 0.08, h * 0.26, h * 0.03), cut(h * 0.08, h * 0.24, h * 0.03), cut(h * 0.24, h * 0.07, h * 0.03)])
+            } }
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, -h * 1.74, 0.0, h * 0.06, h * 0.09, h * 0.06)
+        },
+        .Spear => {
+            s.start(wood, 0.0)
+            shaft(mut s, f, h * 2.0, -h * 1.75, r)
+            blade(mut s, f, h * 1.72, h * 0.72, h * 0.14, if i.make == 2 { 0 } else { i.make }, main)
+            if i.make == 1 || i.make == 2 { for k in [-1.0f64, 1.0f64] { s.rod(f.at(0.0, -h * 1.70, 0.0), f.at(k * h * 0.28, -h * 1.84, 0.0), f.y, h * 0.05, h * 0.015, 1.0) } }
+            s.start(trim, 0.0)
+            s.block(f, 0.0, -h * 1.62, 0.0, h * 0.07, h * 0.11, h * 0.07, h * 0.02)
+            s.start(if i.make == 3 { bnd.sculpt.dyed(bnd.render.RED) } else { gem }, 0.0)
+            s.egg(f, 0.0, -h * 1.44, h * 0.03, h * 0.08, if i.make == 3 { h * 0.16 } else { h * 0.07 }, h * 0.07)
+        },
+        .Bow => {
+            let t: f64 = match i.make { 0 => 1.0, 1 => 1.15, 2 => 0.86, _ => 0.94 }
+            // Eastern and southern bows curl their tips forward.
+            let tip: f64 = if i.make >= 2 { 0.16 } else { -0.34 }
+            let list: Vec<bnd.sculpt.V> = []
+            for p in [(tip, -1.72f64), (-0.16, -1.52), (0.10, -1.05), (0.12, -0.45), (0.0, 0.0), (0.12, 0.45), (0.10, 1.05), (-0.16, 1.52), (tip, 1.72)] { list.push(f.at(p.0 * h, p.1 * h * t, 0.0)) }
+            s.start(main, h * 0.02)
+            s.vine(list, f.z, r * 1.2, r, 1.0)
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            s.rod(list[1], list[7], f.x, h * 0.016, h * 0.016, 1.0)
+            s.start(trim, 0.0)
+            shaft(mut s, f, -h * 0.16, h * 0.16, r * 1.6)
+            s.start(gem, 0.0)
+            s.egg(f, h * 0.10, -h * 0.34, h * 0.04, h * 0.05, h * 0.07, h * 0.05)
+        },
+        .Staff | .Wand => {
+            let k = if i.form == bnd.item.Form.Staff { 1.0 } else { 0.50 }
+            let y = -h * 1.5 * k
+            s.start(main, h * 0.03)
+            s.vine([f.at(h * 0.04, y, 0.0), f.at(0.0, y * 0.5, 0.0), f.o, f.at(-h * 0.04, h * (if k == 1.0 { 2.1 } else { 0.35 }), 0.0)], f.x, r * 0.9, r * 1.1, 1.0)
+            let top = f.at(h * 0.04, y, 0.0)
+            s.start(trim, h * 0.02)
+            let u = h * (0.45 + 0.55 * k)
+            match i.make {
+                0 => for a in [-1.0f64, 1.0f64] { s.vine([top, f.at(a * u * 0.24, y - u * 0.20, 0.0), f.at(a * u * 0.14, y - u * 0.46, 0.0)], f.x, r * 0.9, r * 0.4, 1.0) }
+                1 => s.vine([top, f.at(u * 0.26, y - u * 0.10, 0.0), f.at(u * 0.28, y - u * 0.42, 0.0), f.at(-u * 0.02, y - u * 0.52, 0.0), f.at(-u * 0.16, y - u * 0.34, 0.0)], f.x, r * 0.9, r * 0.5, 1.0)
+                2 => for a in [-1.0f64, 1.0f64] { s.vine([top, f.at(a * u * 0.30, y - u * 0.16, 0.0), f.at(a * u * 0.30, y - u * 0.52, 0.0)], f.x, r, r * 0.3, 1.0) }
+                _ => for j in 0u64..3 { s.egg(f, h * 0.04, y + j.to_f64() * u * 0.14, 0.0, u * 0.10, u * 0.04, u * 0.10) }
+            }
+            s.start(bnd.sculpt.Stuff { shine: 0.6, ..gem }, 0.0)
+            s.egg(f, h * 0.04, y - u * 0.26, 0.0, u * 0.15, u * 0.15, u * 0.15)
+        },
+        .Book => {
+            let g = f.moved(f.at(0.0, -h * 0.30, h * 0.12)).yaw(-0.35)
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            s.block(g, h * 0.02, 0.0, 0.0, h * 0.35, h * 0.46, h * 0.09, h * 0.01)
+            s.start(main, 0.0)
+            for k in [-1.0f64, 1.0f64] { s.block(g, 0.0, 0.0, k * h * 0.12, h * 0.40, h * 0.52, h * 0.03, h * 0.02) }
+            s.block(g, -h * 0.38, 0.0, 0.0, h * 0.04, h * 0.52, h * 0.12, h * 0.03)
+            s.start(trim, 0.0)
+            for a in [-1.0f64, 1.0f64] { for b in [-1.0f64, 1.0f64] { s.block(g, a * h * 0.33, b * h * 0.45, h * 0.15, h * 0.06, h * 0.06, h * 0.02, h * 0.01) } }
+            s.start(gem, 0.0)
+            match i.make { 0 => s.egg(g, 0.0, 0.0, h * 0.16, h * 0.13, h * 0.13, h * 0.05), 1 => s.block(g.roll(0.785), 0.0, 0.0, h * 0.16, h * 0.11, h * 0.11, h * 0.03, h * 0.01), 2 => s.egg(g, 0.0, 0.0, h * 0.16, h * 0.09, h * 0.19, h * 0.05), _ => s.egg(g, 0.0, 0.0, h * 0.16, h * 0.19, h * 0.09, h * 0.05) }
+        },
+        .Lute => {
+            let g = f.moved(f.at(0.0, 0.0, h * 0.10))
+            let wide: f64 = match i.make { 0 => 1.0, 1 => 0.78, 2 => 1.15, _ => 1.05 }
+            s.start(main, h * 0.04)
+            s.loft(g, [cut(h * 0.28, h * 0.07, h * 0.06), cut(h * 0.55, h * 0.22 * wide, h * 0.14), cut(h * 0.95, h * 0.36 * wide, h * 0.17), cut(h * 1.22, h * 0.24 * wide, h * 0.14)])
+            s.start(hide, 0.0)
+            s.egg(g, 0.0, h * 0.86, h * 0.17, h * 0.11, h * 0.11, h * 0.03)
+            s.start(main, 0.0)
+            s.block(g, 0.0, -h * 0.25, 0.0, h * 0.055, h * 0.62, h * 0.045, h * 0.02)
+            s.start(trim, 0.0)
+            s.block(g, 0.0, -h * 0.98, -h * 0.05, h * 0.09, h * 0.16, h * 0.035, h * 0.02)
+            s.start(bnd.sculpt.stuff(1.0), 0.0)
+            s.rod(g.at(0.0, -h * 0.8, h * 0.07), g.at(0.0, h * 1.05, h * 0.20), f.x, h * 0.015, h * 0.015, 1.0)
+            s.start(gem, 0.0)
+            s.egg(g, 0.0, -h * 1.0, h * 0.02, h * 0.05, h * 0.05, h * 0.04)
+        },
+        _ => {
+            // Strips of cloth around the fist.
+            for j in 0u64..5 {
+                s.start(if j == 2 { trim } else { main }, 0.0)
+                let y = h * (0.50 - j.to_f64() * 0.17)
+                let w = h * (0.15 + j.to_f64() * 0.022)
+                s.loft(f.moved(f.at(0.0, y, 0.0)).roll(if j % 2 == 0 { 0.16 } else { -0.12 }), [cut(-h * 0.08, w, w * 0.9), cut(h * 0.08, w * 0.96, w * 0.86)])
+            }
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, -h * 0.12, h * 0.20, h * 0.06, h * 0.06, h * 0.04)
+        },
+    }
+}
+
+/// Puts the weapon in the right hand. Two daggers or two wrapped fists when it comes in pairs.
+pub fn wield(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item, b: bnd.figure.Body) {
+    let h = b.head * 0.5 + 11.0
+    let grip = bnd.sculpt.Frame.world().moved(b.hand[1].plus(b.f.z, h * 0.06).plus(b.f.y, h * 0.06))
+    let other = bnd.sculpt.Frame.world().moved(b.hand[0].plus(b.f.z, h * 0.06).plus(b.f.y, h * 0.06))
+    match i.form {
+        .Dagger => { weapon(mut s, i, grip.roll(0.62), h); weapon(mut s, i, other.roll(-2.65), h) },
+        .Wraps => { weapon(mut s, i, grip, h * 0.72); weapon(mut s, i, other, h * 0.72) },
+        .Lute => weapon(mut s, i, grip.roll(0.24), h),
+        .Staff => weapon(mut s, i, grip.roll(0.06), h),
+        .Spear | .Bow => weapon(mut s, i, grip.roll(0.14), h),
+        .Mace => weapon(mut s, i, grip.roll(0.50), h),
+        _ => weapon(mut s, i, grip.roll(0.28), h),
+    }
+}
+
+fn hoop(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, rx: f64, ry: f64, r: f64, from: f64, to: f64) {
+    let list: Vec<bnd.sculpt.V> = []
+    for k in 0u64..=14 { let (y, x) = std.f64.sin_cos(from + (to - from) * k.to_f64() / 14.0); list.push(f.at(x * rx, y * ry, 0.0)) }
+    s.vine(list, f.z, r, r, 1.0)
+}
+
+fn jewel(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item) {
+    let f = bnd.sculpt.Frame.world().yaw(-0.30)
+    let (main, gem) = (bulk(i), gem(i))
+    s.start(main, 0.6)
+    match i.form {
+        .Ring => {
+            hoop(mut s, f, 20.0, 22.0, 3.2, 0.0, 6.2832)
+            s.start(trim(i), 0.5)
+            if i.make == 3 { s.egg(f, 0.0, -24.0, 0.0, 12.0, 6.0, 8.0) } else { s.block(f, 0.0, -24.0, 0.0, 9.0, 4.0, 7.0, 2.0) }
+            s.start(gem, 0.0)
+            match i.make { 0 => s.egg(f, 0.0, -30.0, 0.0, 8.0, 6.0, 7.0), 1 => s.block(f.moved(f.at(0.0, -30.0, 0.0)).roll(0.785), 0.0, 0.0, 0.0, 6.0, 6.0, 6.0, 0.5), 2 => s.egg(f, 0.0, -32.0, 0.0, 6.0, 9.0, 6.0), _ => s.egg(f, 0.0, -30.0, 0.0, 6.0, 5.0, 6.0) }
+        },
+        .Amulet => {
+            hoop(mut s, f, 24.0, 30.0, 1.5, -2.8, -0.34)
+            s.rod(f.at(-22.6, -10.0, 0.0), f.at(0.0, 16.0, 0.0), f.z, 1.5, 1.5, 1.0)
+            s.rod(f.at(22.6, -10.0, 0.0), f.at(0.0, 16.0, 0.0), f.z, 1.5, 1.5, 1.0)
+            s.start(main, 0.0)
+            match i.make { 0 => s.egg(f, 0.0, 26.0, 0.0, 12.0, 12.0, 4.0), 1 => { s.block(f, 0.0, 28.0, 0.0, 4.0, 14.0, 4.0, 1.0); s.block(f, 0.0, 32.0, 0.0, 12.0, 5.0, 4.5, 1.0) }, 2 => { s.egg(f, 0.0, 27.0, 0.0, 14.0, 14.0, 4.0); s.hollow(f, 0.0, 20.0, 0.0, 10.0, 11.0, 9.0) }, _ => s.block(f, 0.0, 27.0, 0.0, 11.0, 11.0, 3.5, 2.0) }
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, if i.make == 1 { 31.0 } else { 27.0 }, 4.0, 5.0, 5.5, 4.0)
+        },
+        .Talisman => {
+            if i.make == 0 || i.make == 3 { s.block(f, 0.0, 0.0, 0.0, 13.0, 20.0, 3.5, 3.0) } else { s.egg(f, 0.0, 0.0, 0.0, 15.0, 21.0, 4.5) }
+            hoop(mut s, f.moved(f.at(0.0, -25.0, 0.0)), 5.0, 5.0, 1.5, 0.0, 6.2832)
+            s.start(trim(i), 0.0)
+            for k in 0u64..3 { s.block(f, 0.0, -10.0 + k.to_f64() * 10.0, 4.0, if k == 1 { 9.0 } else { 6.0 }, 1.4, 1.5, 0.5) }
+            s.start(bnd.sculpt.dyed(bnd.render.RED), 0.0)
+            for k in [-3.0f64, 0.0, 3.0] { s.rod(f.at(k * 0.4, 20.0, 0.0), f.at(k, 36.0, 0.0), f.z, 1.3, 1.0, 1.0) }
+            s.start(gem, 0.0)
+            s.egg(f, 0.0, 0.0, 5.0, 5.0, 5.0, 3.5)
+        },
+        .Circlet => {
+            let g = f.pitch(0.30)
+            for k in 0u64..16 {
+                let (z0, x0) = std.f64.sin_cos(k.to_f64() * 0.3927)
+                let (z1, x1) = std.f64.sin_cos((k + 1).to_f64() * 0.3927)
+                s.rod(g.at(x0 * 26.0, 0.0, z0 * 24.0), g.at(x1 * 26.0, 0.0, z1 * 24.0), g.y, 2.8, 2.8, 0.7)
+            }
+            s.start(trim(i), 0.4)
+            let points: Vec<f64> = if i.make == 0 || i.make == 2 { [-0.8, -0.4, 0.0, 0.4, 0.8] } else { [-0.5, 0.0, 0.5] }
+            for a in points { let (x, z) = std.f64.sin_cos(a); s.rod(g.at(x * 26.0, 0.0, z * 24.0), g.at(x * 26.0, -16.0 + std.f64.abs(a) * 9.0, z * 24.0), g.x, 3.0, 0.5, 0.7) }
+            s.start(gem, 0.0)
+            s.egg(g, 0.0, -2.0, 26.0, 4.5, 5.5, 3.5)
+        },
+        _ => {
+            match i.make {
+                0 => { hoop(mut s, f, 19.0, 19.0, 3.5, 0.0, 6.2832); s.rod(f.at(-22.0, 10.0, 3.0), f.at(22.0, -10.0, 3.0), f.y, 1.6, 1.2, 1.0) }
+                1 => { hoop(mut s, f, 19.0, 19.0, 3.5, -4.2, 1.06); for a in [-4.2f64, 1.06] { let (y, x) = std.f64.sin_cos(a); s.egg(f, x * 19.0, y * 19.0, 0.0, 5.5, 5.5, 5.5) } }
+                2 => for k in 0u64..8 { s.egg(f.roll(k.to_f64() * 0.785), 0.0, -13.0, 0.0, 4.5, 10.0, 3.0) }
+                _ => for k in 0u64..5 { s.egg(f.roll(k.to_f64() * 1.2566), 0.0, -11.0, 0.0, 8.0, 10.0, 3.0) }
+            }
+            s.start(gem, 0.0)
+            if i.make != 1 { s.egg(f, 0.0, 0.0, 4.0, 7.0, 7.0, 4.5) } else { s.egg(f, 0.0, -19.0, 2.0, 5.5, 5.5, 4.5) }
+        },
+    }
+}
+
+/// The item alone, as in a shop window.
+pub fn display(i: bnd.item.Item) -> bnd.sculpt.Sculpt {
+    let s = bnd.sculpt.Sculpt.new(.Human)
+    let b = bnd.figure.pose(.Human, 1, 0.48, 0.0)
+    s.unit = b.head / 58.0
+    match i.form.info().slot {
+        .Weapon => weapon(mut s, i, bnd.sculpt.Frame.world().roll(match i.form { .Book | .Wraps => 0.0, .Lute => 0.35, .Bow => 0.20, _ => 0.60 }), 24.0),
+        .Body => { bnd.figure.dress(mut s, b, bnd.hero.Hero { worn: .Some([i]), ..bnd.hero.Hero.new() }.dressed().clothes, 0.8, false); tailor(mut s, i, 0); badge(mut s, i, b) },
+        .Feet => {
+            bnd.figure.boots(mut s, b, bulk(i), trim(i), if i.form == bnd.item.Form.Sandals { 0.66 } else if i.form == bnd.item.Form.Greaves { 0.12 } else { 0.38 })
+            s.start(gem(i), 0.0)
+            for k in 0u64..2 { s.egg(b.f.moved(b.knee[k].toward(b.ankle[k], if i.form == bnd.item.Form.Sandals { 0.9 } else { 0.55 })), 0.0, 0.0, b.head * 0.27, b.head * 0.06, b.head * 0.07, b.head * 0.05) }
+        },
+        .Head if i.form != bnd.item.Form.Circlet => {
+            s.head = b.f.moved(b.f.at(0.0, b.head * 0.50, b.head * 0.14)).yaw(-0.24)
+            bnd.face.hat(mut s, match i.form { .Hood => 1, .Hat => 2, .Helm => 3, _ => 4 }, b)
+            tailor(mut s, i, 0)
+        },
+        _ => jewel(mut s, i),
+    }
+    s
+}
+
+/// Gives ready-made clothes, from piece `from` on, the tone of their material. Mail replaces the smooth plates.
+pub fn tailor(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item, from: u64) {
+    let k = 0.72 + i.stuff.to_f64() * 0.10
+    for j in from..s.pieces.len() {
+        let m = s.pieces[j].stuff
+        if i.form == bnd.item.Form.Mail && m.shine > 0.5 { m = bnd.sculpt.Stuff { shine: 0.1, grain: .Mail, ..m } }
+        if m.ink == bnd.render.INK { m.tone = m.tone * k }
+        s.pieces[j].stuff = m
+    }
+}
+
+/// Blue stone on the chest of magic clothes.
+fn badge(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item, b: bnd.figure.Body) {
+    if i.rank > 0 { s.start(gem(i), 0.0); s.egg(b.f, 0.0, b.neck + b.head * 0.55, b.wide * 0.24 + b.head * 0.10, b.head * 0.10, b.head * 0.12, b.head * 0.07) }
+}
+
+pub const W: u64 = 124
+pub const H: u64 = 104
+
+/// Picture of the item, `W` by `H`, framed to fill it. Empty points are 0.
+pub fn picture(i: bnd.item.Item) -> Vec<u32> {
+    let s = display(i)
+    let (a, b) = (bnd.sculpt.v(9999.0, 9999.0, 0.0), bnd.sculpt.v(-9999.0, -9999.0, 0.0))
+    for q in s.pieces {
+        if !q.carve {
+            let (lo, hi) = q.bounds(s.cuts)
+            a = bnd.sculpt.v(std.num.min(a.x, lo.x), std.num.min(a.y, lo.y), 0.0)
+            b = bnd.sculpt.v(std.num.max(b.x, hi.x), std.num.max(b.y, hi.y), 0.0)
+        }
+    }
+    let zoom = std.num.min(std.num.min((W - 6).to_f64() / (b.x - a.x), (H - 6).to_f64() / (b.y - a.y)), 2.4)
+    let m = s.model(W, H, bnd.sculpt.Shot { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, zoom, close: false }, bnd.sculpt.v(-0.50, -0.60, 0.62).unit())
+    let out = Vec.filled<u32>(W * H, 0u32)
+    let full = s.pieces.len()
+    for y in 0..H { for x in 0..W {
+        let j = y * W + x
+        if m.owner[j] < full {
+            let t = if m.line(s, j, 4.0 / zoom, false) { 0.0 } else { 0.10 + m.tone[j] * 1.2 }
+            out[j] = if t > (bnd.render.BAYER[(y % 4) * 4 + x % 4].to_f64() + 0.5) / 16.0 { m.ink[j] } else { bnd.render.NIGHT }
+        }
+    } }
+    out
+}

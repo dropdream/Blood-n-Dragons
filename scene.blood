@@ -257,6 +257,13 @@ fn App.common(mut a: App, k: bnd.book.Effect, w: Way, mut say: Vec<bnd.book.Word
             let top = party[i].0.life()
             a.set_vigor(i, bnd.party.Vigor { life: std.num.min(v.life + (top + 1) / 2, top), energy: std.num.min(v.energy + 1, bnd.party.energy(party[i].0)), xp: v.xp })
         },
+        .Item(n) => {
+            let seed = a.toss(1, 1000000000)
+            let i = a.find(seed, n)
+            let full = a.pack().len() >= bnd.market.ROOM
+            let _ = a.gain(i)
+            say.push(if full { bnd.book.Words { es: "(no cabía nada más: lo cambias por oro)", en: "(nothing else would fit: you trade it for gold)" } } else { bnd.book.Words { es: "(+1 objeto: ${i.name(.Es)})", en: "(+1 item: ${i.name(.En)})" } })
+        },
         .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push(bnd.book.own("(+1 poción)")) },
         _ => return false,
     }
@@ -389,7 +396,7 @@ fn App.unlock(mut a: App, say: Vec<bnd.book.Words>, smash: bool) {
     let loot = a.crypt[0].chests[i].loot
     if smash { loot.potions = 0 }
     let bag = a.bag()
-    let gold = a.share(loot.gold)
+    let gold = a.bounty(a.share(loot.gold))
     bag.gold += gold
     let lines: Vec<(str, u32)> = [("$gold ${l.t("MONEDAS DE ORO")}", bnd.render.GOLD)]
     if loot.potions > 0 { bag.potions += loot.potions; lines.push(("${loot.potions} ${l.t(if loot.potions == 1 { "POCIÓN" } else { "POCIONES" })}", bnd.render.GREEN)) }
@@ -399,6 +406,8 @@ fn App.unlock(mut a: App, say: Vec<bnd.book.Words>, smash: bool) {
     a.save.crypt = .Some(move d)
     a.save.bag = .Some(bag)
     a.unsaved = true
+    // The chest with two potions holds nothing else; the last one, the best.
+    if a.crypt[0].chests[i].loot.potions < 2 { let found = a.find(a.seed() * 10 + i, if loot.ward { 2 } else { 1 }); lines.push(a.gain(found)) }
     a.narrate(say)
     // They stay by the chest while they look at it.
     a.report = Report { title: l.t("COFRE"), color: bnd.render.GOLD, lines: move lines, next: .Crypt }

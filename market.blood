@@ -1,0 +1,76 @@
+/// What each shop sells, for how much, and the screens to buy, sell and change equipment.
+namespace bnd.market
+
+/// Most items that fit in the pack.
+pub const ROOM: u64 = 40
+/// Potions per visit, and their price.
+pub const POTIONS: u64 = 3
+const DRAUGHT: u64 = 10
+
+/// What has been sold since the last delivery: positions in the stock. Position 90 and up are potions.
+@derive(std.Json, Eq, Show) pub struct Trade { round: u64, sold: Vec<u64> }
+
+pub fn sells(k: bnd.arch.Kind) -> bool { k == bnd.arch.Kind.Smith || k == bnd.arch.Kind.Shop }
+
+/// Forms on sale in each shop: weapons and armour at the smithy; clothes, light weapons and trinkets at the shop.
+fn shelves(smith: bool) -> Vec<Vec<bnd.item.Form>> {
+    if smith { [[.Sword, .Axe, .Hammer, .Mace, .Spear, .Dagger], [.Sword, .Axe, .Hammer, .Mace, .Spear, .Dagger], [.Mail, .Plate], [.Leather, .Mail], [.Helm], [.Greaves, .Helm]] }
+    else { [[.Staff, .Wand, .Book, .Lute, .Bow, .Wraps], [.Staff, .Wand, .Book, .Lute, .Bow, .Wraps], [.Robe, .Doublet, .Leather, .Furs], [.Hood, .Hat, .Band, .Circlet], [.Boots, .Sandals], [.Ring, .Amulet, .Talisman, .Brooch], [.Ring, .Amulet, .Talisman, .Brooch]] }
+}
+
+/// Stock of a small town. Mostly common things; the first weapon suits the customer if the shop has any for them.
+pub fn stock(seed: u64, smith: bool, round: u64, make: u64, c: bnd.hero.Calling) -> Vec<bnd.item.Item> {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(seed ^ 0x5409) ^ bnd.sim.mix(round * 2 + (if smith { 1 } else { 0 })))
+    let out: Vec<bnd.item.Item> = []
+    let all = shelves(smith)
+    // One thing stands out in each delivery.
+    let star = r.pick(all.len())
+    for k in 0..all.len() {
+        let list = all[k].clone()
+        if k == 0 { for f in bnd.item.arsenal(c) { if all[0].contains(f) { list = [f]; break } } }
+        let luck = r.pick(10)
+        let rarity = if k == star { if luck < 3 { 2 } else { 1 } } else if luck < 3 { 1 } else { 0 }
+        let form = list[r.pick(list.len())]
+        // Some goods come from abroad.
+        let from = if r.pick(5) == 0 { r.pick(4) } else { make }
+        out.push(bnd.item.forge(mut r, form, rarity, from))
+    }
+    out
+}
+
+/// Price in hundredths of the base one. A good talker pays less; half-orcs are charged more, and dragonborn armor is made to measure.
+fn terms(h: bnd.hero.Hero, armor: bool) -> i64 {
+    100 - std.num.clamp(bnd.tale.bonus(h, bnd.hero.CHA) * 3, -9, 21) + (if h.race == bnd.hero.Race.HalfOrc { 15 } else { 0 }) + (if armor && h.race == bnd.hero.Race.Dragonborn { 25 } else { 0 })
+}
+
+pub fn cost(h: bnd.hero.Hero, i: bnd.item.Item) -> u64 {
+    let s = i.form.info().slot
+    let armor = s == bnd.item.Slot.Body || s == bnd.item.Slot.Head || s == bnd.item.Slot.Feet
+    std.num.max((i.price().to_i64() * terms(h, armor) + 50) / 100, 1).to_u64()
+}
+
+pub fn draught(h: bnd.hero.Hero) -> u64 { ((DRAUGHT.to_i64() * terms(h, false) + 50) / 100).to_u64() }
+
+/// What they pay for it: a third, and a little more to a good talker.
+pub fn offer(h: bnd.hero.Hero, i: bnd.item.Item) -> u64 {
+    std.num.max(i.price() * std.num.clamp(33 + bnd.tale.bonus(h, bnd.hero.CHA) * 2, 25, 47).to_u64() / 100, 1)
+}
+
+/// The character with `i` in use, and what was in its place.
+pub fn swap(h: bnd.hero.Hero, i: bnd.item.Item) -> (bnd.hero.Hero, Option<bnd.item.Item>) {
+    let s = i.form.info().slot
+    let old = h.wears(s)
+    let list: Vec<bnd.item.Item> = []
+    for k in h.items() { if k.form.info().slot != s { list.push(k) } }
+    list.push(i)
+    (bnd.hero.Hero { worn: .Some(move list), ..h.clone() }, old)
+}
+
+pub fn kilos(h: bnd.hero.Hero, pack: [bnd.item.Item]) -> u64 {
+    let n: u64 = 0
+    for i in pack { n += i.form.info().kilos }
+    for i in h.items() { n += i.form.info().kilos }
+    n
+}
+
+pub fn slot_name(s: bnd.item.Slot) -> str { match s { .Weapon => "ARMA", .Body => "CUERPO", .Head => "CABEZA", .Feet => "PIES", .Charm => "ADORNO" } }

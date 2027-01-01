@@ -41,7 +41,7 @@ pub fn Delve.valid(d: Delve) -> bool {
     true
 }
 
-pub fn energy(h: bnd.hero.Hero) -> u64 { 2 + h.level }
+pub fn energy(h: bnd.hero.Hero) -> u64 { 2 + h.level + h.gains().energy }
 
 pub fn Vigor.full(h: bnd.hero.Hero, xp: u64) -> Vigor { Vigor { life: h.life(), energy: energy(h), xp } }
 
@@ -69,7 +69,7 @@ pub fn learn(mut h: bnd.hero.Hero, mut v: Vigor, xp: u64) -> bool {
 
 /// Short rest after a fight: half a hit die of health and one energy point.
 pub fn Vigor.breathe(v: Vigor, h: bnd.hero.Hero) -> Vigor {
-    Vigor { life: std.num.min(std.num.max(v.life, 1) + h.calling.info().die / 2, h.life()), energy: std.num.min(v.energy + 1, energy(h)), xp: v.xp }
+    Vigor { life: std.num.min(std.num.max(v.life, 1) + h.calling.info().die / 2 + h.gains().mend, h.life()), energy: std.num.min(v.energy + 1, energy(h)), xp: v.xp }
 }
 
 fn heals(c: bnd.hero.Calling) -> bool { match c { .Cleric | .Bard | .Paladin => true, _ => false } }

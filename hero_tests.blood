@@ -1,7 +1,7 @@
 namespace bnd.hero
 
 fn make(r: Race, c: Calling) -> Hero {
-    Hero { name: "ÑUÑO", race: r, calling: c, level: 1, base: advised(c), extra: if r == Race.HalfElf { [DEX, CON] } else { [] }, look: dress(natural(Hero.new().look, r), c) }
+    Hero { name: "ÑUÑO", race: r, calling: c, level: 1, base: advised(c), extra: if r == Race.HalfElf { [DEX, CON] } else { [] }, look: dress(natural(Hero.new().look, r), c), worn: .None }
 }
 
 test "all 108 combinations are valid" {

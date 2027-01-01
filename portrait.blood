@@ -42,15 +42,18 @@ fn assemble(h: bnd.hero.Hero, b: bnd.figure.Body, gaze: f64, armed: bool, close:
     let tint = if h.look.tint == 3 { bnd.sculpt.Stuff { tone: 0.95, ..bnd.sculpt.dyed(bnd.render.RED) } }
         else { bnd.sculpt.stuff(if h.look.tint == 0 { 0.26 } else if h.look.tint == 1 { 0.48 } else { 1.0 }) }
     let thick = match h.race { .HalfOrc | .Dwarf => 1.3, .Dragonborn => 1.45, .Elf => 0.88, _ => 1.0 }
-    bnd.figure.flesh(mut s, b, skin, h.look.clothes == 4, s.head, thick)
-    bnd.figure.dress(mut s, b, h.look.clothes, skin.tone, h.look.hat == 1)
+    let look = h.dressed()
+    bnd.figure.flesh(mut s, b, skin, look.clothes == 4, s.head, thick)
+    let n = s.pieces.len()
+    bnd.figure.dress(mut s, b, look.clothes, skin.tone, look.hat == 1)
+    if h.wears(.Body) is .Some(i) { bnd.arms.tailor(mut s, i, n) }
     bnd.figure.hands(mut s, b, skin)
     tail(mut s, b, h.race, skin)
-    bnd.face.skull(mut s, skin, h.look.hat, close)
-    bnd.face.hair(mut s, h.look.hair, tint, h.look.hat)
+    bnd.face.skull(mut s, skin, look.hat, close)
+    bnd.face.hair(mut s, h.look.hair, tint, look.hat)
     bnd.face.beard(mut s, h.look.beard, tint)
-    bnd.face.hat(mut s, h.look.hat, b)
-    if armed { bnd.gear.carry(mut s, h.calling, b) }
+    bnd.face.hat(mut s, look.hat, b)
+    if armed { if h.wears(.Weapon) is .Some(i) { bnd.arms.wield(mut s, i, b) } else { bnd.gear.carry(mut s, h.calling, b) } }
     s
 }
 

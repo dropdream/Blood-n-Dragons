@@ -1,0 +1,150 @@
+namespace bnd
+
+fn shopper(gold: u64) -> App {
+    let a = App.new(bnd.options.Options.standard())
+    a.setup = bnd.world.Setup { seed: 3, continents: 1, min_nations: 1, max_nations: 1 }
+    a.game = .Some(Session.new(a.setup))
+    a.save.setup = a.setup
+    a.save.hero = .Some(bnd.hero.Hero { name: "ANA", ..bnd.hero.Hero.new() })
+    a.save.bag = .Some(bnd.party.Bag { gold, ..bnd.party.Bag.new() })
+    a
+}
+
+test "buying takes the gold and the item, and selling never pays back what it cost" {
+    for smith in [true, false] {
+        let a = shopper(5000)
+        a.browse(.Market, smith)
+        let n = a.wares().len()
+        let pots = a.bag().potions
+        for _ in 0u64..20 { a.counter_key(13) }
+        // Three potions and everything else, once.
+        assert a.wares().len() == 0
+        assert a.bag().potions == pots + (if smith { 0 } else { bnd.market.POTIONS })
+        let h = a.save.hero.clone() ?? bnd.hero.Hero.new()
+        assert a.pack().len() + h.items().len() == n - (if smith { 0 } else { 1 })
+        assert h.valid()
+        let left = a.bag().gold
+        assert left < 5000
+        a.counter_key(39)
+        for _ in 0u64..20 { a.counter_key(13) }
+        assert a.pack().len() == 0
+        assert a.bag().gold > left && a.bag().gold < 5000
+    }
+}
+
+test "without gold nothing is bought" {
+    let a = shopper(0)
+    a.browse(.Market, true)
+    let n = a.wares().len()
+    a.counter_key(13)
+    assert a.wares().len() == n
+    assert a.note == "NO TE ALCANZA EL ORO"
+}
+
+test "the stock changes after outings, not by waiting" {
+    let a = shopper(5000)
+    a.browse(.Market, true)
+    let before = a.stock()
+    a.counter_key(13)
+    a.browse(.Market, true)
+    assert a.stock() == before
+    assert a.wares().len() == before.len() - 1
+    let r = a.record()
+    r.done.push("x")
+    a.save.record = .Some(move r)
+    assert a.stock() != before
+    assert a.wares().len() == before.len()
+}
+
+test "no trader profits by buying and selling the same thing" {
+    let r = bnd.sim.Rng.new(2)
+    for race in bnd.hero.races() { for c in bnd.hero.callings() {
+        let h = bnd.hero.Hero { race, calling: c, base: bnd.hero.advised(c), ..bnd.hero.Hero.new() }
+        for f in bnd.item.forms() { let i = bnd.item.forge(mut r, f, r.pick(5), 0); assert bnd.market.offer(h, i) < bnd.market.cost(h, i) }
+    } }
+}
+
+test "putting things on and off keeps everything in the pack" {
+    let a = shopper(0)
+    for k in 0u64..12 { let i = a.find(k, k % 5); let _ = a.gain(i) }
+    a.browse(.Gear, false)
+    for k in 0u64..60 {
+        a.counter.at = k * 7 % a.wares().len()
+        a.counter_key(13)
+        let h = a.save.hero.clone() ?? bnd.hero.Hero.new()
+        assert h.valid()
+        assert a.pack().len() + h.items().len() == 12
+        assert a.vigor().life <= h.life()
+    }
+    // Discarding asks twice.
+    a.counter.at = a.wares().len() - 1
+    let n = a.pack().len()
+    a.counter_key(46)
+    assert a.pack().len() == n
+    a.counter_key(46)
+    assert a.pack().len() == n - 1
+}
+
+test "a full pack turns what is found into coins" {
+    let a = shopper(0)
+    for k in 0u64..bnd.market.ROOM { let i = a.find(k, 1); let _ = a.gain(i) }
+    let i = a.find(99, 2)
+    let _ = a.gain(i)
+    assert a.pack().len() == bnd.market.ROOM
+    assert a.bag().gold > 0
+}
+
+test "shop and equipment screens fit in both languages" {
+    for lang in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+        let a = shopper(50)
+        a.options.lang = lang
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        for mode in [Mode.Market, Mode.Gear] { a.browse(mode, false); a.show(mut px); a.counter_key(40); a.show(mut px) }
+    }
+}
+
+test "the smith opens the shop from the conversation and leaving returns to it" {
+    provide { std.sys.MemFs } {
+        let a = shopper(500)
+        let _ = a.visit()
+        a.task = .None
+        let .Some(t) = a.town.clone() else { assert false; return }
+        for h in t.houses { if h.kind == bnd.arch.Kind.Smith { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, h, hero, .Es)) } } } }
+        a.press(13, 0)
+        assert a.mode == Mode.Market && a.counter.smith
+        a.press(13, 0)
+        assert a.bag().gold < 500
+        a.press(27, 0)
+        assert a.mode == Mode.Town && a.talk.is_some()
+        a.press(27, 0)
+        assert a.talk.is_none()
+        // From the sheet, in any place.
+        a.press(80, 0)
+        a.press(69, 0)
+        assert a.mode == Mode.Gear
+        a.press(27, 0)
+        a.press(27, 0)
+        assert a.mode == Mode.Town
+    }
+}
+
+test "chests hold items and a mission can give one" {
+    provide { std.sys.MemFs } {
+        let a = shopper(0)
+        a.enter()
+        a.task = .None
+        let best: u64 = 0
+        for i in 0..a.crypt[0].chests.len() {
+            for room in 0u64..9 { if a.crypt[0].coffer(room) == Option.Some(i) { let s = a.saga(); s.room = room; a.recall(move s); a.unlock([], false) } }
+        }
+        assert a.pack().len() == a.crypt[0].chests.len() - 1
+        for i in a.pack() { best = std.num.max(best, i.rarity()) }
+        assert best == 2
+        let n = a.pack().len()
+        let say: Vec<bnd.book.Words> = []
+        assert a.common(.Item(3), Way { who: 0, help: false }, mut say)
+        assert a.pack().len() == n + 1
+        assert a.pack()[n].rarity() == 3
+        assert say.len() == 1
+    }
+}

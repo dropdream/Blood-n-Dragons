@@ -9,6 +9,10 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - El mundo recuerda lo que hizo el grupo, y eso abre otras opciones y una misión oculta.
 - Un comprobador dice qué falla en esos archivos y en qué línea, desde Opciones › Aventuras o con `bnd.exe revisar`.
 - Seis sucesos nuevos pueden ocurrir en las salas tranquilas, y algunos dependen de lo que hizo antes el grupo.
+- Objetos generados: 30 tipos, seis materiales, habilidades y cinco rarezas, con más de tres millones de combinaciones y dibujo propio.
+- La herrería y la tienda compran y venden. El género cambia según avanzas.
+- Pantalla de equipo, desde la ficha con E: compara lo que llevas con lo que tienes, y la figura cambia de arma y de ropa.
+- Cofres y misiones difíciles dan objetos, y los archivos de `aventuras/` también pueden darlos.
 - El juego ya dibuja las comillas « » y la Ü.
 
 ## v0.2.0-pre-alpha (1 de enero de 2027)
