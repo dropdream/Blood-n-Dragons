@@ -9,7 +9,7 @@ fn App.zones(a: App) -> Vec<bnd.coin.Zone> { if a.game is .Some(g) { bnd.coin.zo
 fn App.mint(a: App) -> u64 {
     if a.game is .Some(g) {
         let list = bnd.coin.zones(g.world)
-        list[bnd.coin.zone(list, g.world.settlements[g.world.start].nation)].mint
+        list[bnd.coin.zone(list, g.world.settlements[a.soil()].nation)].mint
     } else { 0 }
 }
 

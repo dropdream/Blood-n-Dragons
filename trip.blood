@@ -1,0 +1,349 @@
+/// Journeys: choosing a destination, what is met on the way, customs and arriving.
+namespace bnd
+
+/// Name of the scene where another nation begins.
+const FRONTIER: str = "frontier"
+
+/// Encounters that are not repeated until this many others have been met.
+const FRESH: u64 = 8
+
+fn App.origin(a: App) -> u64 { if a.game is .Some(g) { g.world.start } else { 0 } }
+
+fn App.roam(a: App) -> bnd.quest.Roam {
+    let home = a.origin()
+    a.save.roam.clone() ?? bnd.quest.Roam { place: home, pal: home, seen: [home], met: [], trip: .None }
+}
+
+/// Settlement where the party is, or the one it left if it is on its way.
+fn App.place(a: App) -> u64 {
+    if a.save.roam is .Some(r) && a.game is .Some(g) { if r.place < g.world.settlements.len() { return r.place } }
+    a.origin()
+}
+
+fn App.place_name(a: App, i: u64) -> str { if a.game is .Some(g) { g.world.settlements[i].name.clone() } else { "" } }
+
+fn App.trip(a: App) -> Option<bnd.quest.Trip> { if a.save.roam is .Some(r) { r.trip.clone() } else { .None } }
+
+/// Nation of the settlement, if it is not the one where the character began.
+fn App.abroad(a: App) -> Option<u64> {
+    if a.game is .Some(g) {
+        let n = g.world.settlements[a.place()].nation
+        if n != g.world.settlements[g.world.start].nation { return .Some(n) }
+    }
+    .None
+}
+
+/// Direct ways from here: their position in the list and where they lead, the nearest first.
+fn App.exits(a: App) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    if a.game is .Some(g) {
+        let list: Vec<(u64, u64)> = []
+        for i in bnd.road.from(g.ways, a.place()) { list.push((g.ways[i].days, i)) }
+        list.sort()
+        for k in list { out.push((k.1, g.ways[k.1].other(a.place()))) }
+    }
+    out
+}
+
+/// The way of the journey in progress.
+fn App.way(a: App) -> Option<bnd.road.Way> {
+    let .Some(t) = a.trip() else { return .None }
+    for e in a.exits() { if e.1 == t.to { if a.game is .Some(g) { return .Some(g.ways[e.0].clone()) } } }
+    .None
+}
+
+/// Settlement whose law and coin apply: past the border, those of the destination.
+fn App.soil(a: App) -> u64 {
+    if a.trip() is .Some(t) && a.leg.len() > 0 {
+        if t.tale.scene is .Some(now) { for i in 0..std.num.min(now + 1, a.leg[0].stages.len()) { if a.leg[0].stages[i].name == FRONTIER { return t.to } } }
+    }
+    a.place()
+}
+
+/// Passage for the whole party, in pennies. Walking is free.
+fn App.fare(a: App, w: bnd.road.Way, pair: bool) -> u64 { if w.sea { w.days * 2 * bnd.coin.SILVER * (if pair { 2 } else { 1 }) } else { 0 } }
+
+/// How the nation of a settlement sees the one the party comes from.
+fn App.welcome(a: App, to: u64) -> bnd.coin.Bond {
+    if a.game is .Some(g) { return bnd.coin.bond(bnd.coin.accord(g.world, g.world.settlements[a.place()].nation, g.world.settlements[to].nation)) }
+    .Neutral
+}
+
+/// Silver coins charged at the border.
+fn duty(b: bnd.coin.Bond) -> u64 { match b { .Allied => 0, .Friendly => 1, .Neutral => 3, .Rival => 6, .Enemy => 10 } }
+
+/// Opens the list of destinations. With a far goal, the first stretch towards it is marked.
+fn App.plan_trip(mut a: App, goal: Option<u64>) {
+    a.go(.Travel, 0)
+    a.pair = a.ally().is_some()
+    a.goal = .None
+    if goal is .Some(to) {
+        let first: Option<u64> = .None
+        if a.game is .Some(g) { let r = bnd.road.route(g.ways, g.world.settlements.len(), a.place(), to); if r.len() > 0 { first = .Some(r[0]) } }
+        let list = a.exits()
+        for i in 0..list.len() { if first == Option.Some(list[i].0) { a.row = i; a.goal = .Some(to) } }
+    }
+}
+
+fn App.travel_key(mut a: App, key: i32) {
+    let list = a.exits()
+    a.note = ""
+    if key == 27 { a.go(.Road, 0); return }
+    if key.to_u64() == a.options.keys[7] { a.go(.Map, 0); return }
+    if list.len() == 0 { return }
+    if key == 38 || key == 40 { a.row = turn(a.row, list.len(), key == 40) }
+    else if key == 37 || key == 39 { if a.ally().is_some() { a.pair = !a.pair } }
+    else if key == 13 || key == 32 { a.journey(list[a.row].1, a.pair) }
+}
+
+/// Sets off. Ships charge before leaving.
+fn App.journey(mut a: App, to: u64, along: bool) {
+    let way: Option<bnd.road.Way> = .None
+    for e in a.exits() { if e.1 == to { if a.game is .Some(g) { way = .Some(g.ways[e.0].clone()) } } }
+    let .Some(w) = way else { return }
+    let pal = a.ally()
+    let pair = along && pal.is_some()
+    let fare = a.fare(w, pair)
+    if fare > 0 {
+        let .Some(b) = a.bill(fare) else { a.note = "NO ALCANZA PARA EL PASAJE"; return }
+        a.pay(b)
+    }
+    let d = a.delve()
+    if pal.is_some() { d.mate = pal }
+    d.along = pair
+    d.inside = .None
+    a.save.crypt = .Some(move d)
+    let r = a.roam()
+    r.place = a.place()
+    let seed = bnd.sim.mix(a.clock + a.seed() + to * 7)
+    r.trip = .Some(bnd.quest.Trip { to, names: [], tale: bnd.quest.Quest { name: "", scene: .Some(0), out: true, seed, spent: [], place: .None } })
+    a.save.roam = .Some(r.clone())
+    let names = a.omens(w, seed)
+    for n in names { r.met.push(n.clone()) }
+    while r.met.len() > FRESH { let _ = r.met.remove(0) ?? "" }
+    if r.trip.clone() is .Some(t) { r.trip = .Some(bnd.quest.Trip { to, names: move names, tale: t.tale.clone() }) }
+    a.save.roam = .Some(move r)
+    a.unsaved = true
+    a.resume_trip()
+}
+
+/// Continues the journey where it was. If it no longer makes sense, the party stays where it left.
+fn App.resume_trip(mut a: App) {
+    a.leg = []
+    if a.trip() is .Some(t) && a.way() is .Some(w) {
+        let p = a.stretch(w, t.names, t.to)
+        if (t.tale.scene ?? 99) < p.stages.len() { a.leg = [move p]; a.set_out(); return }
+    }
+    a.call_off(false)
+    let _ = a.visit()
+}
+
+/// Landscape of a cell, in the numbers of `vista`.
+fn land_of(t: bnd.terrain.Terrain, c: u64) -> u64 {
+    match t.biome[c] { .Sea => 8, .Mountain => 9, .Desert => 10, .Ice | .Tundra => 11, .Forest | .Jungle => 1, _ => if t.river[c] { 2 } else { 0 } }
+}
+
+fn scenes(w: bnd.road.Way) -> u64 { std.num.clamp((w.days + 1) / 2, 1, 3) }
+
+/// Landscape of each scene, from the cells the way crosses.
+fn App.ground_of(a: App, w: bnd.road.Way) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let n = scenes(w)
+    if a.game is .Some(g) {
+        for i in 0..n {
+            let k = (i * 2 + 1) * w.path.len() / (n * 2)
+            if w.b == a.place() { k = w.path.len() - 1 - std.num.min(k, w.path.len() - 1) }
+            out.push(if w.sea { 8 } else { let l = land_of(g.world.land, w.path[std.num.min(k, w.path.len() - 1)]); if l == 8 { 0 } else { l } })
+        }
+    }
+    out
+}
+
+/// Chooses what will be met: one encounter for each scene, none of the latest.
+fn App.omens(a: App, w: bnd.road.Way, seed: u64) -> Vec<str> {
+    let (g, k, met) = (a.ground(), a.known(), a.roam().met)
+    let out: Vec<str> = []
+    let r = bnd.sim.Rng.new(seed)
+    for land in a.ground_of(w) {
+        // What only happens on this ground, or what was promised before, weighs more.
+        let pot: Vec<str> = []
+        for i in a.book.of(.Journey) {
+            let p = a.book.pieces[i]
+            let fits = p.land == land || land != 8 && (p.land == 0 || p.land > 2 && p.land < 8)
+            if !fits || met.contains(p.name) || out.contains(p.name) || !bnd.quest.meets(p.conds, g, k) { continue }
+            let weight: u64 = if p.land == land && land > 0 { 4 } else if p.conds.len() > 0 { 3 } else { 1 }
+            for _ in 0..weight { pot.push(p.name.clone()) }
+        }
+        out.push(if pot.len() > 0 { pot[r.pick(pot.len())].clone() } else { "" })
+    }
+    out
+}
+
+/// The journey as a mission of its own: an encounter per scene and, if the nation changes, its border.
+fn App.stretch(a: App, w: bnd.road.Way, names: Vec<str>, to: u64) -> bnd.book.Piece {
+    let lands = a.ground_of(w)
+    let stages: Vec<bnd.book.Stage> = []
+    let cross = if a.game is .Some(g) { g.world.settlements[a.place()].nation != g.world.settlements[to].nation } else { false }
+    // Ships dock in the other nation; on foot the border is halfway.
+    let edge = if w.sea { lands.len() } else { (lands.len() + 1) / 2 }
+    for i in 0..=lands.len() {
+        if cross && i == edge { stages.push(a.frontier(to, w.sea)) }
+        if i == lands.len() { break }
+        let found: Option<u64> = if i < names.len() { a.book.find(.Journey, names[i]) } else { .None }
+        if found is .Some(k) {
+            let p = a.book.pieces[k]
+            stages.push(bnd.book.Stage { name: "$i", land: if p.land == 0 { lands[i] } else { p.land }, text: p.texts[0].clone(), conds: [], choices: p.choices.clone(), line: p.line })
+        } else { stages.push(bnd.book.Stage { name: "$i", land: lands[i], text: bnd.book.own("Un día largo y sin sorpresas. Nadie se queja."), conds: [], choices: [], line: 0 }) }
+    }
+    let none = bnd.book.Words { es: "", en: "" }
+    bnd.book.Piece {
+        kind: .Journey, name: "", texts: [], conds: [], choices: [], stealth: 0, aid: .None, file: "", line: 0
+        title: none.clone(), brief: none.clone(), asks: [], group: "", guild: "", pay: 0, desk: 0, stages: move stages, land: 0
+    }
+}
+
+fn path_of(label: str, stat: u64, need: i64, win: str, lose: str, gain: Vec<bnd.book.Effect>, loss: Vec<bnd.book.Effect>) -> bnd.book.Choice {
+    bnd.book.Choice { label: bnd.book.own(label), stat, need, win: bnd.book.own(win), lose: bnd.book.own(lose), gain: gain.clone(), loss: loss.clone(), conds: [] }
+}
+
+/// The border post. What it charges depends on how both nations get along.
+fn App.frontier(a: App, to: u64, sea: bool) -> bnd.book.Stage {
+    let b = a.welcome(to)
+    let n = duty(b)
+    let text = match b {
+        .Allied => "Quien guarda el paso a {nation} os saluda con la cuchara y sigue comiendo."
+        .Friendly => "Frontera de {nation}. Sonríen mucho, y aun así hay una hucha encima de la mesa."
+        .Neutral => "Frontera de {nation}. Miran vuestros papeles del derecho, del revés y a contraluz."
+        .Rival => "Frontera de {nation}. Al oír de dónde venís, alguien saca una segunda lista de precios."
+        .Enemy => "Frontera de {nation}. Cierran la barrera, el portón y la ventana. Luego abren la ventana para cobrar."
+    }
+    let choices: Vec<bnd.book.Choice> = []
+    if n == 0 { choices.push(path_of("CRUZAR LA FRONTERA", bnd.tale.FREE, 0, "Nadie cobra nada. A {} le cuesta creerlo y cruza deprisa, por si acaso.", "", [], [])) }
+    else {
+        let hard: i64 = match b { .Friendly => 11, .Neutral => 13, .Rival => 15, _ => 17 }
+        let fine = std.num.min(n * 2, 20)
+        choices.push(path_of("PAGAR EL PEAJE", bnd.tale.FREE, 0, "Cuentan las monedas dos veces, las muerden y levantan la barrera.", "", [.Toll(n)], []))
+        choices.push(path_of("CONVENCER AL PUESTO", bnd.hero.CHA, hard, "{} habla hasta que levantan la barrera para no oír más.", "Escuchan a {} con interés y cobran también por el tiempo.", [], [.Toll(fine)]))
+        choices.push(path_of("PASAR SIN SER VISTOS", bnd.hero.DEX, hard, "Cruzáis mientras discuten a quién le toca vigilar.", "Una linterna ilumina a {}. El peaje acaba de subir.", [], [.Toll(fine)]))
+    }
+    bnd.book.Stage { name: FRONTIER, land: if sea { 5 } else { 12 }, text: bnd.book.own(text), conds: [], choices: move choices, line: 0 }
+}
+
+/// A night on the way restores a little.
+fn App.camp(mut a: App) { for i in 0..a.party().len() { let p = a.party()[i].clone(); a.set_vigor(i, p.1.breathe(p.0)) } }
+
+/// Heading of the journey.
+fn App.progress(a: App) -> str {
+    let l = a.options.lang
+    if a.trip() is .Some(t) && a.way() is .Some(w) && a.leg.len() > 0 {
+        let n = a.leg[0].stages.len()
+        let at = std.num.min((t.tale.scene ?? 0) + 1, n)
+        return "${l.t("CAMINO A")} ${a.place_name(t.to)}: ${l.t("DÍA")} ${std.num.max((at * w.days + n - 1) / n, 1)} ${l.t("DE")} ${w.days}"
+    }
+    ""
+}
+
+/// The party reaches the destination and rests there.
+fn App.arrive(mut a: App) {
+    let l = a.options.lang
+    let .Some(t) = a.trip() else { return }
+    let days = if a.way() is .Some(w) { w.days } else { 1 }
+    let bond = a.welcome(t.to)
+    let before = a.place()
+    let r = a.roam()
+    let fresh = !r.seen.contains(t.to)
+    let lines: Vec<(str, u32)> = []
+    if a.game is .Some(g) {
+        let s = g.world.settlements[t.to]
+        let n = g.world.nations[s.nation]
+        lines.push(("${s.name}, ${l.t(s.size.label())}", bnd.render.INK))
+        lines.push((bnd.render.nation_title(n, l), bnd.render.GREY))
+        if s.nation != g.world.settlements[before].nation { lines.push(("${l.t("RELACIÓN")}: ${l.t(bond.label())}", match bond { .Allied | .Friendly => bnd.render.GREEN, .Neutral => bnd.render.GREY, _ => bnd.render.RED })) }
+    }
+    if fresh { r.seen.push(t.to) }
+    r.place = t.to
+    if a.delve().along { r.pal = t.to }
+    r.trip = .None
+    a.save.roam = .Some(move r)
+    if fresh { for k in a.learned(30 / a.party().len()) { lines.push(k.clone()) } }
+    lines.push(("${l.t("AQUÍ SE PAGA CON")}:", bnd.render.GREY))
+    lines.push((a.mint_name(a.mint(), l), bnd.render.GOLD))
+    lines.push(("${l.t("LLEVAS")}: ${bnd.coin.words(a.cash(), l)}", if a.cash() > 0 { bnd.render.GOLD } else { bnd.render.GREY }))
+    if a.cash() == 0 { if a.game is .Some(g) { if bnd.town.guilds(g.world.settlements[t.to]) { lines.push((l.t("BUSCA LA CASA DE CAMBIOS"), bnd.render.GREY)) } } }
+    a.leg = []
+    a.town = .None
+    a.stage = .None
+    a.save.spot = .None
+    if a.game is .Some(g) { go_home(mut a.save, g.world, t.to) }
+    a.rest()
+    a.report = Report { title: "${l.t("LLEGADA")}: $days ${l.t(if days == 1 { "DÍA" } else { "DÍAS" })}", color: bnd.render.INK, lines: move lines, next: .Town }
+    a.go(.Report, 0)
+}
+
+/// View that shows both ends of a way.
+fn frame_of(w: bnd.world.World, here: u64, to: u64) -> bnd.render.Camera {
+    let (p, q) = (w.land.dirs[w.settlements[here].cell], w.land.dirs[w.settlements[to].cell])
+    let mid = bnd.sim.Vec3 { x: p.x + q.x, y: p.y + q.y, z: p.z + q.z }.unit()
+    let gap = p.gap(q)
+    bnd.render.Camera.facing(mid, if gap < 0.42 { 2 } else if gap < 0.9 { 1 } else { 0 })
+}
+
+fn App.show_travel(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    let (ink, grey, dim, red) = (bnd.render.INK, bnd.render.GREY, bnd.render.DIM, bnd.render.RED)
+    let list = a.exits()
+    let here = a.place()
+    let .Some(g) = a.game else { return }
+    let w = g.world
+    bnd.render.sky(mut px, w.setup.seed)
+    let at = std.num.min(a.row, if list.len() > 0 { list.len() - 1 } else { 0 })
+    let to = if list.len() > 0 { list[at].1 } else { here }
+    bnd.render.globe(mut px, w, g.shades, frame_of(w, here, to), w.nations.len(), to, g.ways, here, if list.len() > 0 { .Some(list[at].0) } else { .None })
+    bnd.render.fill(mut px, 288, 0, 480, 270, bnd.render.NIGHT)
+    for y in 0i64..246 { if y % 3 == 0 { bnd.render.put(mut px, 291, y, dim) } }
+    let x: i64 = 300
+    bnd.render.text(mut px, "${l.t("VIAJAR DESDE")} ${a.place_name(here)}", x, 12, dim)
+    for i in 0..list.len() {
+        let way = g.ways[list[i].0]
+        let y = 30 + i.to_i64() * 13
+        if i == at { bnd.render.disc(mut px, 302.0, y.to_f64() + 3.0, 0.0, 2.3, red) }
+        bnd.render.text(mut px, a.place_name(list[i].1), x + 9, y, if i == at { red } else { ink })
+        let much = "${way.days} ${l.t(if way.days == 1 { "DÍA" } else { "DÍAS" })}"
+        bnd.render.text(mut px, much, 468 - bnd.render.width(much), y, if way.sea { bnd.render.BLUE } else { grey })
+    }
+    if list.len() > 0 {
+        let way = g.ways[list[at].0]
+        let s = w.settlements[to]
+        let y = 122
+        bnd.render.line(mut px, 300.0, 113.0, 468.0, 113.0, dim)
+        bnd.render.text(mut px, "${l.t(s.size.label())}: ${bnd.render.count(s.people, l)}", x, y, ink)
+        bnd.render.text(mut px, clip(bnd.render.nation_title(w.nations[s.nation], l), 28), x, y + 12, grey)
+        if s.nation == w.settlements[here].nation { bnd.render.text(mut px, l.t("TU MISMA NACIÓN: SIN PEAJE"), x, y + 24, bnd.render.GREEN) }
+        else {
+            let b = a.welcome(to)
+            bnd.render.text(mut px, "${l.t("RELACIÓN")}: ${l.t(b.label())}", x, y + 24, match b { .Allied | .Friendly => bnd.render.GREEN, .Neutral => grey, _ => red })
+            bnd.render.text(mut px, l.t("PEAJE"), x, y + 36, grey)
+            bnd.coin.draw(mut px, duty(b) * bnd.coin.SILVER, 468, y + 36, duty(b) == 0)
+        }
+        let list = bnd.coin.zones(w)
+        let coin = list[bnd.coin.zone(list, s.nation)].mint
+        if coin != a.mint() { bnd.render.text(mut px, l.t("OTRA MONEDA"), x, y + 48, bnd.render.GOLD); bnd.coin.draw(mut px, a.held(coin), 468, y + 48, a.held(coin) == 0) }
+        bnd.render.text(mut px, l.t(if way.sea { "EN BARCO. PASAJE" } else { "A PIE, POR EL CAMINO" }), x, y + 60, if way.sea { bnd.render.BLUE } else { grey })
+        if way.sea { bnd.coin.draw(mut px, a.fare(way, a.pair), 468, y + 60, false) }
+        bnd.render.text(mut px, if a.roam().seen.contains(to) { l.t("YA LO CONOCES") } else { l.t("NUNCA HAS ESTADO ALLÍ") }, x, y + 72, dim)
+        if a.ally() is .Some(m) { bnd.render.text(mut px, "${l.t(if a.pair { "VIENE" } else { "SE QUEDA" })}: ${m.hero.name}", x, y + 88, if a.pair { bnd.render.GREEN } else { grey }) }
+        else if !a.delve().gone { bnd.render.text(mut px, clip("${l.t("TE ESPERAN EN")} ${a.place_name(a.roam().pal)}", 28), x, y + 88, dim) }
+    }
+    if a.goal is .Some(far) {
+        let days: u64 = 0
+        let r = bnd.road.route(g.ways, w.settlements.len(), here, far)
+        for k in r { days += g.ways[k].days }
+        // For a neighbor, the list already says it all.
+        let s = if r.len() < 2 { "" } else { "${l.t("HACIA")} ${a.place_name(far)}: $days ${l.t(if days == 1 { "DÍA" } else { "DÍAS" })}, ${r.len()} ${l.t(if r.len() == 1 { "TRAMO" } else { "TRAMOS" })}" }
+        if r.len() > 1 { bnd.render.fill(mut px, 6, 6, 18 + bnd.render.width(s), 22, bnd.render.NIGHT) }
+        bnd.render.text(mut px, s, 12, 11, ink)
+    }
+    bnd.render.fill(mut px, 0, 246, 480, 270, bnd.render.NIGHT)
+    bnd.render.text(mut px, l.t(a.note), x, 234, red)
+    bnd.render.text(mut px, l.t("FLECHAS: DESTINO   LADOS: COMPAÑÍA   ENTRAR: PARTIR   ESC: VOLVER"), 8, 255, grey)
+}

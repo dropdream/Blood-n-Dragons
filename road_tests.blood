@@ -1,0 +1,31 @@
+namespace bnd.road
+
+test "every settlement can be reached, by roads that only cross land" {
+    let sails: u64 = 0
+    for s in [(3u64, 1u64, 1u64), (1, 4, 9), (7, 6, 4), (12, 8, 16)] {
+        let w = bnd.world.World.new(bnd.world.Setup { seed: s.0, continents: s.1, min_nations: s.2, max_nations: s.2 })
+        let list = ways(w)
+        let seen = Vec.filled<bool>(w.settlements.len(), false)
+        let queue: Vec<u64> = [w.start]
+        seen[w.start] = true
+        let at: u64 = 0
+        while at < queue.len() {
+            for i in from(list, queue[at]) { let o = list[i].other(queue[at]); if !seen[o] { seen[o] = true; queue.push(o) } }
+            at += 1
+        }
+        assert queue.len() == w.settlements.len()
+        for k in list {
+            assert k.days > 0 && k.days <= LONGEST && k.a != k.b
+            assert k.path[0] == w.settlements[k.a].cell && k.path[k.path.len() - 1] == w.settlements[k.b].cell
+            for i in 1..k.path.len() { let near = bnd.terrain.around(k.path[i - 1]); assert near[0] == k.path[i] || near[1] == k.path[i] || near[2] == k.path[i] || near[3] == k.path[i] }
+            if k.sea { sails += 1; assert w.land.continent[k.path[0]] != w.land.continent[k.path[k.path.len() - 1]] }
+            else { for c in k.path { assert w.land.continent[c] > 0 } }
+        }
+        // The route found really links both ends.
+        let goal = (w.start + 17) % w.settlements.len()
+        let c = w.start
+        for i in route(list, w.settlements.len(), w.start, goal) { assert list[i].a == c || list[i].b == c; c = list[i].other(c) }
+        assert c == goal
+    }
+    assert sails > 3
+}

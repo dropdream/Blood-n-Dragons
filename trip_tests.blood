@@ -1,0 +1,255 @@
+namespace bnd
+
+/// A world with several nations and two continents, ready to travel.
+fn pilgrim(mut a: App, seed: u64) needs { std.sys.Fs } {
+    a.setup = bnd.world.Setup { seed, continents: 2, min_nations: 4, max_nations: 4 }
+    a.go(.New, 0)
+    a.task = .Create
+    a.work()
+    a.save.hero = .Some(bnd.hero.Hero { name: "ALBA", ..bnd.hero.Hero.new() })
+    a.renew()
+    assert a.visit()
+    a.task = .None
+    a.hold(a.mint(), 100000)
+}
+
+/// Plays the journey in progress until the party is in a town again. `turn` chooses the option.
+fn ride(mut a: App, mut luck: bnd.sim.Rng) -> u64 needs { std.sys.Fs } {
+    let n: u64 = 0
+    for _ in 0u64..60 {
+        for k in 0..a.party().len() { a.set_vigor(k, bnd.party.Vigor { life: a.party()[k].0.life(), ..a.party()[k].1 }) }
+        go_along(mut a, true)
+        if a.mode == Mode.Town { return n }
+        n += 1
+        let rows = a.scene_now[0].deeds.len() - 1
+        assert a.scene_now[0].deeds[rows].id == bnd.quest.RETURN
+        pick_row(mut a, luck.pick(rows))
+    }
+    assert false
+    0
+}
+
+test "a long journey: every stop has its people, its coin and its shops" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let luck = bnd.sim.Rng.new(3)
+        let home = a.place()
+        let (coins, sea): (Vec<u64>, u64) = ([a.mint()], 0)
+        for step in 0u64..14 {
+            let list = a.exits()
+            assert list.len() > 0
+            // New places first.
+            let to = list[luck.pick(list.len())].1
+            for e in list { if !a.roam().seen.contains(e.1) { to = e.1 } }
+            a.hold(a.mint(), 100000)
+            a.clock += 977
+            a.journey(to, step % 2 == 0)
+            assert a.mode == Mode.Quest && a.trip().is_some()
+            if a.way() is .Some(w) { if w.sea { sea += 1 } }
+            let _ = ride(mut a, mut luck)
+            assert a.place() == to && a.trip().is_none() && a.leg.len() == 0
+            assert a.roam().seen.contains(to)
+            assert a.save.town == to
+            a.task = .None
+            if a.game is .Some(g) && a.town is .Some(t) {
+                let s = g.world.settlements[to]
+                assert t.culture == g.world.nations[s.nation].culture
+                let list = bnd.coin.zones(g.world)
+                assert list[bnd.coin.zone(list, s.nation)].mint == a.mint()
+            }
+            if !coins.contains(a.mint()) { coins.push(a.mint()) }
+            assert a.ways_out().contains(Road.Crypt(false)) == (to == home)
+        }
+        assert a.roam().seen.len() >= 8
+        assert a.roam().met.len() <= FRESH
+    }
+}
+
+test "what one shop sells is not missing from another, and prices are in the local coin" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let here = a.stock()
+        a.browse(.Market, false)
+        a.buy(.Stock(0), true)
+        assert a.trade().sold == [30u64]
+        let r = a.roam()
+        r.place = a.exits()[0].1
+        a.save.roam = .Some(move r)
+        assert a.stock() != here
+        a.counter = Counter.new(false)
+        assert a.wares().contains(Ware.Stock(0))
+        a.buy(.Stock(0), true)
+        assert a.trade().sold == [30u64, a.shelf() + 30]
+        a.save.roam = .None
+        assert a.stock() == here && !a.wares().contains(Ware.Stock(0))
+    }
+}
+
+test "the border charges by relations, and takes what there is" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let .Some(g) = a.game.clone() else { assert false; return }
+        // A settlement with a neighbor of another nation by land.
+        let found = false
+        for i in 0..g.world.settlements.len() {
+            for k in bnd.road.from(g.ways, i) {
+                let to = g.ways[k].other(i)
+                if found || g.ways[k].sea || g.world.settlements[i].nation == g.world.settlements[to].nation { continue }
+                found = true
+                let r = a.roam()
+                r.place = i
+                a.save.roam = .Some(move r)
+                let before = a.mint()
+                for c in a.purse() { a.hold(c.mint, 0) }
+                a.hold(before, 50000)
+                a.journey(to, false)
+                let at: u64 = 99
+                for j in 0..a.leg[0].stages.len() { if a.leg[0].stages[j].name == FRONTIER { at = j } }
+                assert at != 99
+                assert a.soil() == i
+                let .Some(t) = a.trip() else { assert false; return }
+                a.keep_quest(bnd.quest.Quest { name: "", scene: .Some(at), out: true, seed: 1, spent: [], place: .None })
+                assert a.soil() == to
+                a.relate([])
+                let b = a.welcome(to)
+                assert a.scene_now[0].deeds.len() == (if b == bnd.coin.Bond.Allied { 2 } else { 4 })
+                let had = a.held(before)
+                let say: Vec<bnd.book.Words> = []
+                assert a.common(.Toll(5), Way { who: 0, help: false }, mut say)
+                assert a.held(before) <= had - 500
+                for c in a.purse() { a.hold(c.mint, 7) }
+                assert a.common(.Toll(5), Way { who: 0, help: false }, mut say)
+                for c in a.purse() { assert c.pence == 0 }
+                assert a.common(.Toll(5), Way { who: 0, help: false }, mut say)
+                assert say.len() == 3
+                assert t.to == to
+            }
+        }
+        assert found
+    }
+}
+
+test "a journey can be saved halfway, abandoned, or end in defeat" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let home = a.place()
+        let to = a.exits()[0].1
+        // The accepted mission waits in its town.
+        a.take_on("ratas en el granero")
+        a.journey(to, false)
+        go_along(mut a, true)
+        let words = a.scene_now[0].say.clone()
+        a.keep()
+        let b = App.new(bnd.options.load())
+        b.task = .Open(a.slot ?? 99)
+        b.work()
+        assert b.mode == Mode.Quest
+        assert b.scene_now[0].say == words
+        // Turning back.
+        pick_row(mut a, a.scene_now[0].deeds.len() - 1)
+        go_along(mut a, true)
+        assert a.mode == Mode.Town && a.place() == home && a.trip().is_none() && a.mission().is_some()
+        // Defeat: the temple of the town they left.
+        let gold = a.cash()
+        a.journey(to, false)
+        a.fall()
+        assert a.mode == Mode.Report && a.trip().is_none() && a.place() == home && a.cash() < gold
+        a.press(13, 0)
+        assert a.mode == Mode.Town
+        // Arriving alone leaves the companion and the mission behind.
+        a.journey(to, false)
+        let luck = bnd.sim.Rng.new(8)
+        let _ = ride(mut a, mut luck)
+        assert a.place() == to && a.ally().is_none()
+        assert !a.ways_out().contains(Road.Errand(false)) && a.mission().is_some()
+        a.journey(home, false)
+        let _ = ride(mut a, mut luck)
+        assert a.ally().is_some() && a.ways_out().contains(Road.Errand(true))
+        // With permanent death, whoever comes next starts at the first town.
+        a.save.rules = .Some(bnd.party.Rules { mortal: true, ..a.rule() })
+        a.journey(to, false)
+        let _ = ride(mut a, mut luck)
+        a.journey(home, false)
+        a.fall()
+        assert a.save.roam.is_none() && a.place() == home && a.save.hero.is_none()
+    }
+}
+
+test "ships charge before leaving, and a far place marks the first stretch" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let .Some(g) = a.game.clone() else { assert false; return }
+        for k in g.ways {
+            if k.sea {
+                let r = a.roam()
+                r.place = k.a
+                a.save.roam = .Some(move r)
+                for c in a.purse() { a.hold(c.mint, 0) }
+                a.go(.Travel, 0)
+                a.journey(k.b, false)
+                assert a.mode == Mode.Travel && a.note == "NO ALCANZA PARA EL PASAJE" && a.trip().is_none()
+                a.hold(a.mint(), 90000)
+                a.journey(k.b, false)
+                assert a.held(a.mint()) == 90000 - a.fare(k, false)
+                for s in a.leg[0].stages { assert s.land == 8 || s.name == FRONTIER }
+                a.call_off(false)
+                break
+            }
+        }
+        a.save.roam = .None
+        let goal = (a.place() + 20) % g.world.settlements.len()
+        a.save.town = goal
+        a.go(.Map, 0)
+        a.press(13, 0)
+        assert a.mode == Mode.Travel && a.goal == Option.Some(goal)
+        let r = bnd.road.route(g.ways, g.world.settlements.len(), a.place(), goal)
+        assert a.exits()[a.row].0 == r[0]
+        a.press(27, 0)
+        assert a.mode == Mode.Road
+    }
+}
+
+test "a hamlet has one board with jobs from the three guilds, and reputation is kept by nation" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let .Some(g) = a.game.clone() else { assert false; return }
+        for i in 0..g.world.settlements.len() {
+            let s = g.world.settlements[i]
+            if s.size.rank() > 0 || s.nation == g.world.settlements[g.world.start].nation { continue }
+            let r = a.roam()
+            r.place = i
+            a.save.roam = .Some(move r)
+            a.town = .None
+            assert a.visit()
+            let spot = a.save.spot
+            if a.town is .Some(t) { for y in 0..t.n { for x in 0..t.n { if t.board(x, y) && t.free(x, y) && t.door(x, y).is_none() && t.near(x, y, 0).is_none() { spot = .Some(bnd.town.Spot { x, y, face: 0 }) } } } }
+            a.save.spot = spot
+            assert a.ahead() == Option.Some(Front.Board)
+            a.meet()
+            let .Some(k) = a.talk.clone() else { assert false; return }
+            assert k.missions.len() == 3
+            a.talk = .None
+            let rec = a.record()
+            rec.credit(a.abroad(), 1)
+            rec.credit(a.abroad(), 1)
+            assert rec.known(a.abroad()) == [0u64, 2, 0] && rec.fame == [0u64, 0, 0]
+            return
+        }
+        assert false
+    }
+}
+
+test "every encounter can be told and the texts of the journey are translated" {
+    let b = bnd.book.basic()
+    let all = b.of(.Journey)
+    assert all.len() >= 24
+    // Each ground has enough of its own, so that journeys do not repeat.
+    for land in [0u64, 1, 8, 9, 10, 11] { let n: u64 = 0; for i in all { if b.pieces[i].land == land { n += 1 } }; assert n >= 2 }
+    for s in ["CAMINO A", "DÍA", "DÍAS", "VIAJAR", "ESTÁS AQUÍ", "AQUÍ", "PEAJE", "EN BARCO. PASAJE", "A PIE, POR EL CAMINO", "VIENE", "SE QUEDA", "TE ESPERAN EN", "TRAMO", "TRAMOS", "HACIA", "DAR LA VUELTA", "PEDIR QUE DEN LA VUELTA", "Un día largo y sin sorpresas. Nadie se queja."] { assert bnd.lang.english(s).is_some() }
+}

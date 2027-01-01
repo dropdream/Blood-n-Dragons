@@ -62,7 +62,7 @@ El escenario del pueblo son triángulos con profundidad en proyección isométri
 
 Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla. El guardado contiene la semilla, la versión del generador y los cambios hechos por los jugadores.
 
-**Hecho (generador 3):** continentes, relieve, climas, ríos, naciones con su cultura, fronteras, gobiernos, religión de cada nación, división política, asentamientos y pueblo inicial. Faltan caminos, recursos, facciones y más mazmorras: solo existe la cripta del pueblo inicial.
+**Hecho (generador 3):** continentes, relieve, climas, ríos, naciones con su cultura, fronteras, gobiernos, religión de cada nación, división política, asentamientos y caminos. Faltan recursos, facciones y más mazmorras: solo existe la cripta del pueblo inicial.
 
 - Límites: de 1 a 8 continentes y de 1 a 24 naciones. Con menos naciones que continentes, los sobrantes quedan como tierra salvaje.
 - Las montañas y los ríos frenan la expansión de las naciones, así que muchas fronteras los siguen.
@@ -84,6 +84,20 @@ Lo que hay en cada tamaño:
 
 En todos hay personas fijas que atienden los edificios y otras que recorren las calles, solas, en grupo o con carretas. El pueblo inicial es una excepción: aunque es pequeño, tiene las tres sedes.
 
+**Hecho:** los seis tamaños se generan al visitarlos, siempre iguales para la misma semilla, con la arquitectura de su cultura y el templo de su religión. La aldea tiene templo, guardia, mesón, un puesto que hace de tienda y el tablón. El poblado pequeño añade ayuntamiento, herrería y tienda; el mediano, los gremios y la casa de cambios. Las ciudades suman cuartel, torres y patrullas, y las mayores, cuartel del ejército y un templo más grande. Falta que las ciudades tengan varios templos y mercados.
+
+### Caminos y viajes
+
+**Hecho:**
+
+- **Caminos.** Unen cada asentamiento con sus vecinos y rodean montañas. Los puertos tienen barcos a otros continentes. La mayoría de los tramos duran de uno a cinco días.
+- **Partir.** Al salir del pueblo, «Viajar» enseña los destinos vecinos, su nación, su relación con la actual, el peaje y su moneda. Desde el mapa se puede elegir un lugar lejano, y el juego marca el primer tramo. A pie no se paga; el barco cuesta 2 platas por persona y día.
+- **Por el camino.** El narrador cuenta de uno a tres encuentros según la duración y el paisaje. El grupo elige y los dados deciden. Se puede dar la vuelta. Los últimos ocho encuentros no se repiten.
+- **Fronteras.** Entre aliadas se pasa gratis; amigas, neutrales, rivales y enemigas cobran 1, 3, 6 y 10 platas. También se puede convencer al puesto o pasar sin ser visto, pero fallar cuesta el doble.
+- **Llegar.** El grupo descansa. La primera visita da experiencia. Las tiendas, las misiones y la moneda son las de allí, y la reputación en los gremios se cuenta por nación.
+- **Lo que se queda.** Una misión aceptada espera en su pueblo, y el acompañante, donde se separó del grupo. La cripta sigue en el pueblo inicial.
+- **Derrota.** El grupo despierta en el templo del lugar de donde salió, con la mitad del dinero.
+
 ### Culturas y arquitectura
 
 **[Pedido]** La arquitectura da identidad a cada nación. Hay cuatro, y cada una tiene también sus nombres y su vegetación:
@@ -97,7 +111,7 @@ En todos hay personas fijas que atienden los edificios y otras que recorren las 
 
 ### Vida en los asentamientos
 
-**Hecho en el pueblo inicial:** calles, plaza, mercado, trece edificios con alguien que los atiende, casa de la guardia, seis personas fijas en la calle, seis que pasean (dos solas, un grupo de tres y quien tira de la carreta) y un templo con el estandarte de su religión. Todo sale de la semilla. Se anda con las flechas, se habla y se entra con Entrar. Hay miniatura arriba a la izquierda y plano completo. La posición se guarda. La cámara gira en cuartos de vuelta; las flechas y el plano giran con ella.
+**Hecho:** en todos se anda, se habla y se visitan edificios. En el pueblo inicial hay calles, plaza, mercado, trece edificios con alguien que los atiende, casa de la guardia, seis personas fijas en la calle, seis que pasean (dos solas, un grupo de tres y quien tira de la carreta) y un templo con el estandarte de su religión. Todo sale de la semilla. Se anda con las flechas, se habla y se entra con Entrar. Hay miniatura arriba a la izquierda y plano completo. La posición se guarda. La cámara gira en cuartos de vuelta; las flechas y el plano giran con ella.
 
 **[Pedido]** Pendiente:
 
@@ -441,13 +455,11 @@ El tablón y el mesón del pueblo inicial ya dan misiones. Faltan las ventas, la
 | Enemiga | -50 o menos | 35 % | 60 % |
 
 - **Ligas.** De dos a cuatro naciones comparten moneda si todas son aliadas entre sí y tienen la misma religión o el mismo gobierno: Liga del Alba, Pacto de Nahar, Liga del Río, Liga de Coronas, Liga de Senados o Liga Ministerial. Dentro de la liga no se cambia ni se pierde nada. Entre ligas cuenta la media de sus naciones.
-- **Casa de cambios.** Está junto a la plaza del pueblo inicial. Cambia dinero extranjero por el local y vende el de cualquier otra nación, para preparar un viaje.
+- **Casa de cambios.** Está junto a la plaza del pueblo inicial y en todo asentamiento desde poblado mediano. En los más pequeños solo se puede pagar con penalización. Cambia dinero extranjero por el local y vende el de cualquier otra nación, para preparar un viaje.
 - **Tiendas.** Cobran primero en moneda local. Si no alcanza, avisan de la penalización y piden confirmación antes de tomar la extranjera.
 - **De dónde sale.** Los gremios pagan en la moneda local. En cofres y combates, una de cada tres veces aparece dinero de otra nación, casi siempre del mismo continente.
 - El oro de las partidas anteriores pasa a ser la misma cantidad de platas, y los precios también, así que se compra lo mismo que antes.
 - Desde la ficha, la M enseña todas las monedas que llevas.
-
-**[Propuesta]** Cuando se pueda viajar, habrá casa de cambios desde poblado mediano; en los más pequeños, solo se podrá pagar con penalización.
 
 **[Propuesta]** La riqueza personal suma dinero, bienes y propiedades. La del grupo es una bolsa común, a la que cada jugador aporta lo que quiere, más lo que compren juntos. Las dos influyen en el trato de los NPC y en los encargos que se ofrecen.
 
@@ -503,7 +515,7 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 ## 10. Etapas
 
 1. **Viabilidad:** superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo caminos, recursos y más mazmorras.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, con caminos y viajes; faltan recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; los edificios se visitan hablando, sin interiores que recorrer.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones. Hecho.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
@@ -557,6 +569,7 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Objetos | Generados por combinación, con equipo y tiendas (hecho); faltan la enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
 | Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
 | Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay trece misiones; faltan las aventuras |
+| Viajes | Por caminos y en barco, contados por el narrador, con fronteras y otra moneda al otro lado. Hecho |
 | Lugares | Se generan al visitarlos, con reglas propias de cada tipo, y su distribución queda guardada |
 | Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos, con comprobador. Hecho |
 | Código y versiones | Código en inglés, juego y README en español e inglés. Licencia MIT, releases en GitHub y todavía en pre-alpha |
@@ -567,7 +580,7 @@ Orden **[Propuesta]**; puedes cambiarlo:
 
 1. **Enciclopedia y los diez objetos únicos.** El generador, el equipo y las tiendas ya están.
 2. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
-3. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
+3. **Recursos y más mazmorras**, repartidas por el mundo. Los caminos, los viajes y los otros asentamientos ya están.
 4. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
 5. **Interiores que recorrer**, casas en venta y decoración.
 6. **Aventuras largas y finales**, que enlazan misiones a partir del lore fijo.

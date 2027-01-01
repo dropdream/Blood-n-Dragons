@@ -45,7 +45,7 @@ test "every mission makes sense in every nation, and scenes vary" {
             let n: u64 = 0
             while at is .Some(s) {
                 n += 1
-                let q = Quest { name: p.name.clone(), scene: at, out: true, seed, spent: [] }
+                let q = Quest { name: p.name.clone(), scene: at, out: true, seed, spent: [], place: .None }
                 let d = deeds(p, s, q, g, nobody())
                 assert d.len() >= 3
                 assert !g.tell(p.stages[s].text).es.contains("{town") && !g.tell(p.stages[s].text).en.contains("{ruler")

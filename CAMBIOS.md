@@ -15,6 +15,13 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - Cofres y misiones difíciles dan objetos, y los archivos de `aventuras/` también pueden darlos.
 - Cuatro monedas: peniques, bronces, platas y oros. Cada nación acuña las suyas, y las naciones muy afines comparten una liga. El oro de las partidas anteriores pasa a ser la misma cantidad de platas.
 - Casa de cambios junto a la plaza. El cambio depende de la relación política entre naciones, y pagar en una tienda con dinero extranjero sale más caro.
+- Caminos y rutas de barco unen los asentamientos, y se ven en el mapa. Al salir del pueblo se puede viajar, en compañía o a solas.
+- El viaje lo cuenta el narrador: treinta encuentros según el paisaje, con cinco paisajes nuevos, y una frontera que cobra más cuanto peor se lleven las naciones.
+- Cada asentamiento se genera según su tamaño, su cultura y su religión, desde la aldea con su tablón hasta la metrópolis con cuarteles y torres.
+- Cada lugar tiene sus tiendas, sus misiones y su moneda. La reputación en los gremios se lleva por nación.
+- Cualquiera puede añadir encuentros de viaje en `aventuras/`.
+- El recuadro de un cofre crece si el nombre de la moneda es largo.
+- Las partidas anteriores se abren en su pueblo inicial.
 - El juego ya dibuja las comillas « » y la Ü.
 
 ## v0.2.0-pre-alpha (1 de enero de 2027)

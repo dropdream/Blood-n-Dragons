@@ -26,12 +26,17 @@ fn same(s: str) -> Words { Words { es: s.clone(), en: s.clone() } }
     Go, Leave
     /// Only in missions: who is fought and how many, the scene that follows, and how the mission ends.
     Band(str, u64), To(str), Done, Fail, Stay
+    /// In missions and journeys: silver coins to pay, or all that is carried if it is not enough.
+    Toll(u64)
 }
 
 /// No roll.
 pub const FREE: u64 = 9
 
-@derive(Copy, Eq, Show) pub enum Kind { Story, Place, Ambience, Attitude, Monster, Calling, Passage, Event, Mission }
+@derive(Copy, Eq, Show) pub enum Kind { Story, Place, Ambience, Attitude, Monster, Calling, Passage, Event, Mission, Journey }
+
+/// Told over a landscape, away from any crypt.
+fn Kind.away(k: Kind) -> bool { k == Kind.Mission || k == Kind.Journey }
 
 /// What has to be true: a remembered fact, having the clue, or facing several monsters.
 /// Missions also ask about the party, the nation and the crypt.
@@ -63,6 +68,8 @@ pub struct Piece {
     file: str, line: u64
     /// Missions: visible title, summary, what they need, group, guild, pay, reputation for the desk (zero: board) and scenes.
     title: Words, brief: Words, asks: Vec<Cond>, group: str, guild: str, pay: u64, desk: u64, stages: Vec<Stage>
+    /// Journeys: their landscape, or 99.
+    land: u64
 }
 
 /// Something wrong in a file. A hint does not stop the piece from being used.
@@ -74,8 +81,8 @@ pub const LABEL_MAX: u64 = 28
 pub const TEXT_MAX: u64 = 120
 pub const TITLE_MAX: u64 = 36
 
-/// Landscapes of the missions, in the order of `vista`.
-pub const LANDS: [str; 8] = ["road", "forest", "river", "ruins", "cave", "town", "temple", "field"]
+/// Landscapes of missions and journeys, in the order of `vista`.
+pub const LANDS: [str; 13] = ["road", "forest", "river", "ruins", "cave", "town", "temple", "field", "sea", "mountain", "desert", "snow", "border"]
 
 /// Lowercase and without accents, to compare what people write.
 pub fn fold(s: str) -> str {
@@ -100,7 +107,7 @@ fn size(s: str) -> u64 { (bnd.render.width(s) / 6).to_u64() }
 fn kind_of(k: str) -> Option<Kind> {
     match k {
         "historia" | "story" => .Some(.Story), "lugar" | "place" => .Some(.Place), "ambiente" | "ambience" => .Some(.Ambience), "actitud" | "attitude" => .Some(.Attitude)
-        "monstruo" | "monster" => .Some(.Monster), "clase" | "class" => .Some(.Calling), "paso" | "passage" => .Some(.Passage), "suceso" | "event" => .Some(.Event), "mision" | "mission" => .Some(.Mission)
+        "monstruo" | "monster" => .Some(.Monster), "clase" | "class" => .Some(.Calling), "paso" | "passage" => .Some(.Passage), "suceso" | "event" => .Some(.Event), "mision" | "mission" => .Some(.Mission), "viaje" | "journey" => .Some(.Journey)
         _ => .None
     }
 }
@@ -141,6 +148,7 @@ fn choice_of(list: str, k: str) -> str {
     match "$list $k" {
         "land camino" | "land road" => "road", "land bosque" | "land forest" => "forest", "land rio" | "land river" => "river", "land ruinas" | "land ruins" => "ruins"
         "land cueva" | "land cave" => "cave", "land pueblo" | "land town" => "town", "land templo" | "land temple" => "temple", "land campo" | "land field" => "field"
+        "land mar" | "land sea" => "sea", "land montaña" | "land montana" | "land mountain" => "mountain", "land desierto" | "land desert" => "desert", "land nieve" | "land snow" => "snow", "land frontera" | "land border" => "border"
         "group basica" | "group basic" => "basic", "group historia" | "group story" => "story", "group politica" | "group political" => "political"
         "group economica" | "group economic" => "economic", "group religiosa" | "group religious" => "religious"
         "guild aventureros" | "guild adventurers" => "adventurers", "guild mercenarios" | "guild mercenaries" => "mercenaries", "guild comerciantes" | "guild merchants" => "merchants"
@@ -188,7 +196,7 @@ fn Reader.fail(mut r: Reader, es: str, en: str) { let n = r.line; r.say(n, es, e
 /// Checks the letters, the length and the braces of a text, and leaves the names of the braces in English.
 fn Reader.clean(mut r: Reader, s: str, max: u64) -> str {
     let t = s.replace("{nombre}", "{}").replace("{name}", "{}").replace("{pista}", "{clue}").replace("{verdad}", "{truth}").replace("{ruego}", "{plea}")
-    let quest = if r.piece is .Some(p) { p.kind == Kind.Mission } else { false }
+    let quest = if r.piece is .Some(p) { p.kind.away() } else { false }
     if quest { t = t.replace("{pueblo}", "{town}").replace("{nación}", "{nation}").replace("{nacion}", "{nation}").replace("{gobernante}", "{ruler}").replace("{capital}", "{capital}") }
     if t.len() == 0 { r.fail("falta el texto", "the text is missing") }
     let n = size(t)
@@ -221,7 +229,7 @@ fn Reader.sound(mut r: Reader, p: Piece, at: u64) {
         if c.win.es.len() == 0 && c.stat != FREE || c.win.es.len() == 0 && c.gain.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale BIEN", "the option «${c.label.en}» does not say what happens on SUCCESS", false) }
         if c.stat != FREE && c.lose.es.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale MAL", "the option «${c.label.en}» does not say what happens on FAILURE", false) }
         if c.stat == FREE && c.lose.es.len() > 0 { r.say(at, "la opción «${c.label.es}» tiene MAL pero no tirada, como (Fuerza 12)", "the option «${c.label.en}» has FAILURE but no roll, such as (Strength 12)", false) }
-        if p.kind != Kind.Mission { continue }
+        if !p.kind.away() { continue }
         for list in [c.gain.clone(), c.loss.clone()] {
             let (foes, ways, edge): (u64, u64, bool) = (0, 0, false)
             for e in list { match e { .Band(_, n) => { foes += n }, .To(_) | .Done | .Fail | .Stay => { ways += 1 }, .Mine | .Theirs | .Wound => { edge = true }, _ => {} } }
@@ -273,6 +281,11 @@ fn Reader.close(mut r: Reader) {
                 if !found { r.say(s.line, "ninguna ESCENA se llama «$name»", "no SCENE is called «$name»", false) }
             } } } } }
         },
+        .Journey => {
+            if p.land == 99 { r.say(at, "falta la línea PAISAJE", "the LANDSCAPE line is missing", false) }
+            if p.texts.len() == 0 { r.say(at, "falta la línea TEXTO", "the TEXT line is missing", false) }
+            if n == 0 { r.say(at, "falta al menos una OPCIÓN", "at least one OPTION is needed", false) }
+        },
         .Calling => if n == 0 { r.say(at, "falta al menos una OPCIÓN", "at least one OPTION is needed", false) },
         .Passage => if n != 1 || p.choices[0].stat == FREE { r.say(at, "un paso lleva una sola OPCIÓN, con tirada", "a passage has a single OPTION, with a roll", false) },
         _ => if p.texts.len() == 0 { r.say(at, "falta la línea TEXTO", "the TEXT line is missing", false) },
@@ -294,7 +307,7 @@ fn Reader.open(mut r: Reader, kind: Kind, rest: str) {
         if subject(kind, name) is .Some(k) { name = k.clone() } else { r.fail("no existe «$rest» en el juego", "«$rest» does not exist in the game") }
     }
     let none = same("")
-    r.piece = .Some(Piece { kind, name: name.clone(), texts: if kind == Kind.Story { [none.clone(), none.clone(), none.clone(), none.clone()] } else { [] }, conds: [], choices: [], stealth: 0, aid: .None, file: r.file.clone(), line: r.line, title: none.clone(), brief: none.clone(), asks: [], group: "", guild: "", pay: 0, desk: 0, stages: [] })
+    r.piece = .Some(Piece { kind, name: name.clone(), texts: if kind == Kind.Story { [none.clone(), none.clone(), none.clone(), none.clone()] } else { [] }, conds: [], choices: [], stealth: 0, aid: .None, file: r.file.clone(), line: r.line, title: none.clone(), brief: none.clone(), asks: [], group: "", guild: "", pay: 0, desk: 0, stages: [], land: 99 })
     if kind == Kind.Mission && name.len() > 0 {
         let t = r.clean(rest, TITLE_MAX)
         if r.piece.clone() is .Some(p) { let q = p.clone(); q.title = same(t); r.piece = .Some(move q) }
@@ -350,11 +363,11 @@ fn Reader.cond(mut r: Reader, mut p: Piece, rest: str) {
     }
     let quest = match ask { .Calling(_) | .Faith(_) | .Kingdom | .Crypt => true, _ => false }
     let any = match ask { .Fact(_) => true, _ => false }
-    if !any && quest != (p.kind == Kind.Mission) { r.fail("esa condición no se puede usar en este tipo de pieza", "that condition cannot be used in this kind of piece"); return }
+    if !any && quest != p.kind.away() { r.fail("esa condición no se puede usar en este tipo de pieza", "that condition cannot be used in this kind of piece"); return }
     let c = Cond { ask: move ask, not }
     let n = p.choices.len()
     if n > 0 { p.choices[n - 1].conds.push(move c) }
-    else if p.kind == Kind.Event || p.kind == Kind.Attitude || p.kind == Kind.Mission { p.conds.push(move c) }
+    else if p.kind == Kind.Event || p.kind == Kind.Attitude || p.kind.away() { p.conds.push(move c) }
     else { r.fail("aquí SI va dentro de una OPCIÓN", "here IF goes inside an OPTION") }
 }
 
@@ -376,7 +389,7 @@ fn Reader.effect(mut r: Reader, w: str, rest: str) -> Option<Effect> {
             .Band(k, n)
         },
         "ir" | "go" => { if rest.len() == 0 { r.fail("di a qué ESCENA se va", "say which SCENE comes next") }; .To(fold(rest)) },
-        "cumplir" | "succeed" => .Done, "fracasar" | "fail" => .Fail, "quedarse" | "stay" => .Stay
+        "peaje" | "toll" => .Toll(r.number(rest, 1, 20)), "cumplir" | "succeed" => .Done, "fracasar" | "fail" => .Fail, "quedarse" | "stay" => .Stay
          "sorprender" | "surprise" => .Mine, "sorprendidos" | "surprised" => .Theirs, "debilitar" | "weaken" => .Wound, "reducir" | "reduce" => .Fewer, "vencer" | "defeat" => .Clear
         _ => return .None,
     })
@@ -386,9 +399,10 @@ fn Reader.apply(mut r: Reader, mut p: Piece, e: Effect) {
     let n = p.choices.len()
     if n == 0 || r.side == 0 { r.fail("las consecuencias van debajo de BIEN o de MAL", "consequences go below SUCCESS or FAILURE"); return }
     let foes = p.kind == Kind.Monster || p.kind == Kind.Attitude || p.kind == Kind.Calling
-    let quest = p.kind == Kind.Mission
+    let quest = p.kind.away()
     let ok = match e {
-        .Band(_, _) | .To(_) | .Done | .Fail | .Stay => quest
+        .To(_) | .Done | .Fail => p.kind == Kind.Mission
+        .Band(_, _) | .Stay | .Toll(_) => quest
         .Money(_, _) | .Heal | .Potion | .Item(_) if quest => true
         .Mine | .Theirs | .Wound if quest => true
         .Fight | .Mine | .Theirs | .Wound | .Fewer | .Clear => foes
@@ -441,6 +455,12 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
         r.lacks = r.line
         return
     }
+    if p.kind == Kind.Journey && (w == "paisaje" || w == "landscape") {
+        let k = choice_of("land", fold(rest))
+        for i in 0..LANDS.len() { if LANDS[i] == k { p.land = i } }
+        if p.land == 99 { r.fail("el PAISAJE de un viaje puede ser camino, bosque, río, ruinas, cueva, pueblo, templo, campo, mar, montaña, desierto, nieve o frontera", "the LANDSCAPE of a journey can be road, forest, river, ruins, cave, town, temple, field, sea, mountain, desert, snow or border") }
+        return
+    }
     if p.kind == Kind.Mission {
         match w {
             "escena" | "scene" => {
@@ -454,7 +474,7 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
             },
             "paisaje" | "landscape" => {
                 let k = choice_of("land", fold(rest))
-                if p.stages.len() == 0 || k.len() == 0 { r.fail("PAISAJE va en una ESCENA: camino, bosque, río, ruinas, cueva, pueblo, templo o campo", "LANDSCAPE goes in a SCENE: road, forest, river, ruins, cave, town, temple or field"); return }
+                if p.stages.len() == 0 || k.len() == 0 { r.fail("PAISAJE va en una ESCENA: camino, bosque, río, ruinas, cueva, pueblo, templo, campo, mar, montaña, desierto, nieve o frontera", "LANDSCAPE goes in a SCENE: road, forest, river, ruins, cave, town, temple, field, sea, mountain, desert, snow or border"); return }
                 for i in 0..LANDS.len() { if LANDS[i] == k { p.stages[p.stages.len() - 1].land = i } }
                 return
             },
@@ -521,8 +541,8 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
 fn guess(w: str) -> str {
     let best = ""
     let least: u64 = 3
-    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "plata", "bronce", "penique", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "cumplir", "fracasar", "quedarse",
-        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "silver", "bronze", "penny", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "succeed", "stay"] {
+    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "plata", "bronce", "penique", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "viaje", "peaje", "cumplir", "fracasar", "quedarse",
+        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "silver", "bronze", "penny", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "journey", "toll", "succeed", "stay"] {
         if std.text.damerau_levenshtein(w, k, 2) is .Some(d) { if d < least && d * 2 < k.len() { least = d; best = k.clone() } }
     }
     best

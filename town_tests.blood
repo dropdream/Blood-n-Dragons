@@ -4,15 +4,15 @@ fn world(seed: u64) -> bnd.world.World { bnd.world.World.new(bnd.world.Setup { s
 
 /// Tiles reachable on foot from the entrance.
 fn reach(t: Town) -> Vec<bool> {
-    let seen = Vec.filled<bool>(N * N, false)
+    let seen = Vec.filled<bool>(t.n * t.n, false)
     let queue: Vec<(u64, u64)> = [t.gate]
-    seen[at(t.gate.0, t.gate.1)] = true
+    seen[t.at(t.gate.0, t.gate.1)] = true
     let i: u64 = 0
     while i < queue.len() {
         let (x, y) = queue[i]
         i += 1
         for d in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
-            if t.walk(x, y, d.0, d.1) is .Some(q) && !seen[at(q.0, q.1)] { seen[at(q.0, q.1)] = true; queue.push(q) }
+            if t.walk(x, y, d.0, d.1) is .Some(q) && !seen[t.at(q.0, q.1)] { seen[t.at(q.0, q.1)] = true; queue.push(q) }
         }
     }
     seen
@@ -30,7 +30,7 @@ test "all doors and all neighbors can be reached, in the four cultures" {
         let near = Vec.filled<bool>(t.people.len(), false)
         for y in 0..N {
             for x in 0..N {
-                if seen[at(x, y)] {
+                if seen[t.at(x, y)] {
                     if t.door(x, y) is .Some(i) { doors[i] = true }
                     for i in 0..t.people.len() {
                         let p = t.people[i]
@@ -83,9 +83,9 @@ test "strollers walk the streets without stepping on each other or on the player
                 let n = t.people[i]
                 if n.x != first[i].x || n.y != first[i].y { moved[i] = true }
                 assert n.roams || !moved[i]
-                assert !n.roams || paved(t.soil[at(n.x, n.y)])
+                assert !n.roams || paved(t.soil[t.at(n.x, n.y)])
                 assert (n.x, n.y) != (px, py)
-                assert t.solid[at(n.x, n.y)]
+                assert t.solid[t.at(n.x, n.y)]
                 for j in 0..i { assert (n.x, n.y) != (t.people[j].x, t.people[j].y) }
             }
         }

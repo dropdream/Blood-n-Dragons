@@ -22,8 +22,10 @@ fn App.renew(mut a: App) {
     a.save.pack = .None
     a.save.purse = .None
     a.save.quest = .None
+    a.save.roam = .None
+    a.leg = []
     // The world remembers what was done, but the guilds do not know the newcomer.
-    if a.save.record.clone() is .Some(r) { r.fame = [0, 0, 0]; a.save.record = .Some(move r) }
+    if a.save.record.clone() is .Some(r) { r.fame = [0, 0, 0]; r.abroad = .None; a.save.record = .Some(move r) }
     a.poses = []
     a.vault = []
 }
@@ -33,7 +35,7 @@ fn App.seed(a: App) -> u64 { a.save.setup.seed * 31 + 7 }
 /// Whoever waits in the crypt: the same one as always, if already known.
 fn App.ally(a: App) -> Option<bnd.party.Mate> {
     let d = a.delve()
-    if d.gone { return .None }
+    if d.gone || a.roam().pal != a.place() { return .None }
     if d.mate is .Some(m) { return .Some(m.clone()) }
     let .Some(h) = a.save.hero else { return .None }
     if a.game is .Some(g) { return .Some(bnd.party.partner(a.seed(), h, g.world.nations[g.world.settlements[g.world.start].nation].tongue)) }
@@ -48,7 +50,7 @@ fn App.roads(a: App) -> (str, Vec<bnd.menu.Item>) {
         out.push(bnd.menu.item(match r {
             .Errand(true) => "${l.t("SALIR A LA MISIÓN CON")} $pal", .Errand(false) => "SALIR A LA MISIÓN A SOLAS"
             .Crypt(true) => "${l.t("BAJAR A LA CRIPTA CON")} $pal", .Crypt(false) => "BAJAR A LA CRIPTA A SOLAS"
-            .Map => "VER EL MAPA", .Town => "VOLVER AL PUEBLO"
+            .Travel => "VIAJAR", .Map => "VER EL MAPA", .Town => "VOLVER AL PUEBLO"
         }))
     }
     ("EL CAMINO", move out)
@@ -60,6 +62,12 @@ fn App.offer(a: App) -> str {
     let row = a.ways_out()[a.row]
     if (row == Road.Errand(true) || row == Road.Crypt(true)) && a.ally() is .Some(m) { return "${m.hero.name}, ${l.t(m.hero.calling.info().name)}: ${l.t("PIDE LA MITAD DEL DINERO")}" }
     if row == Road.Errand(false) && a.mission() is .Some(m) { return m.1.title.get(l) }
+    if row == Road.Travel {
+        // A mission from elsewhere can only be done from there.
+        if a.mission() is .Some(m) { let at = m.0.place ?? a.origin(); if at != a.place() { return "${l.t("TU MISIÓN TE ESPERA EN")} ${a.place_name(at)}" } }
+        return l.t("LOS CAMINOS LLEVAN A OTROS PUEBLOS Y NACIONES")
+    }
+    if a.place() != a.origin() { return "" }
     if a.delve().done.contains(6) { return l.t("LA CRIPTA VIEJA ESTÁ EN SILENCIO") }
     l.t("LA CRIPTA VIEJA, MÁS ALLÁ DE LOS CAMPOS")
 }
@@ -67,12 +75,13 @@ fn App.offer(a: App) -> str {
 fn App.depart(mut a: App) {
     let along = match a.ways_out()[a.row] {
         .Town => { let _ = a.visit(); return },
+        .Travel => { a.plan_trip(.None); return },
         .Map => { a.go(.Map, 0); return },
         .Errand(pal) => { a.embark(pal); return },
         .Crypt(pal) => pal,
     }
     let d = a.delve()
-    d.mate = a.ally()
+    if a.ally() is .Some(m) { d.mate = .Some(m) }
     d.along = along
     d.inside = .None
     a.save.crypt = .Some(move d)
@@ -112,6 +121,7 @@ fn App.enter(mut a: App) {
 /// On opening a game saved inside, it stays inside.
 fn App.resume(mut a: App) {
     if a.save.hero.is_none() { return }
+    if a.trip().is_some() { a.resume_trip(); return }
     if a.save.quest is .Some(q) { if q.out { if a.mission().is_some() { a.set_out() } else { a.save.quest = .None }; return } }
     if a.delve().inside.is_some() { a.enter() }
 }
@@ -245,7 +255,7 @@ fn App.finish(mut a: App) {
     a.clash = []
     a.opening = Opening.plain()
     if a.away() {
-        if !won { a.retreat(true); a.note = "HAS HUIDO: LA MISIÓN SIGUE PENDIENTE"; return }
+        if !won { let trip = a.trip().is_some(); a.retreat(true); if !trip { a.note = "HAS HUIDO: LA MISIÓN SIGUE PENDIENTE" }; return }
         a.report = Report { title: l.t("VICTORIA"), color: bnd.render.INK, lines: move lines, next: .Quest }
         a.go(.Report, 0)
         return
@@ -267,6 +277,7 @@ fn App.finish(mut a: App) {
 fn App.fall(mut a: App) {
     let l = a.options.lang
     let .Some(h) = a.save.hero.clone() else { return }
+    let trip = a.trip().is_some()
     if a.away() { a.call_off(true) }
     if a.rule().mortal {
         let d = a.delve()
@@ -278,7 +289,7 @@ fn App.fall(mut a: App) {
         a.save.hero = .None
         a.renew()
         a.report = Report { title: l.t("FIN DE LA AVENTURA"), color: bnd.render.RED, next: .Build
-            lines: [("${h.name}, ${l.t("NIVEL")} ${h.level}", bnd.render.INK), (l.t(if a.away() { "NO VOLVIÓ DE SU ÚLTIMA MISIÓN" } else { "DESCANSA EN LA CRIPTA VIEJA" }), bnd.render.GREY), (l.t("EL MUNDO SIGUE: CREA OTRO PERSONAJE"), bnd.render.INK)] }
+            lines: [("${h.name}, ${l.t("NIVEL")} ${h.level}", bnd.render.INK), (l.t(if trip { "NO LLEGÓ A SU DESTINO" } else if a.away() { "NO VOLVIÓ DE SU ÚLTIMA MISIÓN" } else { "DESCANSA EN LA CRIPTA VIEJA" }), bnd.render.GREY), (l.t("EL MUNDO SIGUE: CREA OTRO PERSONAJE"), bnd.render.INK)] }
     } else {
         let lost = a.cash() / 2
         for c in a.purse() { a.hold(c.mint, c.pence - c.pence / 2) }
@@ -398,7 +409,10 @@ fn App.show_report(a: App, mut px: [u32]) {
     let r = a.report
     let high = 62 + r.lines.len().to_i64() * 15
     let top = 125 - high / 2
-    bnd.talk.frame(mut px, 110, top, 370, top + high)
+    // Long names of coins need a wider frame.
+    let half: i64 = 130
+    for k in r.lines { half = std.num.max(half, bnd.render.width(k.0) / 2 + 14) }
+    bnd.talk.frame(mut px, 240 - half, top, 240 + half, top + high)
     bnd.render.text(mut px, r.title, 240 - bnd.render.width(r.title) / 2, top + 14, r.color)
     for i in 0..r.lines.len() { bnd.render.text(mut px, r.lines[i].0, 240 - bnd.render.width(r.lines[i].0) / 2, top + 34 + i.to_i64() * 15, r.lines[i].1) }
     let s = l.t("ENTRAR: SEGUIR")

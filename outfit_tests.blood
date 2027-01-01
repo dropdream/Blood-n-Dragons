@@ -109,7 +109,7 @@ test "the smith opens the shop from the conversation and leaving returns to it" 
         let _ = a.visit()
         a.task = .None
         let .Some(t) = a.town.clone() else { assert false; return }
-        for h in t.houses { if h.kind == bnd.arch.Kind.Smith { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, h, hero, .Es)) } } } }
+        for h in t.houses { if h.kind == bnd.arch.Kind.Smith { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, g.world.start, h, hero, .Es)) } } } }
         a.press(13, 0)
         assert a.mode == Mode.Market && a.counter.smith
         a.press(13, 0)

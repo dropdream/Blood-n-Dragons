@@ -13,28 +13,29 @@ extern service Window {
 const MAX_SEED: u64 = 999999999
 
 /// Open world along with what is computed only once from it.
-struct Session { world: bnd.world.World, shades: Vec<f64> }
+struct Session { world: bnd.world.World, shades: Vec<f64>, ways: Vec<bnd.road.Way> }
 
 fn Session.new(setup: bnd.world.Setup) -> Session {
     let world = bnd.world.World.new(setup)
     let shades = bnd.render.shading(world.land)
-    Session { world, shades }
+    let ways = bnd.road.ways(world)
+    Session { world, shades, ways }
 }
 
-/// Moves the view to the starting town.
-fn go_home(mut s: bnd.saves.Save, w: bnd.world.World) {
-    let t = w.settlements[w.start]
+/// Moves the view to a settlement.
+fn go_home(mut s: bnd.saves.Save, w: bnd.world.World, place: u64) {
+    let t = w.settlements[place]
     s.camera = bnd.render.Camera.facing(w.land.dirs[t.cell], s.camera.zoom)
     s.nation = t.nation
-    s.town = w.start
+    s.town = place
 }
 
 fn begin(w: bnd.world.World) -> bnd.saves.Save {
     let s = bnd.saves.Save {
-        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None
+        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None, roam: .None
         camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
     }
-    go_home(mut s, w)
+    go_home(mut s, w, w.start)
     s
 }
 

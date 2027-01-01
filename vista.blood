@@ -1,4 +1,4 @@
-/// Landscapes of the missions, in the same dithering as the combat screen. Computed once per scene.
+/// Landscapes of missions and journeys, in the same dithering as the combat screen. Computed once per scene.
 namespace bnd.vista
 
 /// Rows that are drawn and where the ground begins.
@@ -158,10 +158,132 @@ fn furrows(seed: u64, x: f64, y: f64) -> f64 {
     t + 0.10 * n2(seed, x / 3.0, y / 2.0)
 }
 
+/// Deck of a ship: planks and a rail, with the open sea beyond.
+fn deck(seed: u64, x: f64, y: f64) -> f64 {
+    if y > 148.0 {
+        // Planks run towards the back.
+        let u = (x - 240.0) / (0.55 + (y - 148.0) / 90.0) / 26.0 + 50.0
+        if y < 151.0 { return 0.0 }
+        if part(u) < 0.06 { return 0.0 }
+        return 0.26 + 0.14 * own(seed, u, 1.0) + 0.16 * n2(seed, x / 30.0, y / 2.2)
+    }
+    if y > 121.0 && y < 125.5 { return if y > 124.3 { 0.0 } else { 0.85 } }
+    if y >= 125.5 && part(x / 22.0) < 0.30 { let u = part(x / 22.0) / 0.30; return if u < 0.12 || u > 0.88 { 0.0 } else { 0.72 - u * 0.45 } }
+    // A rope goes up to the mast.
+    let rope = std.f64.abs(x - 430.0 + y * 0.42)
+    if rope < 1.3 { return if rope < 0.8 { 0.8 } else { 0.0 } }
+    if y < EDGE - 14.0 { return sky(seed, x, y) }
+    let deep = 260.0 / (y - EDGE + 18.0)
+    let crest = std.f64.sin(x * deep / 42.0 + deep * 3.1 + 7.0 * n2(seed, x * deep / 260.0, deep * 1.3))
+    let glow = std.f64.exp(0.0 - (x - 90.0 - own(seed, 1.0, 1.0) * 90.0) * (x - 90.0 - own(seed, 1.0, 1.0) * 90.0) / 900.0)
+    if y < EDGE - 12.8 { 0.45 } else if crest > 0.80 - glow * 0.9 { 0.85 } else { 0.07 + 0.05 * n2(seed, x / 9.0, y / 2.0) }
+}
+
+/// Bare peaks with snow at the top, on both sides of the pass.
+fn peaks(seed: u64, x: f64, y: f64, t: f64) -> f64 {
+    let out = t
+    for k in 0u64..2 {
+        let near = k.to_f64()
+        let gap = 130.0 + near * 60.0
+        let top = 200.0
+        let lit = 0.0
+        for i in -1i64..5 {
+            let c = i.to_f64()
+            let mid = (c + 0.5 + 0.5 * (own(seed + k * 7, c + 9.0, 0.0) - 0.5)) * gap
+            let high = (if k == 0 { 18.0 } else { 46.0 }) + 34.0 * own(seed + k * 7, c + 9.0, 1.0)
+            let rough = 15.0 * (n2(seed + k, x / 13.0, c + 3.0) - 0.5)
+            let edge = high + std.f64.abs(x - mid) * (0.95 - near * 0.15) + rough
+            if edge < top { top = edge; lit = (x - mid) / gap + 0.25 * (n2(seed + 3, x / 9.0, y / 9.0) - 0.5) }
+        }
+        if y > top {
+            let cap = top < 62.0 && y < 64.0 + 12.0 * n2(seed + 9, x / 6.0, 2.0) && k == 0
+            let face = if lit < 0.0 { 0.52 } else { 0.16 }
+            out = if y < top + 1.4 { 0.9 } else if cap { if lit < 0.0 { 0.97 } else { 0.55 } } else { (face - near * 0.10) * (0.55 + 0.9 * n2(seed + 11 + k, x / 5.0, y / 8.0)) }
+        }
+    }
+    out
+}
+
+/// Dunes with a lit side and a dark one.
+fn dunes(seed: u64, x: f64, y: f64, t: f64) -> f64 {
+    let out = t
+    for k in 0u64..5 {
+        let near = k.to_f64()
+        let base = 92.0 + near * near * 5.2 + near * 7.0
+        let wide = 90.0 + near * 55.0
+        let u = x / wide + own(seed + k, 1.0, 1.0) * 9.0
+        // Crests: each dune rises slowly and falls at once.
+        let c = part(u)
+        let crest = 0.62 + 0.2 * own(seed + k, u, 3.0)
+        let wave = (if c < crest { c / crest } else { (1.0 - c) / (1.0 - crest) }) * (0.6 + 0.4 * own(seed + k, u, 2.0))
+        let top = base - (16.0 + near * 9.0) * wave * wave * (3.0 - 2.0 * std.num.min(wave, 1.0))
+        if y > top {
+            // The shaded side starts at the crest and runs down slanted.
+            let lean = c - crest - (y - top) / (wide * 1.9) + 0.05 * (n2(seed + 8, x / 20.0, y / 9.0) - 0.5)
+            let slope: f64 = if lean < 0.0 || c < crest { 1.0 } else { -1.0 }
+            let ripple = part((y - top) / (2.4 + near * 1.3) + 1.4 * n2(seed + 4, x / 26.0, y / 30.0)) < 0.24
+            out = if y < top + 1.2 { 0.98 } else if slope > 0.0 { let far = std.num.min((y - top) / 60.0, 1.0); let base: f64 = if ripple { 0.44 } else { 0.66 }; base - 0.26 * far } else { if ripple { 0.06 } else { 0.16 } }
+        }
+    }
+    out
+}
+
+/// Snowed ground, with fir trees and flakes in the air.
+fn snow(seed: u64, x: f64, y: f64, t: f64) -> f64 {
+    let out = if y >= EDGE { 0.74 + 0.26 * n2(seed, x / 34.0, y / 7.0) } else { t }
+    if y >= EDGE {
+        let (half, mid) = road(seed, y)
+        let d = std.f64.abs(x - mid) / half
+        if std.f64.abs(d - 0.5) < 0.09 { out = 0.30 }
+    }
+    for k in 0u64..2 {
+        let near = k.to_f64()
+        let gap = 34.0 + near * 52.0
+        let cell = std.f64.floor(x / gap)
+        if own(seed + k, cell, 4.0) < 0.30 { continue }
+        let mid = (cell + 0.3 + 0.4 * own(seed + k, cell, 0.0)) * gap
+        let foot = EDGE + 2.0 + near * 14.0
+        let high = (34.0 + near * 34.0) * (0.8 + 0.4 * own(seed + k, cell, 1.0))
+        let h = (foot - y) / high
+        if h < 0.0 || h > 1.0 { continue }
+        let tier = part(h * 4.0)
+        let half = high * 0.30 * (1.0 - h * 0.86) * (1.08 - tier * 0.55)
+        let d = (x - mid) / half
+        if std.f64.abs(d) < 1.0 && h > 0.08 { out = if tier > 0.62 && d < 0.5 { 0.96 } else if std.f64.abs(d) > 0.9 { 0.0 } else { 0.10 + 0.12 * n2(seed, x / 2.0, y / 2.0) } }
+        else if h <= 0.08 && std.f64.abs(x - mid) < 1.6 + near { out = 0.05 }
+    }
+    if own(seed + 60, x / 2.0, y / 2.0) > 0.988 && y < EDGE { 1.0 } else { out }
+}
+
+/// Border post: two stone pillars, a striped barrier and a sentry box.
+fn barrier(seed: u64, x: f64, y: f64, t: f64) -> f64 {
+    for mid in [132.0f64, 292.0] {
+        let d = x - mid
+        if std.f64.abs(d) < 13.0 && y > 50.0 && y < 133.0 {
+            if y < 57.0 { return if std.f64.abs(d) > 12.0 || y > 55.8 { 0.0 } else { 0.9 } }
+            if std.f64.abs(d) > 10.0 { return if std.f64.abs(d) < 11.0 { 0.0 } else { t } }
+            let row = std.f64.floor((y - 57.0) / 7.0)
+            let u = part((d + 10.0) / 12.0 + 0.5 * part(row / 2.0) * 2.0)
+            return if part((y - 57.0) / 7.0) < 0.16 || u < 0.10 { 0.04 } else { (0.62 - d / 32.0) * (0.72 + 0.4 * own(seed, row, std.f64.floor((d + 10.0) / 12.0) + mid)) }
+        }
+    }
+    if x > 142.0 && x < 282.0 && y > 100.0 && y < 108.0 { return if y < 101.2 || y > 106.8 { 0.0 } else if part((x + y) / 22.0) < 0.5 { 0.96 } else { 0.10 } }
+    // Sentry box with a lit window.
+    let d = std.f64.abs(x - 84.0)
+    let roof = 62.0 + d * 0.9
+    if y > roof && y < 86.0 && d < 27.0 { return if y < roof + 1.5 { 0.9 } else if part((y + 0.5) / 4.0) < 0.25 { 0.0 } else { 0.28 } }
+    if d < 21.0 && y >= 86.0 && y < 129.0 {
+        if std.f64.abs(x - 78.0) < 6.0 && y > 93.0 && y < 105.0 { return if std.f64.abs(x - 78.0) > 5.0 || y < 94.0 || y > 104.0 { 0.0 } else { 1.0 } }
+        return if d > 20.0 || part(x / 6.0) < 0.15 { 0.03 } else { 0.40 + 0.14 * n2(seed, x / 2.0, y / 9.0) }
+    }
+    t
+}
+
 /// Light from 0 to 1 at a point of the landscape.
 fn tone(land: u64, seed: u64, x: f64, y: f64) -> f64 {
     if land == 4 { return cave(seed, x, y) }
     if land == 6 { return nave(seed, x, y) }
+    if land == 8 { return deck(seed, x, y) }
     let t: f64 = 0.0
     if y < EDGE {
         t = sky(seed, x, y)
@@ -188,6 +310,10 @@ fn tone(land: u64, seed: u64, x: f64, y: f64) -> f64 {
         },
         3 => ruins(seed, x, y, t),
         5 => if y >= EDGE { let deep = 1900.0 / (y - EDGE + 22.0); let (u, w) = ((x - 240.0) * deep / 420.0 + 50.0, deep / 4.0 + 50.0); if part(u + 0.5 * part(std.f64.floor(w) / 2.0) * 2.0) < 0.10 || part(w) < 0.14 { 0.02 } else { 0.18 + 0.20 * own(seed, u, w) } } else { street(seed, x, y, t) },
+        9 => if y >= EDGE { track(seed, x, y, t) * 0.9 } else { peaks(seed, x, y, sky(seed, x, y)) },
+        10 => dunes(seed, x, y, if y < EDGE { sky(seed, x, y) } else { t }),
+        11 => snow(seed, x, y, t),
+        12 => barrier(seed, x, y, if y >= EDGE { track(seed, x, y, t) } else { t }),
         7 => if y >= EDGE { furrows(seed, x, y) } else { t },
         _ => if y >= EDGE { track(seed, x, y, t) } else { t },
     }

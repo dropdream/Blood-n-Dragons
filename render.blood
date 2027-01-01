@@ -196,6 +196,8 @@ pub fn shading(t: bnd.terrain.Terrain) -> Vec<f64> {
 fn tag(mut px: [u32], mut used: Vec<Box4>, s: str, x: i64, y: i64, color: u32) {
     let w = width(s)
     let left = x + 7 + w > VIEW_W.to_i64() - 2
+    // The other side, when something is already written on this one.
+    for o in used { if !left && x + 5 < o.x1 && o.x0 < x + 8 + w && y - 7 < o.y1 && o.y0 < y + 6 && x - 9 - w > 0 { left = true } }
     let x0 = if left { x - 7 - w } else { x + 7 }
     let b = Box4 { x0: x0 - 2, y0: y - 7, x1: x0 + w + 1, y1: y + 6 }
     if b.x0 < 0 || b.y0 < 20 || b.y1 > 244 { return }
@@ -205,7 +207,7 @@ fn tag(mut px: [u32], mut used: Vec<Box4>, s: str, x: i64, y: i64, color: u32) {
     text(mut px, s, x0, y - 3, color)
 }
 
-fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64) {
+fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64, ways: [bnd.road.Way], here: u64, way: Option<u64>) {
     let l = Lens.new(cam)
     let light = bnd.sim.Vec3 { x: -0.56, y: -0.42, z: 0.71 }
     let chosen = nation + 1
@@ -244,7 +246,11 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
         }
     }
 
+    roads(mut px, w, cam, ways, here, way)
+
     let used: Vec<Box4> = []
+    // Names never cover where the party is.
+    if l.spot(w.land.dirs[w.settlements[here].cell]) is .Some(p) { let (x, y) = (p.0.to_i64(), p.1.to_i64()); used.push(Box4 { x0: x - 6, y0: y - 6, x1: x + 7, y1: y + 7 }) }
     // Two passes: first what is selected, which has priority for labeling.
     for pass in 0u64..2 {
         for i in 0..w.settlements.len() {
@@ -261,7 +267,7 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
                 if x > 2 && y > 2 && x < VIEW_W.to_i64() - 3 && y < H.to_i64() - 3 {
                     let r = 0.6 + rank.to_f64() * 0.5
                     disc(mut px, x.to_f64(), y.to_f64(), 0.0, r + 1.6, NIGHT)
-                    disc(mut px, x.to_f64(), y.to_f64(), 0.0, r, INK)
+                    disc(mut px, x.to_f64(), y.to_f64(), 0.0, if i == here { 3.2 } else { r }, if i == here { GREEN } else { INK })
                     if i == town {
                         let fx = x.to_f64()
                         let fy = y.to_f64()
@@ -273,7 +279,7 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
                         line(mut px, fx, fy + 6.0, fx, fy + 11.0, INK)
                     }
                     if first || (cam.zoom == 1 && capital) || (cam.zoom == 2 && rank >= 2) {
-                        tag(mut px, mut used, s.name, if i == town { x + 6 } else { x }, y, if mine { RED } else { GREY })
+                        tag(mut px, mut used, s.name, if i == town { x + 6 } else { x }, y, if mine || i == town { RED } else { GREY })
                     }
                 }
             }
@@ -302,7 +308,7 @@ pub fn count(n: u64, l: bnd.lang.Lang) -> str {
     "${count(n / 1000, l)}${if l == bnd.lang.Lang.En { "," } else { "." }}$pad$r"
 }
 
-fn panel(mut px: [u32], w: bnd.world.World, nation: u64, town: u64, note: str, l: bnd.lang.Lang) {
+fn panel(mut px: [u32], w: bnd.world.World, here: u64, nation: u64, town: u64, note: str, l: bnd.lang.Lang) {
     let x: i64 = 300
     fill(mut px, VIEW_W.to_i64(), 0, W.to_i64(), H.to_i64(), NIGHT)
     for y in 0i64..246 { if y % 3 == 0 { put(mut px, 291, y, DIM) } }
@@ -333,7 +339,7 @@ fn panel(mut px: [u32], w: bnd.world.World, nation: u64, town: u64, note: str, l
     let s = w.settlements[town]
     let g = n.domains[s.domain]
     line(mut px, 300.0, 164.0, 468.0, 164.0, DIM)
-    text(mut px, l.t(if town == w.start { "PUEBLO INICIAL" } else if n.towns[0] == town { "CAPITAL" } else { "ASENTAMIENTO" }), x, 171, DIM)
+    text(mut px, l.t(if town == here { "ESTÁS AQUÍ" } else if town == w.start { "PUEBLO INICIAL" } else if n.towns[0] == town { "CAPITAL" } else { "ASENTAMIENTO" }), x, 171, DIM)
     text(mut px, s.name, x, 184, RED)
     text(mut px, "${l.t(s.size.label())}: ${count(s.people, l)}", x, 196, GREY)
     let (kind, holder) = match n.regime {
@@ -347,12 +353,42 @@ fn panel(mut px: [u32], w: bnd.world.World, nation: u64, town: u64, note: str, l
     text(mut px, note, 468 - width(note), 12, RED)
 }
 
-/// Full map. `town` is an index into `World.settlements`.
-pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64, note: str, o: bnd.options.Options) {
+/// Screen point of a place on the globe, if it is in front and inside the view.
+fn Lens.spot(l: Lens, d: bnd.sim.Vec3) -> Option<(f64, f64)> {
+    let v = l.to_view(d)
+    let (x, y) = (CX.to_f64() + v.x * l.radius, CY.to_f64() + v.y * l.radius)
+    if v.z < 0.12 || x < 1.0 || y < 1.0 || x > VIEW_W.to_f64() - 2.0 || y > 244.0 { .None } else { .Some((x, y)) }
+}
+
+/// Roads and sea routes. The chosen one is red, and a green dot marks where the party is.
+pub fn roads(mut px: [u32], w: bnd.world.World, cam: Camera, ways: [bnd.road.Way], here: u64, chosen: Option<u64>) {
+    let l = Lens.new(cam)
+    for pass in 0u64..2 { for i in 0..ways.len() {
+        let mine = chosen == Option.Some(i)
+        if mine != (pass == 1) { continue }
+        let k = ways[i]
+        let last: Option<(f64, f64)> = .None
+        for j in 0..k.path.len() {
+            let now = l.spot(w.land.dirs[k.path[j]])
+            if last is .Some(p) && now is .Some(q) {
+                let color = if mine { RED } else if k.sea { BLUE } else { NIGHT }
+                // Roads have a light edge, so that they are seen over any ground; ships leave a dashed wake.
+                if mine { line(mut px, p.0, p.1 - 1.0, q.0, q.1 - 1.0, NIGHT); line(mut px, p.0, p.1 + 2.0, q.0, q.1 + 2.0, NIGHT); line(mut px, p.0, p.1 + 1.0, q.0, q.1 + 1.0, color) }
+                else if !k.sea && cam.zoom > 0 { line(mut px, p.0, p.1 + 1.0, q.0, q.1 + 1.0, GREY) }
+                if !k.sea || mine || j % 2 == 0 { line(mut px, p.0, p.1, q.0, q.1, color) }
+            }
+            last = now
+        }
+    } }
+    if l.spot(w.land.dirs[w.settlements[here].cell]) is .Some(p) { disc(mut px, p.0, p.1, 0.0, 4.6, NIGHT); disc(mut px, p.0, p.1, 0.0, 3.2, GREEN) }
+}
+
+/// Full map. `town` is an index into `World.settlements`; `here`, where the party is.
+pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, ways: [bnd.road.Way], here: u64, nation: u64, town: u64, note: str, o: bnd.options.Options) {
     let l = o.lang
     sky(mut px, w.setup.seed)
-    globe(mut px, w, shades, cam, nation, town)
-    panel(mut px, w, nation, town, note, l)
+    globe(mut px, w, shades, cam, nation, town, if cam.zoom > 0 { ways } else { ways[0..0] }, here, .None)
+    panel(mut px, w, here, nation, town, note, l)
     fill(mut px, 0, 246, W.to_i64(), H.to_i64(), NIGHT)
     fill(mut px, 10, 6, 20 + width("${l.t("MUNDO")} ${w.setup.seed}"), 22, NIGHT)
     text(mut px, "${l.t("MUNDO")} ${w.setup.seed}", 14, 12, INK)
@@ -360,7 +396,7 @@ pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation
     let name: Vec<str> = []
     for code in k { name.push(bnd.options.key_name(code, l)) }
     text(mut px, "${l.t("FLECHAS: GIRAR")}   ${name[5]}: ${l.t("ACERCAR")}   ${name[6]}: ${l.t("ALEJAR")}   ESC: ${l.t("MENÚ")}", 8, 250, GREY)
-    text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("INICIO")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t("ENTRAR: VISITAR")}", 8, 261, GREY)
+    text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("AQUÍ")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t("ENTRAR: VISITAR")}", 8, 261, GREY)
 }
 
 /// Creation screen. `row` is the active row.

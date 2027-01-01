@@ -21,14 +21,17 @@ fn App.trade(a: App) -> bnd.market.Trade {
     if a.save.trade is .Some(t) && t.round == now { t.clone() } else { bnd.market.Trade { round: now, sold: [] } }
 }
 
+/// First number of this settlement's goods in the list of what has been sold.
+fn App.shelf(a: App) -> u64 { if a.place() == a.origin() { 0 } else { (a.place() + 1) * 1000 } }
+
 fn App.stock(a: App) -> Vec<bnd.item.Item> {
     let .Some(h) = a.save.hero else { return [] }
     let make: u64 = 0
     if a.game is .Some(g) {
-        let c = g.world.nations[g.world.settlements[g.world.start].nation].culture
+        let c = g.world.nations[g.world.settlements[a.place()].nation].culture
         for i in 0u64..4 { if bnd.world.cultures()[i] == c { make = i } }
     }
-    bnd.market.stock(a.seed(), a.counter.smith, a.round(), make, h.calling)
+    bnd.market.stock(if a.place() == a.origin() { a.seed() } else { bnd.sim.mix(a.seed() + a.place() * 131) }, a.counter.smith, a.round(), make, h.calling)
 }
 
 fn App.wares(a: App) -> Vec<Ware> {
@@ -37,8 +40,9 @@ fn App.wares(a: App) -> Vec<Ware> {
     if a.mode == Mode.Gear { for s in bnd.item.slots() { out.push(.Slot(s)) } }
     if a.mode == Mode.Gear || a.counter.sell { for i in 0..pack { out.push(.Pack(i)) }; return out }
     let sold = a.trade().sold
-    if !a.counter.smith && !sold.contains(89 + bnd.market.POTIONS) { out.push(.Potion) }
-    for i in 0..a.stock().len() { if !sold.contains(i + (if a.counter.smith { 0 } else { 30 })) { out.push(.Stock(i)) } }
+    let base = a.shelf()
+    if !a.counter.smith && !sold.contains(base + 89 + bnd.market.POTIONS) { out.push(.Potion) }
+    for i in 0..a.stock().len() { if !sold.contains(base + i + (if a.counter.smith { 0 } else { 30 })) { out.push(.Stock(i)) } }
     out
 }
 
@@ -135,10 +139,10 @@ fn App.buy(mut a: App, w: Ware, sure: bool) {
     let t = a.trade()
     a.note = "COMPRADO"
     match w {
-        .Stock(i) => t.sold.push(i + (if a.counter.smith { 0 } else { 30 })),
+        .Stock(i) => t.sold.push(a.shelf() + i + (if a.counter.smith { 0 } else { 30 })),
         _ => {
             bag.potions += 1
-            let n: u64 = 90
+            let n = a.shelf() + 90
             while t.sold.contains(n) { n += 1 }
             t.sold.push(n)
         },

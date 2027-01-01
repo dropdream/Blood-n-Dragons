@@ -2,7 +2,7 @@
 /// References: English timber-framed houses, Norwegian wooden churches, Persian adobe houses and Song dynasty halls.
 namespace bnd.arch
 
-@derive(Copy, Eq, Show) pub enum Kind { House, Hall, Inn, Temple, Smith, Shop, Adventurers, Mercenaries, Merchants, Watch, Exchange }
+@derive(Copy, Eq, Show) pub enum Kind { House, Hall, Inn, Temple, Smith, Shop, Adventurers, Mercenaries, Merchants, Watch, Exchange, Tower, Barracks, Army }
 
 const INK: u32 = bnd.render.INK
 fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
@@ -121,12 +121,17 @@ fn behind(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, m:
     c.face(p(x0 - 0.03, y - 0.3, z), p(x0 - 0.03, y + 0.3, z), p(x0 - 0.03, y - 0.3, z + 0.7), own)
 }
 
-/// Guardhouse: small room and watchtower, with the materials of each culture.
-fn watch(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, w: f64, d: f64) {
-    let (wall, cover): (bnd.mesh.Mat, bnd.mesh.Mat) = match culture {
+/// Walls and roof of what the guard builds.
+fn martial(culture: bnd.world.Culture) -> (bnd.mesh.Mat, bnd.mesh.Mat) {
+    match culture {
         .Classic => (mat(.Stone, 1.05), mat(.Tile, 1.0)), .North => (mat(.Log, 1.25), mat(.Shingle, 1.15))
         .Levant => (mat(.Mud, 1.0), mat(.Mud, 0.85)), .China => (mat(.Brick, 1.05), mat(.Tube, 1.15))
     }
+}
+
+/// Guardhouse: small room and watchtower, with the materials of each culture.
+fn watch(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, w: f64, d: f64) {
+    let (wall, cover) = martial(culture)
     let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.25, w - 0.3, 0.2, d - 0.5)
     let m = x0 + 2.2
     block(mut c, x0, y0 + 0.4, 0.0, m, y1 - 0.2, 2.1, wall, mat(.Plain, 0.5))
@@ -135,9 +140,14 @@ fn watch(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, w: f64, d: f64) {
     c.group += 1
     if culture == bnd.world.Culture.Levant { parapet(mut c, x0, y0 + 0.4, m, y1 - 0.2, 2.1, true) }
     else { roof(mut c, x0 - 0.3, y0 + 0.1, m + 0.1, y1 + 0.15, 2.05, 1.6, GABLE, false, cover, wall) }
-    // Tower.
     c.group += 1
-    let (ty0, ty1) = (y1 - 2.2, y1)
+    lookout(mut c, culture, m, x1, y1 - 2.2, y1)
+    sign(mut c, .Watch, m - 1.15, y1 + 0.1, 2.3)
+}
+
+/// Tower over the rectangle, with an open sentry box or battlements.
+fn lookout(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, m: f64, x1: f64, ty0: f64, ty1: f64) {
+    let (wall, cover) = martial(culture)
     block(mut c, m, ty0, 0.0, x1, ty1, 4.6, wall, mat(.Plain, 0.6))
     let mid = (m + x1) * 0.5
     front(mut c, mid - 0.5, ty1, 0.0, 1.0, 1.8, mat(if culture == bnd.world.Culture.Levant { .PointArch } else { .RoundArch }, 1.25))
@@ -158,7 +168,28 @@ fn watch(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, w: f64, d: f64) {
             else { c.group += 1; roof(mut c, m - 0.35, ty0 - 0.35, x1 + 0.35, ty1 + 0.35, 5.65, 2.0, Roof { hip: 1.0, inset: (x1 - m) * 0.5 + 0.35, ..GABLE }, false, cover, wall) }
         },
     }
-    sign(mut c, .Watch, m - 1.15, y1 + 0.1, 2.3)
+}
+
+/// Barracks: a long hall with a tower; the army's has one at each end and its gate in the middle.
+fn barracks(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, k: Kind, w: f64, d: f64) {
+    let (wall, cover) = martial(culture)
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.2, w - 0.2, 0.2, d - 0.5)
+    let both = k == Kind.Army
+    let from = if both { x0 + 1.9 } else { x0 }
+    let to = x1 - 1.9
+    block(mut c, from, y0, 0.0, to, y1 - 0.35, 2.7, wall, mat(.Plain, 0.5))
+    behind(mut c, from, y0, to, y1 - 0.35, 1.5, mat(.Window, 1.1))
+    let n = if both { 6u64 } else { 2u64 }
+    for i in 0..n { front(mut c, from + (i.to_f64() + 0.5) * (to - from) / n.to_f64() - 0.2, y1 - 0.35, 1.7, 0.4, 0.6, mat(.Window, 1.1)) }
+    let mid = w * 0.5
+    front(mut c, mid - 0.75, y1 - 0.34, 0.0, 1.5, if both { 1.9 } else { 1.5 }, mat(if culture == bnd.world.Culture.Levant { .PointArch } else { .RoundArch }, 1.25))
+    c.group += 1
+    if culture == bnd.world.Culture.Levant { parapet(mut c, from, y0, to, y1 - 0.35, 2.7, true) }
+    else { roof(mut c, from - 0.1, y0 - 0.2, to + 0.1, y1, 2.65, 1.5, GABLE, false, cover, wall) }
+    c.group += 1
+    lookout(mut c, culture, to, x1, y1 - 2.0, y1)
+    if both { c.group += 1; lookout(mut c, culture, x0, from, y1 - 2.0, y1) }
+    sign(mut c, k, mid - (if both { 2.2 } else { 1.9 }), y1 - 0.15, 2.5)
 }
 
 /// Shadow the eave casts on the walls.
@@ -176,7 +207,7 @@ fn smoke_stack(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, m: bnd.mesh.Mat) 
 fn sign(mut c: bnd.mesh.Canvas, k: Kind, x: f64, y: f64, z: f64) {
     let (mark, ink): (u64, u32) = match k {
         .Adventurers => (1, INK), .Mercenaries => (2, bnd.render.RED), .Merchants => (3, bnd.render.GOLD)
-        .Inn => (4, INK), .Smith => (5, INK), .Watch => (6, INK), .Exchange => (10, bnd.render.GOLD), _ => (0, INK)
+        .Inn => (4, INK), .Smith => (5, INK), .Watch => (6, INK), .Barracks | .Army => (2, INK), .Exchange => (10, bnd.render.GOLD), _ => (0, INK)
     }
     if mark == 0 { return }
     let guild = mark < 4 || mark == 6
@@ -607,6 +638,8 @@ pub fn raise(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, k: Kind, x: u64
     c.swap = swap
     c.group += 1
     if k == Kind.Watch { watch(mut c, culture, w.to_f64(), d.to_f64()); return }
+    if k == Kind.Tower { lookout(mut c, culture, 0.35, w.to_f64() - 0.35, 0.35, d.to_f64() - 0.35); return }
+    if k == Kind.Barracks || k == Kind.Army { barracks(mut c, culture, k, w.to_f64(), d.to_f64()); return }
     match culture {
         .Classic => classic(mut c, k, w.to_f64(), d.to_f64(), variant),
         .North => north(mut c, k, w.to_f64(), d.to_f64(), variant),

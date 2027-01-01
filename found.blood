@@ -1,0 +1,168 @@
+/// Every settlement other than the starting town: its plan grows with its size, by the same rules in the four cultures.
+namespace bnd.town
+
+/// Tiles per side, from hamlet to metropolis.
+fn side(rank: u64) -> u64 { [28u64, 34, 38, 46, 54, 64][rank] }
+
+/// Guild houses and exchange houses are found from medium towns up.
+pub fn guilds(s: bnd.world.Settlement) -> bool { s.size.rank() >= 2 }
+
+/// Public buildings, without the main temple. The first is the guardhouse; the exchange, when there is one, the second.
+fn works(rank: u64) -> Vec<bnd.arch.Kind> {
+    let out: Vec<bnd.arch.Kind> = match rank {
+        0 => [.Watch, .Inn], 1 => [.Watch, .Inn, .Hall, .Smith, .Shop]
+        _ => [.Watch, .Exchange, .Adventurers, .Mercenaries, .Merchants, .Inn, .Hall, .Smith, .Shop],
+    }
+    let more: Vec<bnd.arch.Kind> = [.Barracks, .Temple, .Inn, .Shop, .Temple, .Smith, .Shop, .Inn, .Temple, .Shop, .Smith, .Temple]
+    let n: u64 = [0u64, 0, 0, 3, 7, 12][rank]
+    for i in 0..n { out.push(more[i]) }
+    out
+}
+
+/// Free places in a row: as many as fit from `x0` towards each end, with a passage between houses.
+fn places(x0: u64, x1: u64, n: u64, y: u64, mut out: Vec<(u64, u64)>) {
+    let x = x0
+    while x >= 7 { x -= 6; out.push((x, y)) }
+    x = x1 + 1
+    while x + 6 <= n { out.push((x, y)); x += 6 }
+}
+
+fn away(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+/// Free street tile nearest to one, away from doors.
+fn Town.corner(t: Town, x: u64, y: u64) -> (u64, u64) {
+    let best = t.turned(x, y)
+    let least: u64 = 100000
+    for b in 0..t.n { for a in 0..t.n {
+        let (c, d) = t.turned(a, b)
+        let far = away(a, x) * away(a, x) + away(b, y) * away(b, y)
+        if far < least && !t.solid[t.at(c, d)] && paved(t.soil[t.at(c, d)]) && t.door(c, d).is_none() { least = far; best = (a, b) }
+    } }
+    if least == 100000 { (x, y) } else { best }
+}
+
+fn Town.raise(mut t: Town, mut r: bnd.sim.Rng, tongue: u64, kind: bnd.arch.Kind, x: u64, y: u64, w: u64, d: u64) {
+    let (a, b) = t.turned(x, y)
+    for i in 0..w { for j in 0..d { let (c, e) = t.turned(x + i, y + j); let k = t.at(c, e); t.solid[k] = true } }
+    t.houses.push(House { kind, x: a, y: b, w, d, variant: t.houses.len() + r.pick(4), keeper: keeper(mut r, tongue, kind) })
+}
+
+pub fn found(w: bnd.world.World, place: u64) -> Town {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 31 + 7001 + (place + 1) * 977))
+    let town = w.settlements[place]
+    let nation = w.nations[town.nation]
+    let tongue = nation.tongue
+    let rank = town.size.rank()
+    let n = side(rank)
+    let t = Town {
+        culture: nation.culture, n, swap: r.pick(2) == 1, houses: [], props: [], people: [], gate: (0, 0), luck: bnd.sim.Rng.new(w.setup.seed + 99 + place)
+        soil: Vec.filled<Soil>(n * n, Soil.Grass), solid: Vec.filled<bool>(n * n, false)
+    }
+    // Streets every ten tiles, an avenue that crosses them and a square between two of them.
+    let mid = n / 2 - 1
+    let rows = (n - 14) / 10 + 1
+    for k in 0..rows { if k == 0 { t.pave(0, 8, n, 11, .Road) } else { t.pave(1, 8 + k * 10, n - 1, 11 + k * 10, .Road) } }
+    t.pave(mid, 8, mid + 3, n, .Road)
+    let half: u64 = if rank < 3 { 4 } else if rank < 5 { 7 } else { 10 }
+    let market = (rows - 1) / 2
+    let (px, py, pw) = (mid - half, 11 + market * 10, half * 2 + 3)
+    t.pave(px, py, px + pw, py + 7, .Plaza)
+    let low = 11 + (rows - 1) * 10
+    if rank < 3 { t.pave(2, low + 1, mid - 1, n - 1, .Field); t.pave(mid + 4, low + 1, n - 2, n - 1, .Field) }
+
+    // The main temple presides over the first street; in large cities it is a cathedral.
+    let wide: u64 = if rank < 4 { 6 } else { 8 }
+    let chapel = mid + 1 - wide / 2
+    let lots: Vec<(u64, u64)> = []
+    places(chapel, chapel + wide, n, 3, mut lots)
+    for k in 1..rows { if k == market + 1 { places(px, px + pw, n, 3 + k * 10, mut lots) } else { places(mid, mid + 3, n, 3 + k * 10, mut lots) } }
+    t.raise(mut r, tongue, .Temple, chapel, 3, wide, 5)
+
+    let list = works(rank)
+    // The guard takes the place nearest to the entrance, and the money changer the nearest to the square.
+    let goals: Vec<(u64, u64)> = [(mid, n), (mid, py + 3)]
+    for i in 0..std.num.min(goals.len(), list.len()) {
+        if i == 1 && rank < 2 { break }
+        let best: u64 = 0
+        for j in 0..lots.len() { if away(lots[j].0 + 2, goals[i].0) + away(lots[j].1 + 5, goals[i].1) < away(lots[best].0 + 2, goals[i].0) + away(lots[best].1 + 5, goals[i].1) { best = j } }
+        let q = lots[best]
+        let _ = try lots.remove(best)
+        t.raise(mut r, tongue, list[i], q.0, q.1, 5, 5)
+    }
+    // The army needs two places in a row.
+    if rank >= 4 {
+        let at: Option<(u64, u64)> = .None
+        for a in lots { for b in lots { if a.1 == b.1 && a.0 + 6 == b.0 && a.1 > 3 && at.is_none() { at = .Some((a.0, a.1)) } } }
+        if at is .Some(q) { lots.retain() { l => l != q && l != (q.0 + 6, q.1) }; t.raise(mut r, tongue, .Army, q.0, q.1, 11, 5) }
+    }
+    // The rest of the trades go around the square first, and then the houses.
+    let far: Vec<(u64, u64, u64)> = []
+    for q in lots { far.push((away(q.0 + 2, mid + 1) + away(q.1 + 5, py + 3) + r.pick(9), q.0, q.1)) }
+    far.sort()
+    let skip: u64 = if rank < 2 { 1 } else { 2 }
+    for i in 0..far.len() { t.raise(mut r, tongue, if i + skip < list.len() { list[i + skip] } else { .House }, far[i].1, far[i].2, 5, 5) }
+    // Cities watch their entrance; large ones also their back.
+    if rank >= 3 { for x in [mid - 4, mid + 4] { t.raise(mut r, tongue, .Tower, x, n - 3, 3, 3) } }
+    if rank >= 4 { for x in [0u64, n - 3] { t.raise(mut r, tongue, .Tower, x, 0, 3, 3) } }
+
+    t.add(.Well, mid + 1, py + 4, 0)
+    let stalls: u64 = [1u64, 2, 3, 5, 6, 8][rank]
+    let spots: Vec<(u64, u64)> = [(px + 1, py + 1), (px + pw - 3, py + 1), (px + 1, py + 5), (px + pw - 3, py + 5), (px + 4, py + 1), (px + pw - 6, py + 1), (px + 4, py + 5), (px + pw - 6, py + 5)]
+    for i in 0..stalls { t.add(.Stall, spots[i].0, spots[i].1, r.pick(3)) }
+    t.add(.Board, mid + 4, py + 4, 0)
+    t.add(.Flag, chapel - 1, 8, match nation.faith { .Dawn => 7, .Nahar => 8, .River => 9 })
+    for p in [(px - 1, py), (px + pw, py), (px - 1, py + 6), (px + pw, py + 6), (mid - 1, low), (mid + 3, low)] { let (a, b) = t.turned(p.0, p.1); if t.free(a, b) { t.add(.Lamp, p.0, p.1, 0) } }
+    for q in lots { let (a, b) = t.turned(q.0 + 5, q.1 + 4); if t.free(a, b) && r.pick(3) == 0 { t.add(.Barrel, q.0 + 5, q.1 + 4, r.pick(2)) } }
+    if rank < 3 { for p in [(4u64, low + 1), (n - 6, low + 1)] { t.add(.Hay, p.0, p.1, 0) } }
+
+    // People on the street. The guard is always the first one, by the entrance.
+    let stand: Vec<(bnd.hero.Hero, Role, u64, u64, u64)> = [(dweller(mut r, tongue, .Fighter, 3, 3), .Guard, mid + 3, low + 1, 1), (dweller(mut r, tongue, .Bard, 5, 2), .Seller, px + 2, py + 3, 0)]
+    if rank < 3 { stand.push((dweller(mut r, tongue, .Monk, 0, 4), .Farmer, mid - 2, low + 1, 7)) }
+    let child = dweller(mut r, tongue, .Monk, 0, 0)
+    child.race = .Halfling
+    child.look.beard = 0
+    stand.push((child, .Child, mid + 4, py + 2, 6))
+    let elder = dweller(mut r, tongue, .Druid, 1, 0)
+    elder.look.tint = 2
+    stand.push((elder, .Elder, mid - 1, py + 1, 1))
+    if rank > 0 { stand.push((dweller(mut r, tongue, .Warlock, 2, 1), .Traveler, mid + 7, 10, 1)) }
+    if rank > 2 { stand.push((dweller(mut r, tongue, .Rogue, 5, 2), .Seller, px + pw - 2, py + 3, 0)) }
+    for k in stand { let (x, y) = t.corner(k.2, k.3); t.live(k.0, k.1, x, y, k.4) }
+
+    // Those who stroll: neighbors on their own, patrols of two and carts.
+    let alone: u64 = [1u64, 2, 3, 4, 6, 8][rank]
+    for i in 0..alone { let (x, y) = t.corner((i * 7 + 4) % (n - 2) + 1, 9 + i % rows * 10); t.roam(dweller(mut r, tongue, if i % 2 == 0 { .Monk } else { .Bard }, r.pick(3), r.pick(3)), .Villager, x, y, .None) }
+    let pairs: u64 = [0u64, 0, 0, 1, 2, 3][rank]
+    for i in 0..pairs { t.file(.Guard, dweller(mut r, tongue, .Fighter, 3, 3), dweller(mut r, tongue, .Fighter, 3, 3), .Guard, mid + 1, 12 + i % rows * 10) }
+    for i in 0..[0u64, 1, 1, 1, 2, 2][rank] { t.file(.Carter, dweller(mut r, tongue, .Barbarian, 0, 2), bnd.hero.Hero.new(), .Cart, mid + 1, low - 6 - i * 10) }
+
+    for y in 0..n { for x in 0..n {
+        let edge = std.num.min(std.num.min(x, y), n - 1 - x)
+        let (a, b) = t.turned(x, y)
+        let front = y > 0 && { let (c, d) = t.turned(x, y - 1); t.solid[t.at(c, d)] }
+        if t.soil[t.at(a, b)] == Soil.Grass && !t.solid[t.at(a, b)] && !front {
+            if r.unit() < (if edge < 2 { 0.5 } else if rank > 2 { 0.05 } else { 0.10 }) { t.add(.Tree, x, y, r.pick(4)) }
+        }
+    } }
+    t.gate = t.turned(mid + 1, low + 1)
+    t
+}
+
+/// Two who walk in line along the avenue.
+fn Town.file(mut t: Town, role: Role, first: bnd.hero.Hero, second: bnd.hero.Hero, last: Role, x: u64, y: u64) {
+    let y = y
+    for _ in 0u64..12 { let (a, b) = t.turned(x, y); let (c, d) = t.turned(x, y + 1); if t.free(a, b) && t.free(c, d) { break }; y += 1 }
+    let (a, b) = t.turned(x, y)
+    let (c, d) = t.turned(x, y + 1)
+    if !t.free(a, b) || !t.free(c, d) { return }
+    t.roam(first, role, x, y, .None)
+    let i = t.people.len() - 1
+    t.roam(second, last, x, y + 1, .Some(i))
+}
+
+/// The notice board is within reach. Only where there are no guilds: in the other places, missions are given inside.
+pub fn Town.board(t: Town, x: u64, y: u64) -> bool {
+    for h in t.houses { if h.kind == bnd.arch.Kind.Adventurers { return false } }
+    for p in t.props { if p.thing == Thing.Board && away(p.x, x) <= 1 && away(p.y, y) <= 1 { return true } }
+    false
+}

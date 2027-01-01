@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Todo lo que cuenta el narrador, en la cripta y en las misiones de los gremios, está en los archivos `.txt` de esta carpeta. Para añadir cosas no hace falta programar: crea un archivo `.txt` nuevo aquí, escribe, y el juego lo leerá al abrirse.
+Todo lo que cuenta el narrador, en la cripta, en las misiones y en los viajes, está en los archivos `.txt` de esta carpeta. Para añadir cosas no hace falta programar: crea un archivo `.txt` nuevo aquí, escribe, y el juego lo leerá al abrirse.
 
 ## Un ejemplo completo
 
@@ -69,6 +69,7 @@ Características: Fuerza, Destreza, Constitución, Inteligencia, Sabiduría y Ca
 | `CLASE` | Lo que solo puede intentar una clase, como Bardo o Mago | Opciones |
 | `HISTORIA` | Por qué cava el Cavador | `PRESAGIO`, `PISTA`, `VERDAD` y `RUEGO` |
 | `MISIÓN` | Un encargo de un gremio | Se explica en [Misiones](#misiones) |
+| `VIAJE` | Un encuentro en el camino a otro pueblo | Se explica en [Viajes](#viajes) |
 
 `MONSTRUO` y `CLASE` se pueden repetir: cada pieza añade frases y opciones a las que ya hay. Los demás nombres no se repiten.
 
@@ -86,6 +87,7 @@ En las opciones se pueden usar `{pista}`, `{verdad}` y `{ruego}`, que son las fr
 | `plata 12` | Da dos tiradas de 1 a 12 platas de la nación; de 2 a 20. También `bronce 12`, `penique 12` y `oro 2`, este de 1 a 3 | Sucesos, lugares y misiones |
 | `poción` | Da una poción | Sucesos, lugares y misiones |
 | `objeto 1` | Da un objeto generado: 1 poco común, 2 raro, 3 épico | Sucesos, lugares y misiones |
+| `peaje 3` | El grupo paga 3 platas, o todo lo que lleve si no alcanza; de 1 a 20 | Misiones y viajes |
 | `curar` | Cura al grupo | Sucesos, lugares y misiones |
 | `mostrar` | Enseña qué hay en las salas vecinas | Sucesos y lugares |
 | `pista` | Da la pista de la historia | Sucesos y lugares |
@@ -158,7 +160,7 @@ Antes de la primera escena van:
 - `TEXTO`: el resumen que se lee antes de aceptarla.
 - `SI`: cuándo se ofrece. Sin condiciones, siempre.
 
-Cada `ESCENA` lleva un nombre, su `PAISAJE` (camino, bosque, río, ruinas, cueva, pueblo, templo o campo), un `TEXTO`, sus opciones y, si quieres, condiciones.
+Cada `ESCENA` lleva un nombre, su `PAISAJE` (camino, bosque, río, ruinas, cueva, pueblo, templo, campo, mar, montaña, desierto, nieve o frontera), un `TEXTO`, sus opciones y, si quieres, condiciones.
 
 **El orden.** Tras cada opción, salga bien o mal, se pasa a la escena siguiente del archivo. Después de la última, la misión está cumplida. Estas consecuencias lo cambian:
 
@@ -184,6 +186,36 @@ Debajo de `combate` se puede añadir `sorprender`, `sorprendidos` o `debilitar`.
 - `SI cripta`: el grupo ya ha vencido al jefe de la cripta.
 
 Las misiones recuerdan lo aprendido en la cripta, pero la cripta no recuerda lo de las misiones.
+
+## Viajes
+
+Un viaje es una sola escena. El juego la elige cuando el grupo cruza ese paisaje, y después el camino continúa:
+
+```text
+VIAJE El puente nuevo
+PAISAJE río
+TEXTO: El puente es nuevo. El río, también: ayer no estaba aquí.
+EN: The bridge is new. So is the river: it was not here yesterday.
+
+OPCIÓN Cruzar de puntillas (Destreza 12)
+EN: Tiptoe across
+  BIEN: {} llega al otro lado y el puente suspira.
+  EN: {} reaches the other side and the bridge sighs.
+  MAL: El puente pide una disculpa, y algo más.
+  EN: The bridge demands an apology, and something else.
+    peaje 2
+
+OPCIÓN Preguntar a los peces
+EN: Ask the fish
+  BIEN: No contestan, pero señalan un vado.
+  EN: They don't answer, but they point to a ford.
+```
+
+- `PAISAJE camino` sirve para cualquier viaje por tierra; `mar`, para los que van en barco. Los demás salen solo en su terreno, salvo ruinas, cueva, pueblo, templo y campo, que pueden aparecer en cualquier camino, y frontera, que solo vale en misiones.
+- Valen las consecuencias y condiciones de las misiones, menos `ir`, `cumplir` y `fracasar`. Con `SI recuerda` puedes contar qué pasó después en otro viaje.
+- `{pueblo}` y `{nación}` son los del destino.
+- El nombre de la pieza no se ve en el juego y no se traduce.
+- La opción de dar la vuelta la añade el juego.
 
 ## Comprueba tu archivo
 

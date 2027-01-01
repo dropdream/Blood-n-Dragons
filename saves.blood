@@ -12,7 +12,7 @@ pub const SLOTS: u64 = 8
     nation: u64
     town: u64
     hero: Option<bnd.hero.Hero>
-    /// Where the player is in the starting town.
+    /// Where the player is in the settlement.
     spot: Option<bnd.town.Spot>
     /// Missing in v0.1.0 saves.
     rules: Option<bnd.party.Rules>
@@ -27,6 +27,8 @@ pub const SLOTS: u64 = 8
     trade: Option<bnd.market.Trade>
     /// Money of each mint.
     purse: Option<Vec<bnd.coin.Coins>>
+    /// Journeys. Missing while nobody has left the starting town.
+    roam: Option<bnd.quest.Roam>
 }
 
 /// An occupied slot. Without `save`, the file exists but this program cannot open it.

@@ -20,7 +20,7 @@ fn go_along(mut a: App, weak: bool) needs { std.sys.Fs } {
     assert false
 }
 
-fn quest_of(a: App) -> bnd.quest.Quest { a.save.quest.clone() ?? bnd.quest.Quest { name: "", scene: .None, out: false, seed: 0, spent: ["none"] } }
+fn quest_of(a: App) -> bnd.quest.Quest { a.save.quest.clone() ?? bnd.quest.Quest { name: "", scene: .None, out: false, seed: 0, spent: ["none"], place: .None } }
 
 /// Accepts a mission and leaves town with or without the companion.
 fn set_off(mut a: App, name: str, along: bool) {
@@ -74,7 +74,7 @@ test "the board offers missions, one is accepted and the road leads to it" {
         start(mut a)
         let .Some(g) = a.game else { assert false; return }
         let .Some(h) = a.save.hero else { assert false; return }
-        let t = bnd.talk.indoors(g.world, bnd.town.Town.new(g.world).houses[0], h, .Es)
+        let t = bnd.talk.indoors(g.world, g.world.start, bnd.town.Town.new(g.world).houses[0], h, .Es)
         a.post(mut t, .Mercenaries)
         assert t.missions.len() == 3
         assert t.desks.len() == 0

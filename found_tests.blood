@@ -1,0 +1,66 @@
+namespace bnd.town
+
+/// Checks one settlement: every door and every neighbor within reach, and nobody left outside.
+fn sound(t: Town) -> bool {
+    if !t.free(t.gate.0, t.gate.1) { return false }
+    let seen = reach(t)
+    let doors = Vec.filled<bool>(t.houses.len(), false)
+    let near = Vec.filled<bool>(t.people.len(), false)
+    for y in 0..t.n { for x in 0..t.n { if seen[t.at(x, y)] {
+        if t.door(x, y) is .Some(i) { doors[i] = true }
+        for i in 0..t.people.len() {
+            let p = t.people[i]
+            if x + 1 >= p.x && x <= p.x + 1 && y + 1 >= p.y && y <= p.y + 1 { near[i] = true }
+        }
+    } } }
+    for i in 0..doors.len() { if !doors[i] && t.houses[i].kind != bnd.arch.Kind.Tower { return false } }
+    for n in near { if !n { return false } }
+    true
+}
+
+fn count(t: Town, k: bnd.arch.Kind) -> u64 {
+    let n: u64 = 0
+    for h in t.houses { if h.kind == k { n += 1 } }
+    n
+}
+
+test "every size of settlement works, in the four cultures" {
+    let met = Vec.filled<bool>(24, false)
+    for seed in 1u64..9 {
+        let w = bnd.world.World.new(bnd.world.Setup { seed, continents: 2, min_nations: 4, max_nations: 6 })
+        for place in 0..w.settlements.len() {
+            let rank = w.settlements[place].size.rank()
+            let c: u64 = 0
+            for i in 0u64..4 { if bnd.world.cultures()[i] == w.nations[w.settlements[place].nation].culture { c = i } }
+            if place == w.start || met[rank * 4 + c] { continue }
+            met[rank * 4 + c] = true
+            let t = Town.of(w, place)
+            assert sound(t)
+            // No two buildings share a tile.
+            let used = Vec.filled<bool>(t.n * t.n, false)
+            for h in t.houses {
+                let (wide, deep) = if t.swap { (h.d, h.w) } else { (h.w, h.d) }
+                for i in 0..wide { for j in 0..deep { assert !used[t.at(h.x + i, h.y + j)]; used[t.at(h.x + i, h.y + j)] = true } }
+            }
+            assert count(t, .Temple) >= 1 && count(t, .Inn) >= 1 && count(t, .Watch) == 1
+            let guild: u64 = if rank >= 2 { 1 } else { 0 }
+            for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants, bnd.arch.Kind.Exchange] { assert count(t, k) == guild }
+            assert count(t, .Shop) >= (if rank > 0 { 1 } else { 0 })
+            assert count(t, .Army) == (if rank >= 4 { 1 } else { 0 })
+            assert (count(t, .Barracks) > 0) == (rank >= 3)
+            assert t.people[0].role == Role.Guard
+        }
+    }
+    let n: u64 = 0
+    for m in met { if m { n += 1 } }
+    assert n >= 20
+}
+
+test "a settlement is always the same one" {
+    let w = bnd.world.World.new(bnd.world.Setup { seed: 3, continents: 1, min_nations: 2, max_nations: 2 })
+    let place: u64 = if w.start == 0 { 1 } else { 0 }
+    let (a, b) = (Town.of(w, place), Town.of(w, place))
+    assert a.solid == b.solid
+    assert a.houses.len() == b.houses.len()
+    assert Town.of(w, w.start).solid == Town.new(w).solid
+}

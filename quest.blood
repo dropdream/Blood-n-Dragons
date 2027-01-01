@@ -12,28 +12,60 @@ namespace bnd.quest
     seed: u64
     /// Options spent in this scene.
     spent: Vec<str>
+    /// Settlement that gave it. None is the starting town.
+    place: Option<u64>
 }
 
-/// What lasts: finished and failed missions, remembered facts and missions done for each guild.
-@derive(std.Json, Eq, Show) pub struct Record { done: Vec<str>, lost: Vec<str>, memory: Vec<str>, fame: Vec<u64> }
+/// Journey in progress: where to, and what is met on the way.
+@derive(std.Json, Eq, Show) pub struct Trip { to: u64, names: Vec<str>, tale: Quest }
 
-pub fn Record.new() -> Record { Record { done: [], lost: [], memory: [], fame: [0, 0, 0] } }
+/// Where the party is, where the companion waits, the settlements already seen and the last encounters.
+@derive(std.Json, Eq, Show) pub struct Roam { place: u64, pal: u64, seen: Vec<u64>, met: Vec<str>, trip: Option<Trip> }
+
+/// Missions done for each guild in one nation.
+@derive(std.Json, Eq, Show) pub struct Fame { nation: u64, done: Vec<u64> }
+
+/// What lasts: finished and failed missions, remembered facts and missions done for each guild.
+/// `fame` is that of the nation where the character began; `abroad`, that of the others.
+@derive(std.Json, Eq, Show) pub struct Record { done: Vec<str>, lost: Vec<str>, memory: Vec<str>, fame: Vec<u64>, abroad: Option<Vec<Fame>> }
+
+pub fn Record.new() -> Record { Record { done: [], lost: [], memory: [], fame: [0, 0, 0], abroad: .None } }
+
+/// Missions done for the guilds of a nation. None is where the character began.
+pub fn Record.known(r: Record, nation: Option<u64>) -> Vec<u64> {
+    let .Some(n) = nation else { return r.fame.clone() }
+    for f in r.abroad ?? [] { if f.nation == n { return f.done.clone() } }
+    [0, 0, 0]
+}
+
+pub fn Record.credit(mut r: Record, nation: Option<u64>, guild: u64) {
+    let .Some(n) = nation else { r.fame[guild] += 1; return }
+    let list = r.abroad.clone() ?? []
+    for i in 0..list.len() { if list[i].nation == n { list[i].done[guild] += 1; r.abroad = .Some(move list); return } }
+    let done: Vec<u64> = [0, 0, 0]
+    done[guild] = 1
+    list.push(Fame { nation: n, done: move done })
+    r.abroad = .Some(move list)
+}
 
 pub fn Record.note(mut r: Record, fact: str) { if !r.memory.contains(fact) { r.memory.push(fact.clone()) } }
 
 pub fn guild_index(k: str) -> u64 { match k { "adventurers" => 0, "mercenaries" => 1, _ => 2 } }
 
-pub fn Record.valid(r: Record) -> bool { r.fame.len() == 3 }
+pub fn Record.valid(r: Record) -> bool {
+    for f in r.abroad ?? [] { if f.done.len() != 3 { return false } }
+    r.fame.len() == 3
+}
 
 /// What the texts and conditions of a mission ask about the place.
 pub struct Ground { town: str, nation: str, ruler: str, capital: str, faith: str, kingdom: bool, seed: u64 }
 
-pub fn Ground.of(w: bnd.world.World) -> Ground {
-    let s = w.settlements[w.start]
+pub fn Ground.of(w: bnd.world.World, place: u64) -> Ground {
+    let s = w.settlements[place]
     let n = w.nations[s.nation]
     Ground {
         town: s.name.clone(), nation: n.name.clone(), ruler: n.ruler.clone(), capital: w.settlements[n.towns[0]].name.clone()
-        faith: match n.faith { .Dawn => "dawn", .Nahar => "nahar", .River => "river" }, kingdom: n.regime == bnd.world.Regime.Kingdom, seed: w.setup.seed
+        faith: match n.faith { .Dawn => "dawn", .Nahar => "nahar", .River => "river" }, kingdom: n.regime == bnd.world.Regime.Kingdom, seed: if place == w.start { w.setup.seed } else { bnd.sim.mix(w.setup.seed * 31 + place) }
     }
 }
 

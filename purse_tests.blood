@@ -108,7 +108,7 @@ test "the money changer works from the town, and the screens fit" {
             let _ = a.visit()
             a.task = .None
             let .Some(t) = a.town.clone() else { assert false; return }
-            for h in t.houses { if h.kind == bnd.arch.Kind.Exchange { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, h, hero, lang)) } } } }
+            for h in t.houses { if h.kind == bnd.arch.Kind.Exchange { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, g.world.start, h, hero, lang)) } } } }
             a.press(13, 0)
             assert a.mode == Mode.Coins && a.counter.desk
             let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)

@@ -17,9 +17,9 @@ test "conversations fit and guilds have a board and an inn" {
     let town = bnd.town.Town.new(w)
     let hero = bnd.hero.Hero { name: "MAXIMILIANA SOLR", ..bnd.hero.Hero.new() }
     for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
-        for n in town.people { assert fits(street(w, n, hero, l)) }
+        for n in town.people { assert fits(street(w, w.start, n, hero, l)) }
         for h in town.houses {
-            let t = indoors(w, h, hero, l)
+            let t = indoors(w, w.start, h, hero, l)
             assert fits(t)
             if guild(h.kind) {
                 assert t.topics == [Topic.Board, Topic.Desk, Topic.About, Topic.Leave]

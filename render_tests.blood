@@ -9,7 +9,7 @@ test "sheets fit and maps draw at all three zoom levels" {
     }
     for zoom in 0u64..3 {
         let d = w.land.dirs[w.settlements[w.start].cell]
-        map(mut px, w, shades, Camera.facing(d, zoom), w.settlements[w.start].nation, w.start, "", bnd.options.Options.standard())
+        map(mut px, w, shades, Camera.facing(d, zoom), bnd.road.ways(w), w.start, w.settlements[w.start].nation, w.start, "", bnd.options.Options.standard())
         let red: u64 = 0
         for p in px { if p == RED { red += 1 } }
         assert red > 100

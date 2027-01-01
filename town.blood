@@ -1,8 +1,8 @@
-/// Starting town: streets, buildings and neighbors, drawn from the seed. It knows nothing about drawing.
+/// Settlements: streets, buildings and neighbors, drawn from the seed. It knows nothing about drawing.
 namespace bnd.town
 
-/// Tiles per side.
-pub const N: u64 = 38
+/// Tiles per side of the starting town. The others depend on their size.
+const N: u64 = 38
 
 @derive(Copy, Eq) pub enum Soil { Grass, Road, Plaza, Field }
 
@@ -13,7 +13,7 @@ pub const N: u64 = 38
 
 @derive(Copy, Eq, Show) pub enum Role { Guard, Seller, Farmer, Child, Elder, Traveler, Keeper, Villager, Carter, Cart }
 
-/// Saved position of the player within the starting town.
+/// Saved position of the player within the settlement.
 @derive(std.Json, Copy, Eq, Show) pub struct Spot { x: u64, y: u64, face: u64 }
 
 /// Neighbor. `face` counts eighths of a turn: 0 faces the camera and 2, the right of the image.
@@ -35,6 +35,8 @@ pub struct House { kind: bnd.arch.Kind, x: u64, y: u64, w: u64, d: u64, variant:
 
 pub struct Town {
     culture: bnd.world.Culture
+    /// Tiles per side.
+    n: u64
     swap: bool
     soil: Vec<Soil>
     solid: Vec<bool>
@@ -47,7 +49,7 @@ pub struct Town {
     luck: bnd.sim.Rng
 }
 
-fn at(x: u64, y: u64) -> u64 { y * N + x }
+fn Town.at(t: Town, x: u64, y: u64) -> u64 { y * t.n + x }
 
 /// Neighbor with their own look. One in four is of another race.
 fn dweller(mut r: bnd.sim.Rng, tongue: u64, calling: bnd.hero.Calling, clothes: u64, hat: u64) -> bnd.hero.Hero {
@@ -62,7 +64,7 @@ fn keeper(mut r: bnd.sim.Rng, tongue: u64, k: bnd.arch.Kind) -> Person {
     let (calling, clothes, hat): (bnd.hero.Calling, u64, u64) = match k {
         .Adventurers => (.Ranger, 2, 0), .Mercenaries => (.Fighter, 3, 0), .Merchants => (.Bard, 5, 2)
         .Temple => (.Cleric, 1, 0), .Smith => (.Barbarian, 2, 0), .Hall => (.Wizard, 1, 0), .Inn => (.Bard, 0, 0)
-        .Shop => (.Rogue, 5, 0), .House => (.Monk, r.pick(2), 0), .Watch => (.Fighter, 3, 3), .Exchange => (.Wizard, 5, 2)
+        .Shop => (.Rogue, 5, 0), .House => (.Monk, r.pick(2), 0), .Watch | .Tower | .Barracks => (.Fighter, 3, 3), .Army => (.Paladin, 4, 3), .Exchange => (.Wizard, 5, 2)
     }
     person(dweller(mut r, tongue, calling, clothes, hat), .Keeper, 0, 0, 0)
 }
@@ -80,21 +82,21 @@ fn shuffle(mut r: bnd.sim.Rng, mut list: Vec<bnd.arch.Kind>) {
 fn Town.turned(t: Town, x: u64, y: u64) -> (u64, u64) { if t.swap { (y, x) } else { (x, y) } }
 
 fn Town.pave(mut t: Town, x0: u64, y0: u64, x1: u64, y1: u64, s: Soil) {
-    for y in y0..y1 { for x in x0..x1 { let (a, b) = t.turned(x, y); t.soil[at(a, b)] = s } }
+    for y in y0..y1 { for x in x0..x1 { let (a, b) = t.turned(x, y); let k = t.at(a, b); t.soil[k] = s } }
 }
 
 fn Town.add(mut t: Town, thing: Thing, x: u64, y: u64, kind: u64) {
     let (a, b) = t.turned(x, y)
     t.props.push(Prop { thing, x: a, y: b, kind })
-    t.solid[at(a, b)] = true
-    if thing == Thing.Stall { let (c, d) = t.turned(x + 1, y); t.solid[at(c, d)] = true }
+    { let k = t.at(a, b); t.solid[k] = true }
+    if thing == Thing.Stall { let (c, d) = t.turned(x + 1, y); { let k = t.at(c, d); t.solid[k] = true } }
 }
 
 fn Town.live(mut t: Town, hero: bnd.hero.Hero, role: Role, x: u64, y: u64, face: u64) {
     let (a, b) = t.turned(x, y)
     // When the layout is rotated, left and right are swapped.
     t.people.push(person(hero, role, a, b, if t.swap { (8 - face) % 8 } else { face }))
-    t.solid[at(a, b)] = true
+    { let k = t.at(a, b); t.solid[k] = true }
 }
 
 /// Adds someone who strolls; with `lead`, in line behind that person.
@@ -105,13 +107,16 @@ fn Town.roam(mut t: Town, hero: bnd.hero.Hero, role: Role, x: u64, y: u64, lead:
     t.people[i].lead = lead
 }
 
-/// Lays out the world's starting town.
+/// The settlement at a position of the world's list.
+pub fn Town.of(w: bnd.world.World, place: u64) -> Town { if place == w.start { Town.new(w) } else { bnd.town.found(w, place) } }
+
+/// Lays out the world's starting town. Its plan is its own, and older saves depend on it.
 pub fn Town.new(w: bnd.world.World) -> Town {
     let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 31 + 7001))
     let nation = w.nations[w.settlements[w.start].nation]
     let tongue = nation.tongue
     let t = Town {
-        culture: nation.culture, swap: r.pick(2) == 1, houses: [], props: [], people: [], gate: (0, 0), luck: bnd.sim.Rng.new(w.setup.seed + 99)
+        culture: nation.culture, n: N, swap: r.pick(2) == 1, houses: [], props: [], people: [], gate: (0, 0), luck: bnd.sim.Rng.new(w.setup.seed + 99)
         soil: Vec.filled<Soil>(N * N, Soil.Grass), solid: Vec.filled<bool>(N * N, false)
     }
     // Three streets, an avenue and the square.
@@ -139,7 +144,7 @@ pub fn Town.new(w: bnd.world.World) -> Town {
     for h in all {
         let (kind, x, y, width) = h
         let (a, b) = t.turned(x, y)
-        for i in 0..width { for j in 0u64..5 { let (c, d) = t.turned(x + i, y + j); t.solid[at(c, d)] = true } }
+        for i in 0..width { for j in 0u64..5 { let (c, d) = t.turned(x + i, y + j); { let k = t.at(c, d); t.solid[k] = true } } }
         t.houses.push(House { kind, x: a, y: b, w: width, d: 5, variant: count, keeper: keeper(mut r, tongue, kind) })
         count += 1
     }
@@ -189,8 +194,8 @@ pub fn Town.new(w: bnd.world.World) -> Town {
         for x in 0..N {
             let edge = std.num.min(std.num.min(x, y), N - 1 - x)
             let (a, b) = t.turned(x, y)
-            let front = y > 0 && { let (c, d) = t.turned(x, y - 1); t.solid[at(c, d)] }
-            if t.soil[at(a, b)] == Soil.Grass && !t.solid[at(a, b)] && !front {
+            let front = y > 0 && { let (c, d) = t.turned(x, y - 1); t.solid[t.at(c, d)] }
+            if t.soil[t.at(a, b)] == Soil.Grass && !t.solid[t.at(a, b)] && !front {
                 if r.unit() < (if edge < 2 { 0.5 } else { 0.10 }) { t.add(.Tree, x, y, r.pick(4)) }
             }
         }
@@ -207,17 +212,18 @@ pub fn Town.arrive(t: Town, s: Option<Spot>) -> Spot {
 }
 
 /// True if the step crosses the edge of the town.
-pub fn leaves(x: u64, y: u64, dx: i64, dy: i64) -> bool {
+pub fn Town.leaves(t: Town, x: u64, y: u64, dx: i64, dy: i64) -> bool {
     let (a, b) = (x.to_i64() + dx, y.to_i64() + dy)
-    a < 0 || b < 0 || a >= N.to_i64() || b >= N.to_i64()
+    a < 0 || b < 0 || a >= t.n.to_i64() || b >= t.n.to_i64()
 }
 
-pub fn Town.free(t: Town, x: u64, y: u64) -> bool { x < N && y < N && !t.solid[at(x, y)] }
+pub fn Town.free(t: Town, x: u64, y: u64) -> bool { x < t.n && y < t.n && !t.solid[t.at(x, y)] }
 
 /// Building whose door is in front of the tile. The door takes the three central tiles of the front.
 pub fn Town.door(t: Town, x: u64, y: u64) -> Option<u64> {
     for i in 0..t.houses.len() {
         let h = t.houses[i]
+        if h.kind == bnd.arch.Kind.Tower { continue }
         let (along, away) = if t.swap { (y, x) } else { (x, y) }
         let (hx, hy) = if t.swap { (h.y, h.x) } else { (h.x, h.y) }
         if away == hy + h.d && along + 1 >= hx + h.w / 2 && along <= hx + h.w / 2 + 1 { return .Some(i) }

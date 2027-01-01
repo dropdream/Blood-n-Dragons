@@ -1,7 +1,7 @@
 /// The game seen from outside: which screen is open and what each key does.
 namespace bnd
 
-@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Tales, Credits, Setup, Build, Map, Town, Plan, Card, Road, Crypt, Quest, Duel, Report, Gear, Market, Coins }
+@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Tales, Credits, Setup, Build, Map, Town, Plan, Card, Road, Travel, Crypt, Quest, Duel, Report, Gear, Market, Coins }
 
 /// Slow work that is done after giving notice on screen.
 @derive(Copy, Eq, Show) enum Task { None, Create, Open(u64), Arrive, Brawl }
@@ -19,7 +19,7 @@ struct App {
     /// Slot of the open save; a new game has none until it is saved.
     slot: Option<u64>
     build: Builder
-    /// Starting town, its drawing and the open conversation.
+    /// Settlement where the party is, its drawing and the open conversation.
     town: Option<bnd.town.Town>
     stage: Option<bnd.stage.Stage>
     talk: Option<bnd.talk.Talk>
@@ -37,6 +37,10 @@ struct App {
     view: Vec<u32>
     band: Vec<bnd.crypt.Beast>
     after: Then
+    /// Scenes of the journey in progress: one piece or none.
+    leg: Vec<bnd.book.Piece>
+    /// Journey being planned: the companion comes too, and the far place they are heading for.
+    pair: bool, goal: Option<u64>
     /// Narrator scene: one or none.
     scene_now: Vec<Scene>
     /// Pieces the narrator combines.
@@ -80,10 +84,10 @@ fn App.new(options: bnd.options.Options) -> App {
     App {
         options: options.clone(), mode: .Main, row: 0, setup, game: .None, slot: .None
         save: bnd.saves.Save {
-            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None
+            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None, roam: .None
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
-        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, opening: Opening.plain(), view: [], band: [], after: .Choose, scene_now: [], book: bnd.book.basic(), tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], counter: Counter.new(false), scroll: 0, note: "", unsaved: false, warned: false
+        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, opening: Opening.plain(), view: [], band: [], after: .Choose, leg: [], pair: false, goal: .None, scene_now: [], book: bnd.book.basic(), tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], counter: Counter.new(false), scroll: 0, note: "", unsaved: false, warned: false
         capture: false, task: .None, quit: false, resize: false
     }
 }
@@ -170,13 +174,14 @@ fn App.show(a: App, mut px: [u32]) {
     if a.mode == Mode.Quest || a.away() && (a.mode == Mode.Duel || a.mode == Mode.Report) { a.show_quest(mut px); return }
     if a.mode == Mode.Crypt || a.mode == Mode.Duel || a.mode == Mode.Report { a.show_crypt(mut px); return }
     if a.mode == Mode.Coins { a.show_coins(mut px); return }
+    if a.mode == Mode.Travel { a.show_travel(mut px); return }
     if a.mode == Mode.Gear || a.mode == Mode.Market { a.show_counter(mut px); return }
     if a.mode == Mode.Build || a.mode == Mode.Map || a.mode == Mode.Card {
         if a.game is .Some(g) {
             let place = g.world.settlements[g.world.start].name
             if a.mode == Mode.Build { a.build.show(mut px, place, l) }
             else if a.mode == Mode.Card && a.save.hero is .Some(h) { bnd.sheet.card(mut px, h, place, false, a.close, l); a.fortune(mut px, h) }
-            else { bnd.render.map(mut px, g.world, g.shades, a.save.camera, a.save.nation, a.save.town, l.t(a.note), a.options) }
+            else { bnd.render.map(mut px, g.world, g.shades, a.save.camera, g.ways, a.place(), a.save.nation, a.save.town, l.t(a.note), a.options) }
         }
         return
     }
@@ -215,6 +220,7 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
             a.slot = .None
             a.unsaved = true
             a.build = Builder.new()
+            a.leg = []
             a.town = .None
             a.crypt = []
             a.vault = []
@@ -225,12 +231,13 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
             let g = Session.new(s.setup)
             let save = s.clone()
             // A hand-edited file may point to a place that does not exist.
-            if s.town >= g.world.settlements.len() || g.world.settlements[s.town].nation != s.nation { go_home(mut save, g.world) }
+            if s.town >= g.world.settlements.len() || g.world.settlements[s.town].nation != s.nation { go_home(mut save, g.world, g.world.start) }
             a.setup = s.setup
             a.save = move save
             a.game = .Some(move g)
             a.slot = .Some(slot)
             a.unsaved = false
+            a.leg = []
             a.town = .None
             a.crypt = []
             a.vault = []
@@ -379,8 +386,8 @@ fn App.map_key(mut a: App, key: i32) needs { std.sys.Fs } {
     a.note = ""
     if key == 27 { a.go(.Main, 0); return }
     if key == 13 {
-        let here = if a.game is .Some(g) { a.save.town == g.world.start } else { false }
-        if !here || !a.visit() { a.note = "AÚN NO SE PUEDE VISITAR" }
+        if a.save.town != a.place() && a.save.hero.is_some() { a.plan_trip(.Some(a.save.town)) }
+        else if !a.visit() { a.note = "AÚN NO SE PUEDE VISITAR" }
         return
     }
     let step = if a.save.camera.zoom == 0 { 0.08 } else if a.save.camera.zoom == 1 { 0.04 } else { 0.02 }
@@ -397,7 +404,7 @@ fn App.map_key(mut a: App, key: i32) needs { std.sys.Fs } {
     else if action == 6 { if a.save.camera.zoom > 0 { a.save.camera.zoom -= 1 } }
     else if action < 3 {
         if a.game is .Some(g) {
-            if action == 2 { go_home(mut a.save, g.world) }
+            if action == 2 { let at = a.place(); go_home(mut a.save, g.world, at) }
             else {
                 if action == 0 {
                     a.save.nation = (a.save.nation + 1) % g.world.nations.len()
@@ -431,6 +438,7 @@ fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
         .Report => { if key == 13 || key == 27 || key == 32 { a.onward() } },
         .Coins => a.coins_key(key),
         .Gear | .Market => a.counter_key(key),
+        .Travel => a.travel_key(key),
         .Plan => a.go(.Town, 0),
         .Card => {
             if key == 90 { a.close = !a.close }

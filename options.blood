@@ -10,7 +10,7 @@ pub const ACTIONS: u64 = 11
 pub fn Options.standard() -> Options { Options { lang: .Es, scale: 2, full: false, keys: [9, 65, 73, 80, 71, 90, 88, 77, 76, 81, 69] } }
 
 pub fn action_name(i: u64) -> str {
-    match i { 0 => "NACIÓN", 1 => "LUGAR", 2 => "INICIO", 3 => "FICHA", 4 => "GUARDAR", 5 => "ACERCAR", 6 => "ALEJAR", 7 => "MAPA", 8 => "PLANO", 9 => "GIRAR A LA IZQUIERDA", _ => "GIRAR A LA DERECHA" }
+    match i { 0 => "NACIÓN", 1 => "LUGAR", 2 => "AQUÍ", 3 => "FICHA", 4 => "GUARDAR", 5 => "ACERCAR", 6 => "ALEJAR", 7 => "MAPA", 8 => "PLANO", 9 => "GIRAR A LA IZQUIERDA", _ => "GIRAR A LA DERECHA" }
 }
 
 /// Letters, digits, tab, space and F1 to F12. Arrows, Enter and Esc are fixed.

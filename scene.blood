@@ -206,7 +206,7 @@ fn App.choose(mut a: App) {
 
 /// Spends the attempt and sends the party wherever needed. The roll waits for them to arrive.
 fn App.attempt(mut a: App, e: bnd.tale.Deed, w: Way) {
-    if a.away() { if a.save.quest.clone() is .Some(q) { if e.id == 0 { q.spent.push(e.key.clone()) }; a.keep_quest(move q) } }
+    if a.away() { if a.tale() is .Some(m) { let q = m.0; if e.id == 0 { q.spent.push(e.key.clone()) }; a.keep_quest(move q) } }
     else {
         let s = a.saga()
         if bnd.tale.once(e) { s.spend(e) }
@@ -263,6 +263,17 @@ fn App.common(mut a: App, k: bnd.book.Effect, w: Way, mut say: Vec<bnd.book.Word
             let full = a.pack().len() >= bnd.market.ROOM
             let _ = a.gain(i)
             say.push(if full { bnd.book.Words { es: "(no cabía nada más: lo cambias por dinero)", en: "(nothing else would fit: you trade it for money)" } } else { bnd.book.Words { es: "(+1 objeto: ${i.name(.Es)})", en: "(+1 item: ${i.name(.En)})" } })
+        },
+        .Toll(n) => {
+            let paid: Vec<bnd.coin.Coins> = []
+            if a.bill(n * bnd.coin.SILVER) is .Some(b) { paid = b.clone() } else { for c in a.purse() { if c.pence > 0 { paid.push(c) } } }
+            let (es, en) = ("", "")
+            for c in paid {
+                es.push("${if es.len() > 0 { "; " } else { "" }}-${bnd.coin.full(c.pence, a.mint_name(c.mint, .Es), .Es)}")
+                en.push("${if en.len() > 0 { "; " } else { "" }}-${bnd.coin.full(c.pence, a.mint_name(c.mint, .En), .En)}")
+            }
+            a.pay(paid)
+            say.push(if paid.len() > 0 { bnd.book.Words { es: "($es)", en: "($en)" } } else { bnd.book.own("(no llevas ni un penique, y os dejan pasar por pena)") })
         },
         .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push(bnd.book.own("(+1 poción)")) },
         _ => return false,

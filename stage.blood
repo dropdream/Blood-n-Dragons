@@ -10,7 +10,8 @@ struct Cast { frames: Vec<Vec<u32>>, w: u64, h: u64, foot: u64 }
 struct View { px: Vec<u32>, depth: Vec<f64> }
 
 pub struct Stage {
-    w: u64, h: u64
+    /// Tiles per side of the settlement.
+    n: u64, w: u64, h: u64
     views: Vec<View>
     /// Each neighbor, in its eight turns.
     people: Vec<Cast>
@@ -197,11 +198,11 @@ fn fuzz(x: f64, y: f64, k: f64) -> f64 { bnd.sim.noise(23, bnd.sim.Vec3 { x: x +
 /// Gray of the ground at a point.
 fn soil(t: bnd.town.Town, x: f64, y: f64) -> f64 {
     // The edges of the streets are irregular.
-    let m = bnd.town.N.to_f64() - 0.01
+    let m = t.n.to_f64() - 0.01
     let a = std.num.clamp(x + (fuzz(x * 1.7, y * 1.7, 1.0) - 0.5) * 0.9, 0.0, m).to_u64()
     let b = std.num.clamp(y + (fuzz(x * 1.7, y * 1.7, 2.0) - 0.5) * 0.9, 0.0, m).to_u64()
     let dry = if t.culture == bnd.world.Culture.Levant { 0.16 } else { 0.0 }
-    let base: f64 = match t.soil[b * bnd.town.N + a] {
+    let base: f64 = match t.soil[b * t.n + a] {
         .Grass => { let n = fuzz(x * 6.0, y * 6.0, 3.0); 0.05 + dry + 0.07 * fuzz(x * 0.8, y * 0.8, 4.0) + (if n > 0.72 { 0.26 } else { 0.0 }) },
         .Road => 0.22 + dry * 0.6 + 0.14 * fuzz(x * 3.0, y * 3.0, 5.0),
         .Plaza => {
@@ -218,7 +219,7 @@ fn soil(t: bnd.town.Town, x: f64, y: f64) -> f64 {
 }
 
 fn view(t: bnd.town.Town, spin: u64) -> View {
-    let c = bnd.mesh.Canvas.new(bnd.town.N, HEAD, spin)
+    let c = bnd.mesh.Canvas.new(t.n, HEAD, spin)
     for h in t.houses { bnd.arch.raise(mut c, t.culture, h.kind, h.x, h.y, h.w, h.d, t.swap, h.variant) }
     for q in t.props { prop(mut c, t, q) }
     c.ground({ x, y => soil(t, x, y) })
@@ -231,7 +232,7 @@ pub fn Stage.new(t: bnd.town.Town, hero: bnd.hero.Hero) -> Stage {
     for n in t.people { people.push(if n.role == bnd.town.Role.Cart { cart() } else { cast(n.hero, if n.roams { 1 } else { 0 }) }) }
     let views: Vec<View> = []
     for _ in 0u64..4 { views.push(View { px: [], depth: [] }) }
-    Stage { w: bnd.town.N * 32, h: bnd.town.N * 16 + HEAD, views: move views, people: move people, hero: cast(hero, 2) }
+    Stage { n: t.n, w: t.n * 32, h: t.n * 16 + HEAD, views: move views, people: move people, hero: cast(hero, 2) }
 }
 
 /// The player has changed clothes.
@@ -244,13 +245,13 @@ pub fn Stage.prepare(mut s: Stage, t: bnd.town.Town, spin: u64) {
     if !s.ready(spin) { s.views[spin] = view(t, spin) }
 }
 
-fn spot(x: f64, y: f64) -> (i64, i64) {
-    ((bnd.town.N.to_f64() * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64())
+fn Stage.spot(s: Stage, x: f64, y: f64) -> (i64, i64) {
+    ((s.n.to_f64() * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64())
 }
 
 /// Copies a figure with its feet on tile `x`, `y`. What a building covers remains as a dithered silhouette.
 fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64) {
-    let (fx, fy) = spot(x, y)
+    let (fx, fy) = s.spot(x, y)
     let near = x + y + 0.45
     let (w, h, foot) = (cast.w.to_i64(), cast.h.to_i64(), cast.foot.to_i64())
     // Shadow at the feet.
@@ -279,9 +280,9 @@ pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64
     let first: u64 = 0
     while first < still.len() && still[first] == 0 { first += 1 }
     let tall = bnd.portrait.SH.to_i64() - 3 - (first / bnd.portrait.SW).to_i64()
-    let n = bnd.town.N.to_f64()
+    let n = t.n.to_f64()
     let (ax, ay) = bnd.mesh.turn(x + 0.5, y + 0.5, n, spin)
-    let (cx, cy) = spot(ax, ay)
+    let (cx, cy) = s.spot(ax, ay)
     let ox = cx - bnd.render.W.to_i64() / 2
     let oy = cy - 150
     for j in 0..bnd.render.H {

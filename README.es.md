@@ -6,7 +6,7 @@
 
 RPG de fantasía por turnos con mundo procedural, escrito en [Blood](https://blood-lang.org). Cada partida nace de una semilla, comienza en un pueblo pequeño y deja que el grupo decida a qué dedicarse.
 
-El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pasear por el primer pueblo y explorar su primera mazmorra. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
+El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, explorar la primera mazmorra, cumplir misiones y viajar a otros pueblos y naciones. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
 
 ## Estado actual
 
@@ -30,6 +30,12 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pase
 
 ![La casa de cambios](docs/cambios.png)
 
+![Elegir destino: cada nación tiene su peaje y su moneda](docs/viaje.png)
+
+![La frontera con una nación amiga](docs/frontera.png)
+
+![Una ciudad de otra nación](docs/ciudad.png)
+
 ![Mapa del mundo](docs/mundo.png)
 
 ![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
@@ -48,9 +54,10 @@ Existe:
 - Trece misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
 - Más de tres millones de objetos posibles, generados por combinación y dibujados por piezas. Se compran y venden en la herrería y la tienda, se encuentran en cofres y misiones, y se ven en la figura al ponérselos.
 - Peniques, bronces, platas y oros con el nombre de cada nación, o de la liga que comparte moneda. Una casa de cambios las convierte según la relación política entre naciones.
+- Viajes por caminos y en barco a cualquier asentamiento del mundo, con treinta encuentros contados por el narrador y fronteras que cobran según la política. Cada lugar, de la aldea a la metrópolis, tiene su tamaño, su arquitectura, sus tiendas, sus misiones y su moneda.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay aventuras largas, enciclopedia de objetos, otros pueblos visitables, sonido ni multijugador.
+Todavía **no** hay aventuras largas, enciclopedia de objetos, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -63,7 +70,7 @@ Todavía **no** hay aventuras largas, enciclopedia de objetos, otros pueblos vis
 - **Reinos y repúblicas.** Los reinos tendrán rey o reina y nobleza alta, media y baja. Las repúblicas podrán ser senatoriales o ministeriales.
 - **Tres religiones principales:** la Iglesia del Alba Redentora, el Sendero de Nahar y la Vía del Río Quieto.
 - **Combate con barra de tiempo.** Cada personaje actúa cuando se llena la suya, y varios que estén listos a la vez pueden lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
-- **Aventuras narradas.** Como en una partida de mesa, un narrador describe, el grupo elige y los dados deciden. Cualquiera puede añadir ya sucesos, salas, historias y misiones con [archivos de texto](aventuras/README.md).
+- **Aventuras narradas.** Como en una partida de mesa, un narrador describe, el grupo elige y los dados deciden. Cualquiera puede añadir ya sucesos, salas, historias, misiones y encuentros de viaje con [archivos de texto](aventuras/README.md).
 - **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
 - **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
@@ -73,7 +80,7 @@ El diseño completo está en [DISENO.md](DISENO.md), con un resumen de [decision
 ## Hoja de ruta
 
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y más mazmorras.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, con caminos y viajes; faltan recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
 4. **Primera partida completa:** una mazmorra, combate, botín, tiendas y misiones. Hecho.
 5. **Mercenarios y comerciantes:** escoltas, defensas y mercado.

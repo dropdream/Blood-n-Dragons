@@ -26,12 +26,12 @@ fn splash(mut px: [u32]) {
     }
 }
 
-/// Enters the starting town. False if there is no world or character.
+/// Enters the settlement where the party is. False if there is no world or character.
 fn App.visit(mut a: App) -> bool {
     if a.save.hero.is_none() { return false }
     if a.town.is_none() {
         if a.game is .Some(g) {
-            let t = bnd.town.Town.new(g.world)
+            let t = bnd.town.Town.of(g.world, a.place())
             a.save.spot = .Some(t.arrive(a.save.spot))
             a.town = .Some(move t)
             a.stage = .None
@@ -82,7 +82,7 @@ fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
     let out = false
     if a.town is .Some(t) {
         next = t.walk(s.x, s.y, dx, dy)
-        out = bnd.town.leaves(s.x, s.y, dx, dy)
+        out = t.leaves(s.x, s.y, dx, dy)
     }
     if out { a.go(.Road, 0); return true }
     let turned = s.face != face
@@ -98,12 +98,15 @@ fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
     turned
 }
 
-/// What is in front: a neighbor or a door. The first value says whether it is a door.
-fn App.ahead(a: App) -> Option<(bool, u64)> {
+/// What is in front: a neighbor, a door or the notice board.
+@derive(Copy, Eq, Show) enum Front { Person(u64), Door(u64), Board }
+
+fn App.ahead(a: App) -> Option<Front> {
     let .Some(s) = a.save.spot else { return .None }
     if a.town is .Some(t) {
-        if t.near(s.x, s.y, s.face) is .Some(i) { return .Some((false, i)) }
-        if t.door(s.x, s.y) is .Some(i) { return .Some((true, i)) }
+        if t.near(s.x, s.y, s.face) is .Some(i) { return .Some(.Person(i)) }
+        if t.door(s.x, s.y) is .Some(i) { return .Some(.Door(i)) }
+        if t.board(s.x, s.y) { return .Some(.Board) }
     }
     .None
 }
@@ -112,19 +115,31 @@ fn App.meet(mut a: App) {
     let .Some(found) = a.ahead() else { return }
     let .Some(s) = a.save.spot else { return }
     let .Some(hero) = a.save.hero.clone() else { return }
-    let (door, i) = found
+    let place = a.place()
     if a.game is .Some(g) {
         if a.town is .Some(old) {
             let t = old.clone()
-            let talk = if door { bnd.talk.indoors(g.world, t.houses[i], hero, a.options.lang) } else { bnd.talk.street(g.world, t.people[i], hero, a.options.lang) }
-            talk.face = bnd.talk.portrait(if door { t.houses[i].keeper.hero.clone() } else { t.people[i].hero.clone() })
-            if door { a.post(mut talk, t.houses[i].kind) }
-            a.talk = .Some(move talk)
-            if !door {
-                // The speaker turns toward the player.
-                let n = t.people[i]
-                t.people[i].face = bnd.town.facing(s.x.to_i64() - n.x.to_i64(), s.y.to_i64() - n.y.to_i64())
-                a.town = .Some(move t)
+            match found {
+                .Board => {
+                    let talk = bnd.talk.board(g.world, place, a.options.lang)
+                    a.pin(mut talk)
+                    a.talk = .Some(move talk)
+                },
+                .Door(i) => {
+                    let talk = bnd.talk.indoors(g.world, place, t.houses[i], hero, a.options.lang)
+                    talk.face = bnd.talk.portrait(t.houses[i].keeper.hero)
+                    a.post(mut talk, t.houses[i].kind)
+                    a.talk = .Some(move talk)
+                },
+                .Person(i) => {
+                    let talk = bnd.talk.street(g.world, place, t.people[i], hero, a.options.lang)
+                    talk.face = bnd.talk.portrait(t.people[i].hero)
+                    a.talk = .Some(move talk)
+                    // The speaker turns toward the player.
+                    let n = t.people[i]
+                    t.people[i].face = bnd.town.facing(s.x.to_i64() - n.x.to_i64(), s.y.to_i64() - n.y.to_i64())
+                    a.town = .Some(move t)
+                },
             }
         }
     }
@@ -165,12 +180,12 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
 
 /// Color of a building on the map: guilds use that of their banner.
 fn tint(k: bnd.arch.Kind) -> u32 {
-    match k { .Mercenaries => bnd.render.RED, .Merchants | .Exchange => bnd.render.GOLD, .Adventurers | .Watch => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
+    match k { .Mercenaries => bnd.render.RED, .Merchants | .Exchange => bnd.render.GOLD, .Adventurers | .Watch | .Tower | .Barracks | .Army => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
 }
 
 /// Map with the same orientation as the town. Each tile is `k` dots tall and twice as wide; `cx` is the axis.
 fn plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, cx: i64, y0: i64, k: f64) {
-    let n = bnd.town.N.to_f64()
+    let n = t.n.to_f64()
     let half = (n * k).to_i64()
     for j in 0i64..half {
         for i in -half..half {
@@ -181,7 +196,7 @@ fn plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, cx: i64, y
             if x >= 0.0 && y >= 0.0 && x < n && y < n {
                 let (gx, gy) = (x.to_u64(), y.to_u64())
                 let even = (i + j) % 2 == 0
-                let color = match t.soil[gy * bnd.town.N + gx] {
+                let color = match t.soil[gy * t.n + gx] {
                     .Grass => if i % 4 == 0 && j % 2 == 0 { bnd.render.DIM } else { bnd.render.NIGHT },
                     .Field => if j % 2 == 0 { bnd.render.DIM } else { bnd.render.NIGHT },
                     _ => if even { bnd.render.GREY } else { bnd.render.DIM },
@@ -204,7 +219,7 @@ fn App.show_town(a: App, mut px: [u32]) {
     let l = a.options.lang
     let .Some(s) = a.save.spot else { return }
     if a.game is .Some(g) && a.town is .Some(t) {
-        let name = g.world.settlements[g.world.start].name
+        let name = g.world.settlements[a.place()].name
         if a.mode == Mode.Plan { full_plan(mut px, t, a.spin, s, name, a.options); return }
         if a.stage is .Some(stage) && stage.ready(a.spin) {
             let part: f64 = if a.walk.on { std.num.min((a.clock - a.walk.start).to_f64() / a.walk.len.to_f64(), 1.0) } else { 1.0 }
@@ -219,7 +234,7 @@ fn App.show_town(a: App, mut px: [u32]) {
         if a.talk is .Some(talk) { talk.show(mut px, l); return }
         // Thumbnail at the top left.
         bnd.render.fill(mut px, 4, 4, 88, 60, bnd.render.NIGHT)
-        plan(mut px, t, a.spin, s, 46, 7, 1.0)
+        plan(mut px, t, a.spin, s, 46, 7, 38.0 / t.n.to_f64())
         bnd.render.text(mut px, name, 8, 48, bnd.render.INK)
         bnd.render.fill(mut px, 84, 44, 12 + bnd.render.width(name), 60, bnd.render.NIGHT)
         bnd.render.text(mut px, name, 8, 48, bnd.render.INK)
@@ -229,7 +244,7 @@ fn App.show_town(a: App, mut px: [u32]) {
             bnd.render.text(mut px, note, 472 - bnd.render.width(note), 11, bnd.render.RED)
         }
         if a.ahead() is .Some(found) && !a.walk.on {
-            let what = if found.0 { bnd.talk.house_name(t.houses[found.1].kind, l) } else { "${l.t("HABLAR CON")} ${t.people[found.1].hero.name}" }
+            let what = match found { .Door(i) => bnd.talk.house_name(t.houses[i].kind, l), .Person(i) => "${l.t("HABLAR CON")} ${t.people[i].hero.name}", .Board => l.t("TABLÓN DEL PUEBLO") }
             let tip = "${l.t("ENTRAR")}: $what"
             let wide = bnd.render.width(tip)
             bnd.render.fill(mut px, 232 - wide / 2, 226, 248 + wide / 2, 243, bnd.render.NIGHT)
@@ -246,23 +261,29 @@ fn full_plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, name:
     bnd.render.fill(mut px, 0, 0, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
     bnd.render.text(mut px, l.t("PLANO DEL PUEBLO"), 14, 12, bnd.render.DIM)
     bnd.render.text(mut px, name, 14, 25, bnd.render.INK)
-    plan(mut px, t, spin, s, 236, 34, 5.5)
-    // Each public building has a number; the list is below the map, on the sides.
-    let n: u64 = 0
+    let k = 209.0 / t.n.to_f64()
+    plan(mut px, t, spin, s, 236, 34, k)
+    // Each kind of public building has a number; the list is below the map, on the sides. Towers are seen on their own.
+    let kinds: Vec<bnd.arch.Kind> = []
+    for h in t.houses { if h.kind != bnd.arch.Kind.House && h.kind != bnd.arch.Kind.Tower && !kinds.contains(h.kind) { kinds.push(h.kind) } }
+    let half = (kinds.len() + 1) / 2
+    for i in 0..kinds.len() {
+        let label = "${i + 1} ${bnd.talk.house_name(kinds[i], l)}"
+        let (lx, ly): (i64, i64) = if i < half { (14, 268 - (half - i).to_i64() * 12) } else { (466 - bnd.render.width(label), 268 - (half * 2 - i).to_i64() * 12) }
+        bnd.render.fill(mut px, lx - 2, ly - 2, lx + bnd.render.width(label) + 2, ly + 9, bnd.render.NIGHT)
+        bnd.render.text(mut px, label, lx, ly, tint(kinds[i]))
+    }
     for h in t.houses {
-        if h.kind != bnd.arch.Kind.House {
-            n += 1
+        let n: u64 = 0
+        for i in 0..kinds.len() { if kinds[i] == h.kind { n = i + 1 } }
+        if n > 0 {
             let (w, d) = if t.swap { (h.d, h.w) } else { (h.w, h.d) }
             let x = h.x.to_f64() + w.to_f64() * 0.5
             let y = h.y.to_f64() + d.to_f64() * 0.5
-            let (x, y) = bnd.mesh.turn(x, y, bnd.town.N.to_f64(), spin)
-            let (px0, py0) = (236 + ((x - y) * 5.5).to_i64(), 34 + ((x + y) * 2.75).to_i64())
-            bnd.render.fill(mut px, px0 - 5, py0 - 5, px0 + 6, py0 + 6, bnd.render.NIGHT)
+            let (x, y) = bnd.mesh.turn(x, y, t.n.to_f64(), spin)
+            let (px0, py0) = (236 + ((x - y) * k).to_i64(), 34 + ((x + y) * k * 0.5).to_i64())
+            bnd.render.fill(mut px, px0 - 5, py0 - 5, px0 + (if n > 9 { 11 } else { 6 }), py0 + 6, bnd.render.NIGHT)
             bnd.render.text(mut px, "$n", px0 - 2, py0 - 3, tint(h.kind))
-            let label = "$n ${bnd.talk.house_name(h.kind, l)}"
-            let (lx, ly): (i64, i64) = if n <= 5 { (14, 196 + n.to_i64() * 12) } else { (466 - bnd.render.width(label), 208 + (n.to_i64() - 5) * 12) }
-            bnd.render.fill(mut px, lx - 2, ly - 2, lx + bnd.render.width(label) + 2, ly + 9, bnd.render.NIGHT)
-            bnd.render.text(mut px, label, lx, ly, tint(h.kind))
         }
     }
     bnd.render.disc(mut px, 420.0, 15.0, 0.0, 2.3, bnd.render.GREEN)

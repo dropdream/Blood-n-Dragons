@@ -43,6 +43,7 @@ pub fn house_name(k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
         .Temple => pick(l, "TEMPLO", "TEMPLE"), .Smith => pick(l, "HERRERÍA", "SMITHY"), .Shop => pick(l, "TIENDA", "SHOP"), .Watch => pick(l, "CASA DE LA GUARDIA", "GUARDHOUSE")
         .Adventurers => pick(l, "GREMIO DE AVENTUREROS", "ADVENTURERS' GUILD"), .Mercenaries => pick(l, "GREMIO DE MERCENARIOS", "MERCENARIES' GUILD")
         .Merchants => pick(l, "GREMIO DE COMERCIANTES", "MERCHANTS' GUILD"), .Exchange => pick(l, "CASA DE CAMBIOS", "EXCHANGE HOUSE")
+        .Tower => pick(l, "TORRE", "TOWER"), .Barracks => pick(l, "CUARTEL DE LA GUARDIA", "GUARD BARRACKS"), .Army => pick(l, "CUARTEL DEL EJÉRCITO", "ARMY BARRACKS")
     }
 }
 
@@ -105,11 +106,54 @@ fn blank(title: str, who: str) -> Talk {
     Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, special: false, missions: [], desks: [], at: 0, current: "", sure: false, taken: .None, trade: false, kind: .House, face: [], desk: [], about: [] }
 }
 
+/// Notice board of a place too small to have guilds.
+pub fn board(w: bnd.world.World, place: u64, l: bnd.lang.Lang) -> Talk {
+    let t = blank(pick(l, "TABLÓN DEL PUEBLO", "TOWN BOARD"), w.settlements[place].name)
+    t.pages = [pick(l, "Clavos viejos y papeles nuevos. Aquí dejan sus encargos los tres gremios, porque ninguno tiene sede.", "Old nails and new papers. The three guilds leave their jobs here, as none of them has a house.")]
+    t.topics = [.Board, .Leave]
+    t
+}
+
+/// What someone on the street says away from the starting town.
+fn abroad(w: bnd.world.World, place: u64, n: bnd.town.Person, l: bnd.lang.Lang) -> Vec<str> {
+    let s = w.settlements[place]
+    let town = s.name.clone()
+    let nation = w.nations[s.nation]
+    let rank = s.size.rank()
+    let other = w.settlements[if nation.towns[0] == place { nation.towns[1] } else { nation.towns[0] }].name.clone()
+    match n.role {
+        .Guard => if n.roams { [pick(l, "Circula. Si buscas algo, pregunta en el cuartel. Si no buscas nada, mejor.", "Move along. If you need something, ask at the barracks. If you don't, even better.")] } else { [
+            pick(l, "Alto. Esa cara no es de aquí. Bienvenida a $town, mientras se porte bien.", "Halt. That face isn't from around here. Welcome to $town, as long as you behave.")
+            pick(l, "En los caminos no respondo de nada. Detrás de mí, de casi todo.", "On the road, I answer for nothing. Behind me, for almost everything.")
+        ] },
+        .Seller => [pick(l, "¡Mira sin miedo! Mirar es gratis en todo ${nation.name}. De momento.", "Look all you like! Looking is free all over ${nation.name}. For now.")],
+        .Farmer => [pick(l, "¿Vienes andando? Pues ya has visto mis campos. Son los que tienen más piedras que trigo.", "You came on foot? Then you've seen my fields. They're the ones with more stones than wheat.")],
+        .Child => [pick(l, "¿Has venido de lejos? ¿Cómo de lejos? ¿Más lejos que el molino?", "Have you come from far away? How far? Farther than the mill?")],
+        .Elder => [if rank < 2 { pick(l, "$town no tiene gremios. Tiene un tablón, y con eso nos sobran los problemas.", "$town has no guilds. It has a board, and that brings us trouble enough.") } else { pick(l, "Yo conocí $town cuando era la mitad. Ya entonces había el doble de ruido.", "I knew $town when it was half this size. It was already twice as loud.") }
+            pick(l, "De ${nation.ruler} no digo nada. Y fíjate en lo bien que lo digo.", "I say nothing about ${nation.ruler}. And notice how well I say it.")],
+        .Villager => match (n.x * 7 + n.y * 3 + n.hero.name.len()) % 4 {
+            0 => [if rank > 2 { pick(l, "Para cruzar $town hace falta desayunar bien. Ánimo.", "You need a good breakfast to cross $town. Good luck.") } else { pick(l, "En $town todo queda cerca, sobre todo los vecinos.", "In $town everything is close by, especially the neighbors.") }],
+            1 => [pick(l, "Por la ropa, vienes de lejos. Por las botas, de más lejos todavía.", "By your clothes, you come from far away. By your boots, from even farther.")],
+            2 => [pick(l, "Si traes dinero de fuera, cámbialo. Aquí sonríen igual, pero cobran más.", "If you carry foreign money, change it. They smile just the same here, but they charge more.")],
+            _ => [if rank < 2 { pick(l, "¿Buscas trabajo? Mira el tablón. Lo que siga ahí es porque nadie más lo quiere.", "Looking for work? Check the board. Whatever is still there, nobody else wants.") } else { pick(l, "Los gremios de aquí no saben quién eres. Es una buena ocasión para causar otra impresión.", "The guilds here don't know who you are. A good chance to make a different impression.") }],
+        },
+        .Carter | .Cart => [pick(l, "Llevo tres días tirando y todavía no sé qué hay debajo de la lona. Pagan por no preguntar.", "Three days pulling and I still don't know what's under the cover. They pay me not to ask.")],
+        _ => [pick(l, "Salí de $other con dos amigos. Uno se casó por el camino y el otro lo celebra todavía.", "I left $other with two friends. One got married on the way and the other is still celebrating.")
+            pick(l, "Un consejo: pregunta siempre cuántos días faltan, y no te creas la respuesta.", "A word of advice: always ask how many days are left, and never believe the answer.")],
+    }
+}
+
 /// Conversation with someone on the street.
-pub fn street(w: bnd.world.World, n: bnd.town.Person, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
+pub fn street(w: bnd.world.World, place: u64, n: bnd.town.Person, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
     let t = blank(n.hero.name, role_name(n.role, l))
-    let town = w.settlements[w.start].name
-    let nation = w.nations[w.settlements[w.start].nation]
+    if place != w.start {
+        t.pages = abroad(w, place, n, l)
+        // Where there is no shop, the stall is the market.
+        if n.role == bnd.town.Role.Seller && w.settlements[place].size.rank() == 0 { t.kind = .Shop; t.topics = [.Trade, .Leave] }
+        return t
+    }
+    let town = w.settlements[place].name
+    let nation = w.nations[w.settlements[place].nation]
     let lines: Vec<str> = match n.role {
         .Guard => [
             pick(l, "Alto. Ah, eres tú, ${hero.name}. Pasa, pero no busques problemas.", "Halt. Oh, it's you, ${hero.name}. Go ahead, but don't look for trouble.")
@@ -162,6 +206,9 @@ fn greeting(k: bnd.arch.Kind, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> str {
         .Hall => pick(l, "Aquí se decide lo poco que nos dejan decidir. ¿En qué puedo ayudarte?", "This is where we decide what little we are allowed to. How can I help?"),
         .Watch => pick(l, "Casa de la guardia. Aquí la gente es tranquila y así queremos que siga. ¿Qué ocurre?", "Guardhouse. Folk are quiet here and we mean to keep it so. What is it?"),
         .Exchange => pick(l, "Aquí toda moneda tiene su precio. El de la tuya depende de quién la acuñó y de cómo nos llevamos.", "Every coin has its price here. Yours depends on who minted it and how well we get along."),
+        .Barracks => pick(l, "Cuartel de la guardia. Si vienes a denunciar algo, a la derecha. Si vienes a confesarlo, siéntate.", "Guard barracks. To report a crime, on the right. To confess to one, have a seat."),
+        .Army => pick(l, "Estás pisando suelo del ejército. Písalo despacio y di qué quieres.", "You are standing on army ground. Stand on it quietly and say what you want."),
+        .Tower => "",
         .House => pick(l, "¿Te has perdido? No pasa nada, aquí la puerta nunca está cerrada.", "Are you lost? Never mind, our door is never locked."),
     }
 }
@@ -185,11 +232,12 @@ fn gossip(w: bnd.world.World, home: u64, l: bnd.lang.Lang) -> Vec<str> {
 }
 
 /// Conversation inside a building.
-pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
+pub fn indoors(w: bnd.world.World, place: u64, h: bnd.town.House, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
     let k = h.kind
     let t = blank(house_name(k, l), h.keeper.hero.name)
-    let s = w.settlements[w.start]
+    let s = w.settlements[place]
     let nation = w.nations[s.nation]
+    let (home, rank, chief) = (place == w.start, s.size.rank(), nation.towns[0] == place)
     t.kind = k
     t.pages = [greeting(k, hero, l)]
     if guild(k) {
@@ -219,24 +267,37 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
     t.topics = if k == bnd.arch.Kind.Exchange { [.Swap, .Chat, .Leave] } else if bnd.market.sells(k) { [.Trade, .Chat, .Leave] } else { [.Chat, .Leave] }
     t.desk = match k {
         .Inn => [
-            pick(l, "Dicen que en la cripta vieja se oye picar piedra. Los muertos no pican piedra, ¿verdad?", "They say you can hear digging in the old crypt. The dead don't dig, do they?")
-            pick(l, "En ${w.settlements[nation.towns[0]].name} hay gente que paga en oro por lo que aquí no vale ni una jarra.", "In ${w.settlements[nation.towns[0]].name} people pay gold for things that wouldn't buy you a pint here.")
+            if home { pick(l, "Dicen que en la cripta vieja se oye picar piedra. Los muertos no pican piedra, ¿verdad?", "They say you can hear digging in the old crypt. The dead don't dig, do they?") }
+                else { pick(l, "Hoy cocina mi suegra. No es una amenaza, es información.", "My mother-in-law is cooking today. That's not a threat, it's information.") }
+            if chief { pick(l, "Esto es la capital: todo cuesta el doble y la gente lo cuenta con orgullo.", "This is the capital: everything costs double, and people boast about it.") }
+                else { pick(l, "En ${w.settlements[nation.towns[0]].name} hay gente que paga en oro por lo que aquí no vale ni una jarra.", "In ${w.settlements[nation.towns[0]].name} people pay gold for things that wouldn't buy you a pint here.") }
         ],
         .Hall => [
             pick(l, "${s.name} tiene ${bnd.render.count(s.people, l)} habitantes. Pertenecemos a ${nation.domains[s.domain].name}, en ${nation.name}.", "${s.name} has ${bnd.render.count(s.people, l)} people. We belong to ${nation.domains[s.domain].name}, in ${nation.name}.")
             pick(l, "${nation.domains[s.domain].holder} responde por nosotros ante ${nation.ruler}. Cuando se acuerda.", "${nation.domains[s.domain].holder} answers for us to ${nation.ruler}. When they remember.")
         ],
         .Watch => [
-            pick(l, "Somos pocos: una persona en la entrada y otra aquí. Las patrullas, los cuarteles y las torres son cosa de las ciudades.", "There are few of us: one at the entrance and one here. Patrols, barracks and towers are for the cities.")
-            pick(l, "Si ves algo raro cerca de la cripta, avisa. Si te ataca, avisa corriendo.", "If you see anything odd near the crypt, tell us. If it attacks you, tell us while running.")
+            if rank > 2 { pick(l, "Esta es la casa pequeña, la de la entrada. Las patrullas salen del cuartel, y las torres no duermen.", "This is the small house, by the entrance. Patrols leave from the barracks, and the towers never sleep.") }
+                else { pick(l, "Somos pocos: una persona en la entrada y otra aquí. Las patrullas, los cuarteles y las torres son cosa de las ciudades.", "There are few of us: one at the entrance and one here. Patrols, barracks and towers are for the cities.") }
+            if home { pick(l, "Si ves algo raro cerca de la cripta, avisa. Si te ataca, avisa corriendo.", "If you see anything odd near the crypt, tell us. If it attacks you, tell us while running.") }
+                else { pick(l, "Si te asaltan en el camino, ven a contarlo. No lo arreglaremos, pero lo apuntaremos muy bien.", "If you get robbed on the road, come and tell us. We won't fix it, but we'll write it down very neatly.") }
         ],
         .Temple => [match nation.faith {
             .Dawn => pick(l, "Somos la Iglesia del Alba Redentora. Nadie cae tan hondo que no pueda levantarse otra mañana.", "We are the Church of the Redeeming Dawn. No one falls so low that they cannot rise another morning.")
             .Nahar => pick(l, "Seguimos el Sendero de Nahar: un solo creador, disciplina y una mano tendida a quien menos tiene.", "We follow the Path of Nahar: one creator, discipline, and a hand held out to those who have least.")
             .River => pick(l, "Esta es la Vía del Río Quieto. Lo que empujas se te escapa; lo que dejas correr te lleva.", "This is the Way of the Still River. What you push slips away; what you let flow carries you.")
         }, pick(l, "Cada pueblo reza a su manera. Nosotros curamos primero y preguntamos después.", "Every town prays in its own way. We heal first and ask questions later.")],
+        .Barracks => [
+            pick(l, "De aquí salen las patrullas. Van de dos en dos: una persona vigila la calle y la otra vigila a la primera.", "Patrols leave from here. They go in pairs: one watches the street and the other watches the first.")
+            pick(l, "Los muros son gruesos para que nadie entre. Lo de que nadie salga es otro edificio.", "The walls are thick so that nobody gets in. Keeping people from getting out is another building.")
+        ],
+        .Army => [
+            pick(l, "El ejército de ${nation.name} defiende las fronteras. A veces incluso las mismas del año anterior.", "The army of ${nation.name} defends our borders. Sometimes even the same ones as last year.")
+            pick(l, "Cuando hagan falta manos, se pedirán por el gremio de mercenarios. Ahora toca barrer el patio.", "When we need more hands, we'll ask through the mercenaries' guild. Right now we need the yard swept.")
+        ],
         .Smith => [pick(l, "El hierro bueno llega a cuentagotas. Cuando vuelvas de tu próxima salida tendré otras cosas.", "Good iron comes in drips and drops. When you're back from your next outing I'll have other things.")],
         .Exchange => gossip(w, s.nation, l),
+        .Shop if !home => [pick(l, "Lo bueno de los viajeros es que siempre olvidan algo. Lo malo es que nunca es aquí.", "The good thing about travelers is that they always leave something behind. The bad thing is that it's never here.")],
         .Shop => [pick(l, "Si vas a la cripta, lleva dos antorchas. La segunda es para cuando se te caiga la primera.", "If you go to the crypt, take two torches. The second is for when you drop the first.")],
         _ => [
             pick(l, "Mi familia lleva aquí toda la vida. Lo único que cambia es quién cobra los impuestos.", "My family has always lived here. The only thing that changes is who collects the taxes.")

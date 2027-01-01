@@ -1,0 +1,156 @@
+/// Roads and sea routes between settlements. Everything comes from the finished world: nothing here changes it.
+namespace bnd.road
+
+/// Direct journey between two settlements. `path` has the cells it crosses, from `a` to `b`.
+pub struct Way { a: u64, b: u64, sea: bool, days: u64, path: Vec<u64> }
+
+/// Most days of a single stretch.
+pub const LONGEST: u64 = 12
+
+/// Days per unit of cost, on foot and on board.
+const MARCH: f64 = 15.0
+const SAIL: f64 = 6.0
+
+/// Cost of walking through a cell. The sea is closed.
+fn effort(t: bnd.terrain.Terrain, c: u64) -> f64 {
+    if t.continent[c] == 0 { return -1.0 }
+    let base = match t.biome[c] { .Mountain => 2.6, .Ice => 2.0, .Jungle => 1.7, .Desert => 1.5, .Forest | .Tundra => 1.3, _ => 1.0 }
+    base + (if t.river[c] { 0.5 } else { 0.0 })
+}
+
+/// A possible way: where the areas of two sources touch.
+@derive(Copy) struct Link { a: u64, b: u64, cost: f64, near: u64, far: u64 }
+
+/// Cheapest contact between each pair of neighbouring sources. `a` and `b` are positions in the list of sources, with `a` lower.
+fn links(s: bnd.terrain.Spread, t: bnd.terrain.Terrain, weight: [f64]) -> Vec<Link> {
+    let out: Vec<Link> = []
+    let index: Map<u64, u64> = Map.new<u64, u64>()
+    for c in 0..weight.len() {
+        let near = bnd.terrain.around(c)
+        for o in [near[1], near[3]] {
+            let (p, q) = (s.label[c], s.label[o])
+            if p == 0 || q == 0 || p == q { continue }
+            let cost = s.cost[c] + s.cost[o] + t.dirs[c].gap(t.dirs[o]) * weight[o]
+            let k = if p < q { Link { a: p - 1, b: q - 1, cost, near: c, far: o } } else { Link { a: q - 1, b: p - 1, cost, near: o, far: c } }
+            let key = k.a * 65536 + k.b
+            let i = index.get(key) ?? out.len()
+            if i == out.len() { let _ = index.insert(key, i); out.push(k) }
+            else if cost < out[i].cost { out[i] = k }
+        }
+    }
+    out
+}
+
+/// Cells of a link, from the first source to the second.
+fn trace(s: bnd.terrain.Spread, k: Link) -> Vec<u64> {
+    let back: Vec<u64> = [k.near]
+    while s.from_cell[back[back.len() - 1]] != back[back.len() - 1] { back.push(s.from_cell[back[back.len() - 1]]) }
+    let out: Vec<u64> = []
+    for i in 0..back.len() { out.push(back[back.len() - 1 - i]) }
+    let c = k.far
+    out.push(c)
+    while s.from_cell[c] != c { c = s.from_cell[c]; out.push(c) }
+    out
+}
+
+fn days(cost: f64, pace: f64) -> u64 { std.num.clamp(std.f64.round(cost * pace).to_u64(), 1, LONGEST) }
+
+/// Places ships leave from: coastal towns of some size. A continent without any uses its largest settlement, the coastal ones first.
+fn ports(w: bnd.world.World) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for k in 1..=w.continent_names.len() {
+        let best: Option<u64> = .None
+        let most: u64 = 0
+        let found = false
+        for i in 0..w.settlements.len() {
+            let s = w.settlements[i]
+            if w.land.continent[s.cell] != k { continue }
+            let coast = w.land.coast[s.cell]
+            if coast && s.size.rank() >= 2 { out.push(i); found = true }
+            let score = s.people + (if coast { 1000000 } else { 0 })
+            if score > most { most = score; best = .Some(i) }
+        }
+        if !found && best is .Some(i) { out.push(i) }
+    }
+    out
+}
+
+/// All the ways of the world. Every settlement can be reached from any other.
+pub fn ways(w: bnd.world.World) -> Vec<Way> {
+    let t = w.land
+    let out: Vec<Way> = []
+    let cells: Vec<u64> = []
+    for s in w.settlements { cells.push(s.cell) }
+    let weight: Vec<f64> = []
+    for c in 0..t.biome.len() { weight.push(effort(t, c)) }
+    let s = bnd.terrain.spread(t.dirs, weight, cells)
+    let all = links(s, t, weight)
+    let cost: Map<u64, f64> = Map.new<u64, f64>()
+    let next: Vec<Vec<u64>> = []
+    for _ in 0..cells.len() { next.push([]) }
+    for k in all { let _ = cost.insert(k.a * 65536 + k.b, k.cost); next[k.a].push(k.b); next[k.b].push(k.a) }
+    for k in all {
+        // A detour through a third place whose two halves are both shorter makes the direct road unnecessary.
+        let spare = false
+        for c in next[k.a] {
+            let p = cost.get(std.num.min(k.a, c) * 65536 + std.num.max(k.a, c)) ?? 9.0
+            let q = cost.get(std.num.min(k.b, c) * 65536 + std.num.max(k.b, c)) ?? 9.0
+            if c != k.b && p < k.cost && q < k.cost { spare = true }
+        }
+        if !spare { out.push(Way { a: k.a, b: k.b, sea: false, days: days(k.cost, MARCH), path: trace(s, k) }) }
+    }
+    if w.continent_names.len() < 2 { return out }
+
+    // Ships: the shortest crossing between each pair of continents that face each other.
+    let docks = ports(w)
+    let berths: Vec<u64> = []
+    for i in docks { berths.push(w.settlements[i].cell) }
+    let waves: Vec<f64> = []
+    for c in 0..t.biome.len() { waves.push(if t.continent[c] == 0 { 1.0 } else { 6.0 }) }
+    let sea = bnd.terrain.spread(t.dirs, waves, berths)
+    let index: Map<u64, u64> = Map.new<u64, u64>()
+    let best: Vec<Link> = []
+    for k in links(sea, t, waves) {
+        let (p, q) = (t.continent[berths[k.a]], t.continent[berths[k.b]])
+        if p == q { continue }
+        let key = std.num.min(p, q) * 64 + std.num.max(p, q)
+        let i = index.get(key) ?? best.len()
+        if i == best.len() { let _ = index.insert(key, i); best.push(k) }
+        else if k.cost < best[i].cost { best[i] = k }
+    }
+    for k in best { out.push(Way { a: docks[k.a], b: docks[k.b], sea: true, days: days(k.cost, SAIL), path: trace(sea, k) }) }
+    out
+}
+
+pub fn Way.other(w: Way, place: u64) -> u64 { if w.a == place { w.b } else { w.a } }
+
+/// Ways that leave from a settlement, as positions in the list.
+pub fn from(list: [Way], place: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..list.len() { if list[i].a == place || list[i].b == place { out.push(i) } }
+    out
+}
+
+/// Fastest route from one settlement to another: the ways to take, in order. Empty if it is the same one.
+pub fn route(list: [Way], n: u64, start: u64, goal: u64) -> Vec<u64> {
+    let far: u64 = 1000000
+    let cost = Vec.filled<u64>(n, far)
+    let by = Vec.filled<u64>(n, list.len())
+    cost[start] = 0
+    // Few places and short ways: relaxing until nothing improves is enough.
+    let busy = true
+    while busy {
+        busy = false
+        for i in 0..list.len() {
+            let k = list[i]
+            if cost[k.a] + k.days < cost[k.b] { cost[k.b] = cost[k.a] + k.days; by[k.b] = i; busy = true }
+            if cost[k.b] + k.days < cost[k.a] { cost[k.a] = cost[k.b] + k.days; by[k.a] = i; busy = true }
+        }
+    }
+    let back: Vec<u64> = []
+    let c = goal
+    while c != start && by[c] < list.len() { back.push(by[c]); c = list[by[c]].other(c) }
+    let out: Vec<u64> = []
+    for i in 0..back.len() { out.push(back[back.len() - 1 - i]) }
+    out
+}

@@ -2,7 +2,7 @@
 
 [Español](README.md)
 
-Everything the narrator says, in the crypt and in the guild missions, is in the `.txt` files of this folder. You do not need to program to add to it: create a new `.txt` file here, write, and the game will read it when it starts.
+Everything the narrator says, in the crypt, on missions and on journeys, is in the `.txt` files of this folder. You do not need to program to add to it: create a new `.txt` file here, write, and the game will read it when it starts.
 
 ## A complete example
 
@@ -69,6 +69,7 @@ Abilities: Strength, Dexterity, Constitution, Intelligence, Wisdom and Charisma.
 | `CLASS` | What only one class can attempt, such as Bard or Wizard | Options |
 | `STORY` | Why the Digger digs | `OMEN`, `CLUE`, `TRUTH` and `PLEA` |
 | `MISSION` | A job from a guild | Explained in [Missions](#missions) |
+| `JOURNEY` | An encounter on the way to another town | Explained in [Journeys](#journeys) |
 
 `MONSTER` and `CLASS` can be repeated: each piece adds lines and options to the existing ones. Other names cannot be repeated.
 
@@ -86,6 +87,7 @@ Options can use `{clue}`, `{truth}` and `{plea}`, which are the lines of the cur
 | `silver 12` | Gives two rolls of 1 to 12 silver coins of the nation; from 2 to 20. Also `bronze 12`, `penny 12` and `gold 2`, this one from 1 to 3 | Events, places and missions |
 | `potion` | Gives a potion | Events, places and missions |
 | `item 1` | Gives a generated item: 1 uncommon, 2 rare, 3 epic | Events, places and missions |
+| `toll 3` | The party pays 3 silver coins, or all it carries if that is not enough; from 1 to 20 | Missions and journeys |
 | `heal` | Heals the party | Events, places and missions |
 | `reveal` | Shows what is in the nearby rooms | Events and places |
 | `clue` | Gives the clue of the story | Events and places |
@@ -158,7 +160,7 @@ Before the first scene:
 - `TEXT`: the summary read before accepting it.
 - `IF`: when it is offered. Without conditions, always.
 
-Each `SCENE` has a name, its `LANDSCAPE` (road, forest, river, ruins, cave, town, temple or field), a `TEXT`, its options and, if you like, conditions.
+Each `SCENE` has a name, its `LANDSCAPE` (road, forest, river, ruins, cave, town, temple, field, sea, mountain, desert, snow or border), a `TEXT`, its options and, if you like, conditions.
 
 **The order.** After each option, whether it succeeds or fails, the next scene of the file follows. After the last one, the mission is complete. These consequences change that:
 
@@ -184,6 +186,36 @@ Below `fight` you can add `surprise`, `surprised` or `weaken`. If the party flee
 - `IF crypt`: the party has already beaten the boss of the crypt.
 
 Missions remember what was learned in the crypt, but the crypt does not remember the missions.
+
+## Journeys
+
+A journey is a single scene. The game chooses it when the party crosses that landscape, and then the road goes on:
+
+```text
+JOURNEY The New Bridge
+LANDSCAPE river
+TEXT: The bridge is new. So is the river: it was not here yesterday.
+ES: El puente es nuevo. El río, también: ayer no estaba aquí.
+
+OPTION Tiptoe across (Dexterity 12)
+ES: Cruzar de puntillas
+  SUCCESS: {} reaches the other side and the bridge sighs.
+  ES: {} llega al otro lado y el puente suspira.
+  FAILURE: The bridge demands an apology, and something else.
+  ES: El puente pide una disculpa, y algo más.
+    toll 2
+
+OPTION Ask the fish
+ES: Preguntar a los peces
+  SUCCESS: They don't answer, but they point to a ford.
+  ES: No contestan, pero señalan un vado.
+```
+
+- `LANDSCAPE road` fits any journey by land; `sea`, those by ship. The others appear only on their own ground, except ruins, cave, town, temple and field, which can be found on any road, and border, which only works in missions.
+- The consequences and conditions of missions work here, except `go`, `succeed` and `fail`. With `IF remembers` you can tell what happened next on another journey.
+- `{town}` and `{nation}` are those of the destination.
+- The name of the piece is not shown in the game and is not translated.
+- The game adds the option to turn back.
 
 ## Check your file
 

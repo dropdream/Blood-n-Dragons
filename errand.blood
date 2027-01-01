@@ -2,18 +2,18 @@
 namespace bnd
 
 /// A row of the road menu. The value says whether the companion comes along.
-@derive(Copy, Eq) enum Road { Errand(bool), Crypt(bool), Map, Town }
+@derive(Copy, Eq) enum Road { Errand(bool), Crypt(bool), Travel, Map, Town }
 
 fn App.ways_out(a: App) -> Vec<Road> {
     let out: Vec<Road> = []
     let pal = a.ally().is_some()
-    if a.mission().is_some() { if pal { out.push(.Errand(true)) }; out.push(.Errand(false)) }
-    if pal { out.push(.Crypt(true)) }
-    for r in [Road.Crypt(false), Road.Map, Road.Town] { out.push(r) }
+    if a.mission() is .Some(m) { if (m.0.place ?? a.origin()) == a.place() { if pal { out.push(.Errand(true)) }; out.push(.Errand(false)) } }
+    if a.place() == a.origin() { if pal { out.push(.Crypt(true)) }; out.push(.Crypt(false)) }
+    for r in [Road.Travel, Road.Map, Road.Town] { out.push(r) }
     out
 }
 
-/// The party is, or was when this screen opened, on a mission.
+/// The party is, or was when this screen opened, on a mission or a journey.
 fn App.away(a: App) -> bool { a.home == Mode.Quest }
 
 fn App.record(a: App) -> bnd.quest.Record { a.save.record.clone() ?? bnd.quest.Record.new() }
@@ -28,7 +28,7 @@ fn App.mission(a: App) -> Option<(bnd.quest.Quest, bnd.book.Piece)> {
 }
 
 fn App.ground(a: App) -> bnd.quest.Ground {
-    if a.game is .Some(g) { return bnd.quest.Ground.of(g.world) }
+    if a.game is .Some(g) { return bnd.quest.Ground.of(g.world, if a.trip() is .Some(t) { t.to } else { a.place() }) }
     bnd.quest.Ground { town: "", nation: "", ruler: "", capital: "", faith: "", kingdom: false, seed: 0 }
 }
 
@@ -47,6 +47,7 @@ fn App.post(a: App, mut t: bnd.talk.Talk, kind: bnd.arch.Kind) {
     let guild = bnd.talk.guild_key(kind)
     if guild.len() == 0 { return }
     let (g, k, r) = (a.ground(), a.known(), a.record())
+    r.fame = r.known(a.abroad())
     let mine = ""
     if a.mission() is .Some(m) { mine = m.0.name.clone(); t.current = m.1.title.get(a.options.lang) }
     for desk in [false, true] {
@@ -59,20 +60,46 @@ fn App.post(a: App, mut t: bnd.talk.Talk, kind: bnd.arch.Kind) {
     }
 }
 
+/// The only board of a small place: one job from each guild.
+fn App.pin(a: App, mut t: bnd.talk.Talk) {
+    let list: Vec<bnd.talk.Mission> = []
+    for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants] {
+        t.missions = []
+        t.desks = []
+        a.post(mut t, k)
+        if t.missions.len() > 0 { list.push(t.missions[0].clone()) }
+    }
+    t.missions = move list
+    t.desks = []
+}
+
 /// Accepts a mission. It replaces the previous one.
 fn App.take_on(mut a: App, name: str) {
-    a.save.quest = .Some(bnd.quest.Quest { name: name.clone(), scene: .None, out: false, seed: bnd.sim.mix(a.clock + a.seed()), spent: [] })
+    a.save.quest = .Some(bnd.quest.Quest { name: name.clone(), scene: .None, out: false, seed: bnd.sim.mix(a.clock + a.seed()), spent: [], place: .Some(a.place()) })
     a.unsaved = true
 }
 
-fn App.keep_quest(mut a: App, move q: bnd.quest.Quest) { a.save.quest = .Some(q); a.unsaved = true }
+/// Keeps the progress of what is being told: the journey or the mission.
+fn App.keep_quest(mut a: App, move q: bnd.quest.Quest) {
+    a.unsaved = true
+    let r = a.roam()
+    if r.trip.clone() is .Some(t) { r.trip = .Some(bnd.quest.Trip { to: t.to, names: t.names.clone(), tale: q }); a.save.roam = .Some(move r); return }
+    a.save.quest = .Some(q)
+}
+
+/// What is being told: the journey, if there is one, or the mission.
+fn App.tale(a: App) -> Option<(bnd.quest.Quest, bnd.book.Piece)> {
+    if a.trip() is .Some(t) { if a.leg.len() > 0 { return .Some((t.tale.clone(), a.leg[0].clone())) }; return .None }
+    a.mission()
+}
 
 /// Leaves town for the mission, where it was left.
 fn App.embark(mut a: App, along: bool) {
     let .Some(m) = a.mission() else { a.save.quest = .None; let _ = a.visit(); return }
     let d = a.delve()
-    d.mate = a.ally()
-    d.along = along && d.mate.is_some()
+    let pal = a.ally()
+    d.along = along && pal.is_some()
+    if pal.is_some() { d.mate = pal }
     d.inside = .None
     a.save.crypt = .Some(move d)
     let q = m.0
@@ -94,17 +121,18 @@ fn App.set_out(mut a: App) {
         trial: .None, roll: [], luck: bnd.sim.Rng.new(bnd.sim.mix(a.clock + a.seed()))
     }]
     a.go(.Quest, 0)
-    if a.mission() is .Some(m) { if m.0.scene is .Some(_) { a.relate([]); a.task = .Arrive; return } }
+    if a.tale() is .Some(m) { if m.0.scene is .Some(_) { a.relate([]); a.task = .Arrive; return } }
     // Nothing fits this world: the mission ends well on its own.
     a.conclude(true)
 }
 
 /// Tells `first`, or the scene if empty, and offers what can be done.
 fn App.relate(mut a: App, move first: Vec<bnd.book.Words>) {
-    let .Some(m) = a.mission() else { a.retreat(false); return }
+    let .Some(m) = a.tale() else { a.retreat(false); return }
     let .Some(i) = m.0.scene else { return }
     let g = a.ground()
     a.scene_now[0].deeds = bnd.quest.deeds(m.1, i, m.0, g, a.known())
+    if a.way() is .Some(w) { let n = a.scene_now[0].deeds.len() - 1; a.scene_now[0].deeds[n].label = bnd.book.own(if w.sea { "PEDIR QUE DEN LA VUELTA" } else { "DAR LA VUELTA" }) }
     if first.len() == 0 { a.scene_now[0].actor = a.party()[0].0.name.clone() }
     a.scene_now[0].say = if first.len() > 0 { move first } else { [g.tell(m.1.stages[i].text)] }
     a.scene_now[0].since = a.clock
@@ -116,13 +144,13 @@ fn App.relate(mut a: App, move first: Vec<bnd.book.Words>) {
 /// Landscape and figures of the scene.
 fn App.paint(mut a: App) {
     if a.poses.len() == 0 { for p in a.party() { a.poses.push(bnd.arena.figures(p.0)) } }
-    if a.mission() is .Some(m) { if m.0.scene is .Some(i) { a.view = bnd.vista.draw(m.1.stages[i].land, m.0.seed % 100000 + i) } }
+    if a.tale() is .Some(m) { if m.0.scene is .Some(i) { a.view = bnd.vista.draw(m.1.stages[i].land, m.0.seed % 100000 + i) } }
 }
 
 /// Consequences of an attempt in a mission.
 fn App.outcome(mut a: App, e: bnd.tale.Deed, w: Way, made: bool) {
     if e.id == bnd.quest.RETURN { a.retreat(false); return }
-    let .Some(m) = a.mission() else { a.retreat(false); return }
+    let .Some(m) = a.tale() else { a.retreat(false); return }
     let .Some(now) = m.0.scene else { return }
     let say: Vec<bnd.book.Words> = []
     let line = if made { e.win.clone() } else { e.lose.clone() }
@@ -180,7 +208,9 @@ fn App.pause(mut a: App, move say: Vec<bnd.book.Words>, next: Then) {
 fn App.follow(mut a: App, next: Then) {
     match next {
         .Next(i) => {
-            if a.mission() is .Some(m) {
+            // Days go by between the scenes of a journey.
+            if a.trip().is_some() { a.camp() }
+            if a.tale() is .Some(m) {
                 let q = m.0
                 q.scene = .Some(i)
                 q.spent = []
@@ -197,37 +227,41 @@ fn App.follow(mut a: App, next: Then) {
 
 /// Back to town with the mission still pending. After a lost or abandoned fight the option can be tried again.
 fn App.retreat(mut a: App, beaten: bool) {
+    let trip = a.trip().is_some()
     a.call_off(beaten)
     a.home_again()
+    if trip { a.note = "DE VUELTA DONDE EMPEZASTE" }
 }
 
 fn App.call_off(mut a: App, beaten: bool) {
+    a.view = []
+    a.band = []
+    if a.trip().is_some() { let r = a.roam(); r.trip = .None; a.save.roam = .Some(move r); a.leg = []; a.unsaved = true; return }
     if a.save.quest.clone() is .Some(q) {
         q.out = false
         if beaten { let _ = q.spent.pop() ?? "" }
         a.keep_quest(move q)
     }
-    a.view = []
-    a.band = []
 }
 
 /// The mission ends: reward and reputation, or nothing.
 fn App.conclude(mut a: App, good: bool) {
     let l = a.options.lang
+    if a.trip().is_some() { a.arrive(); return }
     let .Some(m) = a.mission() else { a.save.quest = .None; a.home_again(); return }
     let p = m.1
     let r = a.record()
     let lines: Vec<(str, u32)> = [(p.title.get(l), bnd.render.INK)]
     if good {
         r.done.push(p.name.clone())
-        r.fame[bnd.quest.guild_index(p.guild)] += 1
+        r.credit(a.abroad(), bnd.quest.guild_index(p.guild))
         for t in a.learned(bnd.quest.xp(p) / a.party().len()) { lines.push(t.clone()) }
         let gold = a.share(p.pay * bnd.coin.SILVER)
         a.earn(a.mint(), gold)
         lines.push(("+${a.money(gold, a.mint())}", bnd.render.GOLD))
         // Special jobs also pay with something worth keeping.
         if p.desk > 0 { let found = a.find(m.0.seed, 2); lines.push(a.gain(found)) }
-        lines.push(("${l.t("MISIONES CUMPLIDAS PARA ESTE GREMIO")}: ${r.fame[bnd.quest.guild_index(p.guild)]}", bnd.render.GREEN))
+        lines.push(("${l.t("MISIONES CUMPLIDAS PARA ESTE GREMIO")}: ${r.known(a.abroad())[bnd.quest.guild_index(p.guild)]}", bnd.render.GREEN))
     } else {
         // Everyday jobs are always needed again.
         if p.group != "basic" { r.lost.push(p.name.clone()) }
@@ -258,8 +292,8 @@ fn App.show_quest(a: App, mut px: [u32]) {
             let (x, y): (i64, i64) = if a.poses.len() == 1 { (352, 150) } else if k == 0 { (326, 152) } else { (404, 142) }
             if a.poses[k].len() > 0 { bnd.arena.paste(mut px, a.poses[k][0], x, y, false, 0.0, false) }
         }
-        if a.mission() is .Some(m) {
-            let name = m.1.title.get(l)
+        if a.tale() is .Some(m) {
+            let name = if a.trip().is_some() { a.progress() } else { m.1.title.get(l) }
             bnd.render.fill(mut px, 4, 4, 16 + bnd.render.width(name), 18, bnd.render.NIGHT)
             bnd.render.text(mut px, name, 10, 8, bnd.render.INK)
         }
