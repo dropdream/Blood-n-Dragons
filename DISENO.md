@@ -1,0 +1,210 @@
+# Blood-n-Dragons: documento de diseño (v0.1)
+
+Marcas usadas: **[Pedido]** lo definiste tú · **[Propuesta]** lo propongo yo y puedes cambiarlo.
+
+## 1. Visión
+
+- **[Pedido]** RPG de fantasía inspirado en Dungeons & Dragons, con mundo procedural y libertad total como principio central.
+- **[Pedido]** Se juega en local. Más adelante, multijugador en el que el PC de un jugador hostea y guarda la partida.
+- **[Pedido]** La partida siempre comienza en un pueblo pequeño.
+- **[Pedido]** Combate por turnos inspirado en Final Fantasy y Chrono Trigger: grupo frente a enemigos, con menú de acciones, sin cuadrícula táctica. Usa **barra de tiempo**: cada personaje actúa cuando se llena la suya, y varios listos a la vez pueden lanzar **ataques combinados**.
+- **[Pedido]** Cámara isométrica.
+- **[Pedido]** Muerte permanente opcional, elegida al crear la partida.
+- **[Pedido]** De 1 a 6 jugadores por partida.
+- **[Propuesta]** Exploración libre fuera de combate.
+
+## 2. Estilo visual
+
+La referencia no es exactamente 16-bit: es **tramado (dithering) casi monocromo**, con puntos blancos sobre negro y un color de acento.
+
+**[Propuesta]** Reglas:
+
+- Fondo casi negro, luz representada por densidad de puntos y grises solo para la interfaz.
+- Rojo reservado para lo importante: objetivo, peligro, selección, sangre.
+- Tipografía monoespaciada y etiquetas unidas con líneas finas, como en la referencia.
+- Render a baja resolución interna, escalado en múltiplos enteros para que el punto quede nítido.
+- El mapa del mundo se muestra como un planeta tramado, con naciones y mazmorras señaladas.
+
+El juego calcula una imagen en grises y le aplica el tramado al final. Así, un mismo sistema sirve para planeta, pueblos, mazmorras y retratos.
+
+## 3. Generación del mundo
+
+**[Pedido]** El jugador elige la cantidad de continentes y el rango de naciones; el mundo incluye mazmorras y aventuras.
+
+**[Propuesta]** Todo parte de una semilla. Orden de generación:
+
+1. Continentes, relieve, clima, ríos y biomas.
+2. Naciones y fronteras, respetando montañas y ríos.
+3. Gobierno, división política y religión.
+4. Asentamientos y caminos.
+5. Recursos y comercio.
+6. Facciones, conflictos y monstruos.
+7. Mazmorras y aventuras.
+8. Pueblo inicial: pequeño, con trabajo para los tres gremios y una mazmorra fácil cerca.
+
+Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla. El guardado contiene la semilla, la versión del generador y los cambios hechos por los jugadores.
+
+### Asentamientos [Pedido]
+
+Aldea → poblado pequeño → poblado mediano → ciudad pequeña → ciudad mediana → metrópolis.
+
+El tamaño determina qué gremios, mercado, templos y edificios existen.
+
+### Gobiernos [Pedido]
+
+| Tipo | Autoridad | División |
+|---|---|---|
+| Reino | Rey o reina | Nobleza alta, media y baja; cada casa controla un grupo de ciudades |
+| República senatorial | Senado | Provincias con senadores |
+| República ministerial | Primer ministro | Distritos con representantes |
+
+La correspondencia de la división republicana (provincias y distritos) es **[Propuesta]**.
+
+### Religiones
+
+**[Pedido]** Tres religiones principales, inspiradas en el cristianismo, el islam y el taoísmo/budismo. **[Propuesta]** Nombres e ideas originales:
+
+| Religión | Inspiración | Idea central | Organización |
+|---|---|---|---|
+| **La Iglesia del Alba Redentora** | Cristianismo | Redención, compasión y sacrificio | Catedrales, órdenes y clero jerárquico |
+| **El Sendero de Nahar** | Islam | Un único creador, disciplina, caridad y peregrinación | Casas de oración y eruditos, sin jerarquía central |
+| **La Vía del Río Quieto** | Taoísmo/budismo | Equilibrio, desapego y armonía | Monasterios y maestros errantes |
+
+Ninguna es «la mala»: todas tienen gente virtuosa, corrupta y corriente.
+
+## 4. Personajes
+
+**[Pedido]** Cualquier raza puede elegir cualquier clase. El juego avisa si la combinación es difícil, pero nunca la bloquea.
+
+### Razas
+
+Las bonificaciones provienen del SRD de 2014, consultado en [dnd5eapi.co](https://www.dnd5eapi.co/api/2014/races). Los **contras son [Propuesta]**, porque en el SRD casi no hay penalizaciones.
+
+| Raza | Bonificación | Pros | Contra propuesto |
+|---|---|---|---|
+| Humano | +1 a todo | Versátil | Sin visión en la oscuridad ni rasgo especial |
+| Elfo | +2 DES | Visión en la oscuridad, sentidos agudos | Menos vida máxima |
+| Enano | +2 CON | Visión en la oscuridad, resiste veneno | Más lento |
+| Mediano | +2 DES | Suerte, valentía, agilidad | Lento; no maneja bien armas pesadas |
+| Gnomo | +2 INT | Visión en la oscuridad, resiste magia mental | Lento; poca capacidad de carga |
+| Semielfo | +2 CAR, +1 a otras dos | Social y flexible | Reputación inicial menor en naciones cerradas |
+| Semiorco | +2 FUE, +1 CON | Golpes brutales, resiste caer a 0 de vida | Peores precios y trato inicial |
+| Dracónido | +2 FUE, +1 CAR | Aliento y resistencia elemental | Sin visión en la oscuridad; armaduras más caras |
+| Tiflin | +2 CAR, +1 INT | Resiste fuego, magia innata | Desconfianza religiosa inicial |
+
+El SRD 5.2 sustituye semielfo y semiorco por orco y goliat, que pueden añadirse después.
+
+### Clases
+
+Datos del [SRD de 2014](https://www.dnd5eapi.co/api/2014/classes). Los papeles son un resumen propio.
+
+| Clase | Dado de vida | Atributos clave | Papel |
+|---|---|---|---|
+| Bárbaro | d12 | FUE | Daño cuerpo a cuerpo y aguante |
+| Guerrero | d10 | FUE o DES | Combatiente versátil |
+| Paladín | d10 | FUE, CAR | Guerrero sagrado |
+| Explorador | d10 | DES, SAB | Rastreo y naturaleza |
+| Bardo | d8 | CAR | Apoyo y trato social |
+| Clérigo | d8 | SAB | Curación y magia divina |
+| Druida | d8 | SAB | Magia natural |
+| Monje | d8 | DES, SAB | Combate sin armas |
+| Pícaro | d8 | DES | Sigilo y habilidades |
+| Brujo | d8 | CAR | Magia por pacto |
+| Hechicero | d6 | CAR | Magia innata |
+| Mago | d6 | INT | Magia estudiada |
+
+## 5. Gremios
+
+**[Pedido]** Tres oficios, cada uno con reputación por nación. Todos pueden explorar mazmorras por su cuenta.
+
+| Nivel | Aventureros | Mercenarios | Comerciantes [Propuesta] |
+|---|---|---|---|
+| 1 | F | Roca | Buhonero |
+| 2 | E | Cobre | Tendero |
+| 3 | D | Hierro | Mercader |
+| 4 | C | Plata | Negociante |
+| 5 | B | Oro | Magnate |
+| 6 | A | Adamantio | Príncipe mercante |
+
+Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedios, **[Propuesta]**.
+
+- **Aventureros:** limpiar de monstruos las afueras, buscar tesoros y recolectar recursos para poblados pequeños.
+- **Mercenarios:** escoltar comerciantes y defender pueblos y ciudades de facciones o criaturas.
+- **Comerciantes:** recolectar materiales, vender en el mercado central y comprar edificios mayores para sus tiendas.
+
+**[Propuesta]** Conexiones y reglas:
+
+- Los oficios se alimentan entre sí: una caravana de un comerciante genera una escolta para mercenarios, y un camino infestado genera un encargo para aventureros.
+- El rango es personal y vale en todo el mundo; la reputación es distinta en cada nación.
+- Los comerciantes ascienden por volumen comercial, propiedades y contratos cumplidos, no por combate.
+- En un grupo, cada jugador puede pertenecer a un gremio distinto.
+
+## 6. Multijugador
+
+**[Pedido]** Sin servidor dedicado: un PC hostea y guarda.
+
+**[Propuesta]** El juego local usa desde el primer día la misma estructura: la interfaz envía *acciones*, la simulación las valida y devuelve *eventos*. Así, el multijugador cambia el transporte, no las reglas.
+
+- El host tiene la única versión válida del mundo, tira los dados y guarda.
+- Primero, red local. Por internet hará falta abrir un puerto o usar una VPN tipo Tailscale: sin ningún servidor, no siempre se puede conectar directamente.
+
+## 7. Tecnología: Blood
+
+Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a código nativo y a WebAssembly y usa licencia MIT.
+
+**A favor:** es nativo en Windows, puede llamar a bibliotecas de C y documenta archivos y TCP.
+
+**Riesgos:**
+
+- Está en **pre-alpha temprana**, con cambios incompatibles entre versiones. Hay que fijar una versión.
+- Su soporte para Windows es **experimental**.
+- No encontramos motor de juegos, ejemplo 2D ni prueba de que funcione con SDL o raylib.
+- La biblioteca estándar incluye azar con semilla (`std.rand.seeded`), pero usamos uno propio para que una actualización de Blood no cambie los mundos guardados.
+
+**[Propuesta]** Arquitectura:
+
+- `sim`: reglas, mundo, personajes y gremios. Blood puro, sin gráficos.
+- `render`: escena en grises y tramado.
+- `platform`: ventana, teclado y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
+- `net`: más adelante.
+
+**Prueba de viabilidad: superada el 1 de enero de 2027** con Blood 0.0.30 en Windows 11. Abre una ventana, dibuja el planeta tramado a partir de una semilla, lee el teclado, guarda y recupera la partida. La ventana usa un archivo propio en C (`platform/window_win.c`), sin raylib. Faltan por probar sonido y red.
+
+## 8. Etapas
+
+1. **Viabilidad:** superada.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable.
+3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado.
+4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
+5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
+6. **Mundo vivo:** política, religión, reputación y conflictos.
+7. **Multijugador:** red local y después internet.
+
+## 9. Licencia del contenido
+
+Las reglas del SRD 5.1 y 5.2 se publican con [CC-BY-4.0](https://www.dndbeyond.com/srd), que exige atribución. Falta copiar el texto exacto de atribución desde el SRD antes de distribuir el juego. Usaremos solo contenido del SRD o propio, sin la marca «Dungeons & Dragons».
+
+## 10. Música
+
+Se necesita música distinta para pueblo, exploración, mazmorra, combate, jefe y victoria. Fuentes revisadas el 1 de enero de 2027:
+
+| Fuente | Licencia que declara | Crédito | Uso previsto |
+|---|---|---|---|
+| [HydroGene, 28 temas 16-bit](https://hydrogene.itch.io/high-quality-16-bit-music) | CC0 | No exige | Base principal |
+| [Tallbeard, Music Loop Bundle](https://tallbeard.itch.io/music-loop-bundle) | CC0 | No exige | Complemento chiptune |
+| [xDeviruchi, 22 temas 16-bit](https://xdeviruchi.itch.io/16-bit-fantasy-adventure-music-pack) | Propia: permite uso comercial, prohíbe redistribuir | No exige | Reserva; no subir los archivos a un repositorio público |
+| [alkakrab, jefes](https://alkakrab.itch.io/fantasy-boss-battle-music-pack-vol-2) | Sin licencia formal; declara uso comercial gratis | No lo indica | Reserva; pedir confirmación escrita |
+| [Scott Buckley](https://www.scottbuckley.com.au/library/) | CC BY 4.0 | **Obligatorio** | Escenas orquestales |
+| [Kevin MacLeod](https://incompetech.com/music/royalty-free/faq.html) | CC BY 4.0 | **Obligatorio** | Reserva |
+
+Por cada tema que entre al juego se guardarán autor, enlace, licencia y fecha de descarga en `CREDITOS.md`.
+
+## 11. Créditos
+
+- **[Pedido]** El juego tendrá una ventana de créditos con todo lo que usemos: música, reglas, herramientas y cualquier otro recurso.
+- **[Pedido]** Si el proyecto se publica en GitHub, incluirá a quienes colaboren.
+- **[Propuesta]** `CREDITOS.md` es la fuente única: la ventana del juego y el repositorio muestran lo mismo. Nada entra al juego sin su línea ahí.
+
+## 12. Decisiones abiertas
+
+- ¿La barra de tiempo se detiene mientras se elige una acción? Propuesta: configurable por el anfitrión; en multijugador, sin pausa por defecto.
