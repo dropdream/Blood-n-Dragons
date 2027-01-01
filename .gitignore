@@ -4,3 +4,6 @@
 partida.json
 partidas/
 opciones.json
+
+# Story notes, kept private.
+/LORE*.md
