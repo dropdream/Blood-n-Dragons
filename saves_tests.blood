@@ -1,6 +1,6 @@
 namespace bnd.saves
 
-test "guardar y cargar conserva la partida" {
+test "saving and loading preserves the game" {
     provide { std.sys.MemFs } {
         assert load(0).is_none()
         let s = Save {
@@ -18,13 +18,13 @@ test "guardar y cargar conserva la partida" {
         }
         store(0, s)?
         assert load(0) == Option.Some(s.clone())
-        // De un generador anterior saldría otro mundo: no se abre.
+        // An older generator would produce a different world: it is not opened.
         store(0, Save { generator: 1, ..s.clone() })?
         assert load(0).is_none()
     }
 }
 
-test "se abren las partidas guardadas antes de que hubiera personajes" {
+test "saves from before there were characters can be opened" {
     provide { std.sys.MemFs } {
         std.sys.write_text("partida.json", r#"{"generator":3,"setup":{"seed":1,"continents":5,"min_nations":6,"max_nations":12},"camera":{"yaw":-2.4,"pitch":0.1,"zoom":0},"nation":8,"town":220}"#)?
         let s = load(0)
@@ -33,7 +33,7 @@ test "se abren las partidas guardadas antes de que hubiera personajes" {
     }
 }
 
-test "cada partida nueva ocupa una ranura libre y nunca pisa otra" {
+test "each new game takes a free slot and never overwrites another" {
     provide { std.sys.MemFs } {
         let s = Save {
             generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None
@@ -42,7 +42,7 @@ test "cada partida nueva ocupa una ranura libre y nunca pisa otra" {
         }
         assert free_slot() == Option.Some(1)
         store(1, s)?
-        // Un archivo dañado se lista, no se abre y conserva su sitio.
+        // A damaged file is listed, not opened, and keeps its place.
         std.sys.write_text("partidas/partida-2.json", "{roto")?
         assert free_slot() == Option.Some(3)
         let all = list()

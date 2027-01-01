@@ -4,7 +4,7 @@ fn make(r: Race, c: Calling) -> Hero {
     Hero { name: "ÑUÑO", race: r, calling: c, level: 1, base: advised(c), extra: if r == Race.HalfElf { [DEX, CON] } else { [] }, look: dress(natural(Hero.new().look, r), c) }
 }
 
-test "las 108 combinaciones son válidas" {
+test "all 108 combinations are valid" {
     let n: u64 = 0
     for r in races() {
         for c in callings() {
@@ -18,7 +18,7 @@ test "las 108 combinaciones son válidas" {
     assert n == 108
 }
 
-test "las cuentas coinciden con las reglas" {
+test "the counts match the rules" {
     let h = make(.Dwarf, .Barbarian)
     assert h.total(CON) == 16
     assert h.life() == 15
@@ -30,14 +30,14 @@ test "las cuentas coinciden con las reglas" {
     assert Hero { level: 2, ..make(.Dwarf, .Barbarian) }.life() == 25
 }
 
-test "el encaje avisa pero no bloquea" {
+test "the fit warns but does not block" {
     assert make(.Halfling, .Rogue).fit() == Fit.Good
     assert make(.Human, .Wizard).fit() == Fit.Fair
     assert make(.Gnome, .Barbarian).fit() == Fit.Hard
     assert make(.Gnome, .Barbarian).valid()
 }
 
-test "se rechazan fichas imposibles" {
+test "impossible sheets are rejected" {
     let h = make(.Human, .Fighter)
     assert !Hero { base: [15, 15, 15, 15, 15, 15], ..h.clone() }.valid()
     assert !Hero { base: [20, 8, 8, 8, 8, 8], ..h.clone() }.valid()
@@ -47,7 +47,7 @@ test "se rechazan fichas imposibles" {
     assert !Hero { extra: [1, 1], ..make(.HalfElf, .Bard) }.valid()
 }
 
-test "los nombres admiten eñes y tildes" {
+test "names allow ñ and accented letters" {
     assert letter(0xF1) == Option.Some("Ñ")
     assert letter(0xE1) == Option.Some("Á")
     assert letter(122) == Option.Some("Z")

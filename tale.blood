@@ -1,0 +1,353 @@
+/// The crypt narrator: composes each scene from pieces and says what the party can attempt and what consequences it has.
+/// To add content just write more pieces; it does not draw or change the game.
+namespace bnd.tale
+
+/// Consequence of an attempt. The figures are the sides of the die rolled.
+@derive(Copy, Eq, Show) pub enum Effect {
+    Gold(u64), Hurt(u64), Fact(u64), Reveal, Clue, Heal, Potion, Noise
+    /// Combat starts. `Mine`: the party surprises; `Theirs`: it is surprised; `Wound`: they start wounded; `Fewer`: one less.
+    Fight, Mine, Theirs, Wound, Fewer
+    /// The monster group stops being a problem without a fight.
+    Clear
+    /// Opens the chest; `Smash` breaks the potions.
+    Open, Smash
+    Go, Leave
+}
+
+/// No roll.
+pub const FREE: u64 = 9
+pub const ANY: u64 = 9
+pub const NOWHERE: u64 = 99
+
+/// Facts remembered from one room to another.
+pub const BELL: u64 = 1
+pub const DRY: u64 = 2
+pub const OIL: u64 = 3
+pub const SPORE: u64 = 4
+
+/// Something the party can attempt. `{}` is whoever rolls.
+pub struct Deed {
+    id: u64, label: str
+    /// Attribute and difficulty, or `FREE`.
+    stat: u64, need: i64
+    win: str, lose: str
+    gain: Vec<Effect>, loss: Vec<Effect>
+    /// Only character who can do it, or `ANY`; `edge` gives them advantage.
+    who: u64, edge: bool
+    /// Tile they go to before attempting it.
+    at: Option<(u64, u64)>
+    /// Destination room, or `NOWHERE`.
+    to: u64
+}
+
+fn deed(id: u64, label: str, stat: u64, need: i64, win: str, lose: str, move gain: Vec<Effect>, move loss: Vec<Effect>) -> Deed {
+    Deed { id, label: label.clone(), stat, need, win: win.clone(), lose: lose.clone(), gain, loss, who: ANY, edge: false, at: .None, to: NOWHERE }
+}
+
+fn free(id: u64, label: str, win: str, move gain: Vec<Effect>) -> Deed { deed(id, label, FREE, 0, win, "", move gain, []) }
+
+/// What the game remembers of the adventure.
+@derive(std.Json, Eq, Show) pub struct Saga {
+    room: u64, from: u64
+    been: Vec<u64>
+    /// Spent attempts: room times a thousand plus the piece.
+    tried: Vec<u64>
+    /// Rooms already waiting for the party and rooms whose dweller is known.
+    alert: Vec<u64>, known: Vec<u64>
+    facts: Vec<u64>
+    clue: bool
+    rests: u64
+}
+
+pub fn Saga.new(first: u64) -> Saga { Saga { room: first, from: first, been: [first], tried: [], alert: [], known: [], facts: [], clue: false, rests: 0 } }
+
+pub fn Saga.valid(s: Saga) -> bool {
+    if s.room > 8 || s.from > 8 { return false }
+    for list in [s.been.clone(), s.alert.clone(), s.known.clone()] { for i in list { if i > 8 { return false } } }
+    true
+}
+
+/// The plot of a crypt: why the Digger digs, what each room is and how its inhabitants are.
+pub struct Plot { story: u64, place: Vec<u64>, mood: Vec<u64>, shade: Vec<u64>, rocks: Vec<u64> }
+
+pub const STORIES: u64 = 4
+pub const PLACES: u64 = 10
+pub const MOODS: u64 = 5
+const SHADES: u64 = 8
+
+pub fn Plot.new(c: bnd.crypt.Crypt, seed: u64) -> Plot {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(seed) ^ 0x7A1E)
+    let p = Plot { story: r.pick(STORIES), place: [], mood: [], shade: [], rocks: [] }
+    let left: Vec<u64> = []
+    for i in 0..PLACES { left.push(i) }
+    // The quiet room always holds a clue: the columbarium or the archive.
+    let hint: u64 = if r.pick(2) == 0 { 2 } else { 9 }
+    left.retain() { x => x != hint }
+    for i in 0..c.rooms.len() {
+        let k = r.pick(left.len())
+        let own = left[k]
+        if i != c.first && i != c.last && c.pack(i).is_none() { p.place.push(hint) }
+        else { p.place.push(own); left.retain() { x => x != own } }
+        p.mood.push(r.pick(MOODS))
+        p.shade.push(r.pick(SHADES))
+    }
+    for _ in c.doors { p.rocks.push(r.pick(8)) }
+    p
+}
+
+/// What each place is like.
+fn place_text(p: u64) -> str {
+    match p {
+        0 => "Los huesos llenan las paredes hasta el techo, ordenados por tamaño."
+        1 => "Un altar partido mira hacia una campana sin cuerda."
+        2 => "Cientos de nichos guardan urnas, cada una con su nombre."
+        3 => "El agua negra cubre media sala y no refleja la antorcha."
+        4 => "Hay frascos, vendas y una mesa con correas de cuero."
+        5 => "El techo se vino abajo hace años, y la tierra sigue cayendo."
+        6 => "Quedan lanzas oxidadas, un banco y una partida de dados a medias."
+        7 => "Unos espejos de cobre repiten la luz hasta marear."
+        8 => "Hongos pálidos crecen sobre la piedra y respiran a la vez."
+        _ => "Los libros de la cripta se pudren en sus estantes."
+    }
+}
+
+fn shade_text(s: u64) -> str {
+    match s {
+        0 => "El aire huele a tierra removida.", 1 => "El techo gotea, y el eco repite cada gota.", 2 => "Hace más frío que en el pasillo."
+        3 => "Un polvo fino cubre el suelo, y hay huellas en él.", 4 => "Las raíces han partido las losas.", 5 => "Alguien apagó aquí una vela hace poco."
+        6 => "El silencio pesa más que la piedra.", _ => "La llama de la antorcha se inclina, aunque no hay viento."
+    }
+}
+
+fn beast_text(b: bnd.crypt.Beast, s: u64) -> str {
+    match b {
+        .Rat => if s % 2 == 0 { "Se oyen dientes contra el hueso: aquí anidan las ratas gigantes." } else { "Algo peludo y gordo corre pegado a la pared." }
+        .Skeleton => if s % 2 == 0 { "Un montón de huesos se levanta despacio, como si recordara cómo." } else { "Un esqueleto con escudo monta guardia desde hace siglos." }
+        .Spider => if s % 2 == 0 { "Hilos gruesos cruzan la sala, y en ellos se mueve una araña de tumba." } else { "Del techo cuelgan capullos del tamaño de una persona." }
+        .Ghoul => if s % 2 == 0 { "Un necrófago come de espaldas a la puerta." } else { "Huele a carne vieja. Unos ojos rojos parpadean en el rincón." }
+        .Digger => "El Cavador hunde la pala una y otra vez. Busca algo entre las tumbas."
+    }
+}
+
+fn mood_text(m: u64) -> str {
+    match m {
+        0 => "La sala duerme, o lo finge.", 1 => "Se oye masticar los restos de otro aventurero.", 2 => "Al menor ruido, algo levanta la cabeza."
+        3 => "Hay una pelea por un hueso, y nadie mira la puerta.", _ => "Algo vigila la entrada sin parpadear."
+    }
+}
+
+/// First hint of the story, at the foot of the stairs.
+fn omen(s: u64) -> str {
+    match s {
+        0 => "En el primer escalón alguien dejó un zapato de niña.", 1 => "Del techo cuelga una cadena sin campana."
+        2 => "Junto a la escalera hay una lápida sin nombre.", _ => "En la pared hay marcas de uñas."
+    }
+}
+
+fn clue_text(s: u64) -> str {
+    match s {
+        0 => "{} encuentra un nombre repetido tres veces: Alma, hija del enterrador."
+        1 => "Una nota acusa al enterrador de robar la campana de plata. {} lee al margen, con otra letra: «Fue el prior»."
+        2 => "{} encuentra al enterrador entre los muertos, con fecha de hace cien años."
+        _ => "{} hace cuentas: tres hermanos bajaron a la cripta, y solo se enterró a dos."
+    }
+}
+
+/// What the Digger answers to whoever speaks to him, with the clue and without it.
+fn plea(s: u64, clue: bool) -> str {
+    if clue { match s {
+        0 => "«Alma», repite el Cavador. Suelta la pala y se sienta a llorar junto a la tumba abierta."
+        1 => "«Fue el prior», oye el Cavador. Se ríe, se quita la capucha y deja la pala en el suelo."
+        2 => "El Cavador oye su propio nombre, asiente y se tumba en la fosa que estaba cavando."
+        _ => "«Tu hermano salió vivo», oye el Cavador. Cae la pala, y con ella cien años de ruido."
+    } } else { match s {
+        0 => "«Busco a mi hija», dice, y la pala le tiembla en las manos."
+        1 => "«Yo no la robé», murmura, y baja la guardia."
+        2 => "«Solo me falta una tumba», dice, sin saber para quién."
+        _ => "«Todavía los oigo golpear», dice, y se tapa los oídos."
+    } }
+}
+
+/// What each place offers when it is calm.
+pub fn place_deeds(p: u64, story: u64) -> Vec<Deed> {
+    match p {
+        0 => [deed(10, "BUSCAR ENTRE LOS HUESOS", bnd.hero.WIS, 12, "Entre los huesos, {} encuentra una bolsa que nadie reclamó.", "La pila se vence con estruendo sobre {}.", [.Gold(12)], [.Hurt(4), .Noise])]
+        1 => [
+            deed(11, "TOCAR LA CAMPANA", bnd.hero.STR, 10, "La campana suena limpia. En toda la cripta, los muertos se paran a escuchar.", "La campana cae y rueda. Ya saben que hay alguien aquí.", [.Fact(BELL)], [.Noise])
+            deed(12, "REZAR ANTE EL ALTAR", bnd.hero.WIS, 12, "Una luz tibia sale del altar y cierra las heridas.", "El altar no responde a {}.", [.Heal], [])
+        ]
+        2 => [deed(13, "LEER LOS NOMBRES", bnd.hero.INT, 12, clue_text(story), "Los nombres se deshacen bajo los dedos de {}.", [.Clue], [])]
+        3 => [deed(14, "ABRIR EL DESAGÜE", bnd.hero.STR, 13, "El agua baja con un gemido y descubre unas monedas. En toda la cripta, el aire se vuelve seco.", "El desagüe escupe agua helada y piedras sobre {}.", [.Fact(DRY), .Gold(8)], [.Hurt(4)])]
+        4 => [
+            deed(15, "MEZCLAR LOS FRASCOS", bnd.hero.INT, 13, "{} acierta con la mezcla: huele a menta y cierra un corte al momento.", "El frasco estalla en las manos de {}.", [.Potion], [.Hurt(6)])
+            free(16, "GUARDAR LA GRASA", "{} llena un odre con grasa de embalsamar. Arde muy bien.", [.Fact(OIL)])
+        ]
+        5 => [deed(17, "CAVAR ENTRE LAS PIEDRAS", bnd.hero.STR, 12, "Bajo la última piedra, {} encuentra lo que alguien quiso salvar.", "El techo suelta otra carga sobre {}.", [.Gold(12)], [.Hurt(6), .Noise])]
+        6 => [deed(18, "TERMINAR LA PARTIDA", bnd.hero.CHA, 12, "Una mano invisible empuja sus monedas hacia {}.", "Los dados ruedan solos. Un frío le atraviesa el pecho a {}.", [.Gold(10)], [.Hurt(4)])]
+        7 => [deed(19, "SEGUIR LOS REFLEJOS", bnd.hero.INT, 11, "{} ve en el cobre lo que hay en las salas vecinas.", "{} pierde la cuenta de los reflejos.", [.Reveal], [])]
+        8 => [
+            deed(20, "PROBAR UN HONGO", bnd.hero.CON, 13, "El hongo sabe a pan. El cansancio se va.", "El hongo le quema la garganta a {}.", [.Heal], [.Hurt(6)])
+            deed(21, "GUARDAR ESPORAS", bnd.hero.WIS, 11, "{} llena una bolsa de esporas. Huelen a carne cruda.", "Los hongos tosen a la vez sobre {}.", [.Fact(SPORE)], [.Hurt(4)])
+        ]
+        _ => [deed(22, "BUSCAR EL REGISTRO", bnd.hero.INT, 12, clue_text(story), "Falta una página. {} no logra saber cuál.", [.Clue], [])]
+    }
+}
+
+/// Fact that makes the ruse against each monster easier.
+fn help(b: bnd.crypt.Beast) -> (u64, str) {
+    match b {
+        .Rat => (OIL, "La grasa del taller prenderá enseguida."), .Skeleton => (BELL, "Los muertos todavía escuchan la campana.")
+        .Spider => (DRY, "Sin humedad, los hilos arderán como paja."), .Ghoul => (SPORE, "Las esporas huelen justo a lo que come."), .Digger => (0, "")
+    }
+}
+
+/// Own ruse of each monster.
+fn trick(b: bnd.crypt.Beast, story: u64, s: Saga) -> Deed {
+    let ease: i64 = if s.facts.contains(help(b).0) { 4 } else { 0 }
+    match b {
+        .Rat => deed(30, "ESPANTARLAS CON FUEGO", bnd.hero.WIS, 12 - ease, "{} agita la antorcha, y las ratas se pierden por una grieta.", "{} se acerca demasiado, y las ratas saltan.", [.Clear], [.Theirs, .Fight])
+        .Skeleton => deed(31, "MANDARLES DESCANSAR", bnd.hero.WIS, 14 - ease, "Los huesos escuchan a {} y se deshacen en polvo.", "Los muertos no obedecen a {}.", [.Fewer, .Fight], [.Theirs, .Fight])
+        .Spider => deed(32, "QUEMAR LAS TELAS", bnd.hero.INT, 13 - ease, "{} prende los hilos, y el fuego corre por toda la sala.", "El fuego no agarra, y los hilos avisan a la araña.", [.Wound, .Fight], [.Theirs, .Fight])
+        .Ghoul => deed(33, "TENTARLO CON UN CEBO", bnd.hero.CHA, 13 - ease, "El necrófago sigue el cebo y le da la espalda a {}.", "El necrófago huele el engaño de {}.", [.Mine, .Wound, .Fight], [.Theirs, .Fight])
+        .Digger => if s.clue { deed(34, "DECIRLE LA VERDAD", bnd.hero.CHA, 11, plea(story, true), "«¡Mentira!», grita el Cavador, y levanta la pala.", [.Clear], [.Theirs, .Fight]) }
+            else { deed(35, "PREGUNTARLE QUÉ BUSCA", bnd.hero.CHA, 14, plea(story, false), "«¡Esta tumba es mía!», grita el Cavador, y levanta la pala.", [.Wound, .Fight], [.Theirs, .Fight]) }
+    }
+}
+
+/// What only each class can attempt. It costs one energy point and has advantage.
+pub fn gift(c: bnd.hero.Calling, who: u64) -> Deed {
+    let (label, stat, win): (str, u64, str) = match c {
+        .Barbarian => ("RUGIR COMO UNA BESTIA", bnd.hero.STR, "El rugido de {} deja la sala paralizada."), .Fighter => ("TOMAR LA MEJOR POSICIÓN", bnd.hero.STR, "{} elige el sitio exacto para el primer golpe.")
+        .Paladin => ("ALZAR EL SÍMBOLO SAGRADO", bnd.hero.CHA, "La luz del símbolo de {} ciega a toda la sala."), .Ranger => ("DISPARAR DESDE LEJOS", bnd.hero.DEX, "La flecha de {} llega antes que el ruido.")
+        .Bard => ("CANTAR PARA DISTRAER", bnd.hero.CHA, "Nadie en la sala puede dejar de escuchar a {}."), .Cleric => ("REZAR POR LOS MUERTOS", bnd.hero.WIS, "La oración de {} pesa como una losa sobre la sala.")
+        .Druid => ("LLAMAR A LAS RAÍCES", bnd.hero.WIS, "Las raíces salen del suelo y sujetan lo que encuentran."), .Monk => ("CRUZAR SIN PISAR EL SUELO", bnd.hero.DEX, "{} cruza por las paredes y cae detrás.")
+        .Rogue => ("GOLPEAR DESDE LA SOMBRA", bnd.hero.DEX, "Nadie ve a {} hasta que es tarde."), .Warlock => ("SUSURRAR EN LA OSCURIDAD", bnd.hero.CHA, "La voz de {} suena en todos los rincones a la vez.")
+        .Sorcerer => ("SOLTAR UNA CHISPA", bnd.hero.CHA, "La chispa de {} estalla en el centro de la sala."), .Wizard => ("TEJER UNA ILUSIÓN", bnd.hero.INT, "Toda la sala ataca a un {} que no existe.")
+    }
+    Deed { who, edge: true, ..deed(40 + who, label, stat, 13, win, "La idea de {} sale mal, y la sala entera se vuelve.", [.Mine, .Wound, .Fight], [.Theirs, .Fight]) }
+}
+
+fn compass(a: u64, b: u64) -> u64 { if b + 3 == a { 0 } else if b == a + 1 { 1 } else if b == a + 3 { 2 } else { 3 } }
+
+/// Exit to room `b`, with whatever is known about it.
+fn exit(c: bnd.crypt.Crypt, p: Plot, s: Saga, door: u64, b: u64, live: bool) -> Deed {
+    let d = compass(s.room, b)
+    let at: Option<(u64, u64)> = .Some(c.rooms[b].mid())
+    let rough = !s.been.contains(b)
+    if rough && p.rocks[door] == 0 {
+        let label = ["NORTE: APARTAR LAS PIEDRAS", "ESTE: APARTAR LAS PIEDRAS", "SUR: APARTAR LAS PIEDRAS", "OESTE: APARTAR LAS PIEDRAS"][d]
+        return Deed { to: b, at, ..deed(50 + d, label, bnd.hero.STR, 13, "{} abre paso sin hacer ruido.", "Las piedras caen sobre {}, y el ruido llega lejos.", [.Go], [.Hurt(4), .Noise, .Go]) }
+    }
+    if rough && p.rocks[door] == 1 {
+        let label = ["NORTE: PASAR ENTRE RAÍCES", "ESTE: PASAR ENTRE RAÍCES", "SUR: PASAR ENTRE RAÍCES", "OESTE: PASAR ENTRE RAÍCES"][d]
+        return Deed { to: b, at, ..deed(54 + d, label, bnd.hero.DEX, 12, "{} encuentra el hueco entre las raíces.", "Las raíces arañan a {} y crujen como huesos.", [.Go], [.Hurt(4), .Noise, .Go]) }
+    }
+    let label = if live && (s.known.contains(b) || s.been.contains(b)) { ["NORTE: HAY PELIGRO", "ESTE: HAY PELIGRO", "SUR: HAY PELIGRO", "OESTE: HAY PELIGRO"][d] }
+        else if s.been.contains(b) { ["NORTE: SALA YA VISTA", "ESTE: SALA YA VISTA", "SUR: SALA YA VISTA", "OESTE: SALA YA VISTA"][d] }
+        else if s.known.contains(b) { ["NORTE: PARECE TRANQUILO", "ESTE: PARECE TRANQUILO", "SUR: PARECE TRANQUILO", "OESTE: PARECE TRANQUILO"][d] }
+        else { ["SEGUIR HACIA EL NORTE", "SEGUIR HACIA EL ESTE", "SEGUIR HACIA EL SUR", "SEGUIR HACIA EL OESTE"][d] }
+    Deed { to: b, at, ..free(58 + d, label, "", [.Go]) }
+}
+
+/// Living monsters in the room.
+pub fn threat(c: bnd.crypt.Crypt, room: u64, done: Vec<u64>) -> Option<u64> {
+    if c.pack(room) is .Some(i) { if !done.contains(i) { return .Some(i) } }
+    .None
+}
+
+/// What the narrator tells on entering or looking again.
+pub fn describe(c: bnd.crypt.Crypt, p: Plot, s: Saga, d: bnd.party.Delve) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = s.room
+    let over = d.done.contains(c.packs.len() - 1)
+    if i == c.first {
+        out.push(if over { "La escalera sube hacia el pueblo. Ya no se oye cavar." } else { "La escalera sube hacia el pueblo. Abajo, a lo lejos, alguien cava." })
+        out.push(omen(p.story))
+        return out
+    }
+    if i == c.last { out.push("La sala más honda está llena de fosas abiertas.") } else { out.push(place_text(p.place[i])) }
+    if threat(c, i, d.done) is .Some(k) {
+        let b = c.packs[k].beasts[0]
+        out.push(beast_text(b, p.shade[i]))
+        if s.alert.contains(i) { out.push("Aquí ya esperan visita.") }
+        else if i != c.last { out.push(mood_text(mood(p, i, d.along))) }
+        if s.facts.contains(help(b).0) { out.push(help(b).1.clone()) }
+        if b == bnd.crypt.Beast.Digger && s.clue { out.push("Ahora sabes algo que él no sabe.") }
+    } else {
+        if i == c.last { out.push("La pala descansa contra la pared. Nadie volverá a cavar aquí.") } else { out.push(shade_text(p.shade[i])) }
+        if c.coffer(i) is .Some(q) { if !d.open.contains(q) { out.push("Junto a la pared hay un cofre cerrado.") } }
+    }
+    out
+}
+
+/// A fight needs two; when alone, the groups have a single monster.
+fn mood(p: Plot, room: u64, along: bool) -> u64 { if p.mood[room] == 3 && !along { 1 } else { p.mood[room] } }
+
+/// Everything the party can attempt now. It is never empty.
+pub fn deeds(c: bnd.crypt.Crypt, p: Plot, s: Saga, d: bnd.party.Delve, party: [bnd.hero.Hero], energy: [u64]) -> Vec<Deed> {
+    let all: Vec<Deed> = []
+    let i = s.room
+    if threat(c, i, d.done) is .Some(k) {
+        let b = c.packs[k].beasts[0]
+        all.push(free(1, "ATACAR DE FRENTE", "Se acabó el silencio.", [.Fight]))
+        if !s.alert.contains(i) {
+            let m = mood(p, i, d.along)
+            let need: i64 = if i == c.last { 13 } else { match m { 0 => 9, 1 | 3 => 11, 2 => 14, _ => 13 } }
+            all.push(deed(2, "ACERCARSE EN SILENCIO", bnd.hero.DEX, need, "{} avanza entre las sombras. Nadie se ha vuelto todavía.", "Una losa cruje bajo los pies de {}.", [.Mine, .Fight], [.Theirs, .Fight]))
+            if i != c.last && m == 3 { all.push(deed(3, "ESPERAR A QUE SE HIERAN", bnd.hero.WIS, 12, "{} espera. Cuando la pelea acaba, queda poco que vencer.", "La pelea se detiene de golpe. Todos miran a {}.", [.Wound, .Fight], [.Theirs, .Fight])) }
+            if i != c.last && (m == 2 || m == 4) { all.push(deed(4, "HACER RUIDO EN OTRA PARTE", bnd.hero.DEX, 12, "{} lanza una piedra, y todo mira hacia el lado equivocado.", "La piedra de {} rebota y vuelve a sus pies.", [.Mine, .Fight], [.Theirs, .Fight])) }
+        }
+        all.push(trick(b, p.story, s))
+        for j in 0..party.len() { if energy[j] > 0 { all.push(gift(party[j].calling, j)) } }
+        if s.from != i { all.push(Deed { to: s.from, at: .Some(c.rooms[s.from].mid()), ..free(5, "VOLVER ATRÁS", "", [.Go]) }) }
+    } else {
+        if c.coffer(i) is .Some(q) { if !d.open.contains(q) {
+            let at: Option<(u64, u64)> = .Some((c.chests[q].x, c.chests[q].y))
+            all.push(Deed { at, ..deed(6, "ABRIR LA CERRADURA", bnd.hero.DEX, 12, "{} abre el cofre sin un rasguño.", "Una aguja salta de la cerradura y hiere a {}, pero el cofre se abre.", [.Open], [.Hurt(6), .Open]) })
+            all.push(Deed { at, ..deed(7, "FORZAR EL COFRE", bnd.hero.STR, 12, "{} arranca la tapa de un tirón.", "La tapa cede de golpe, y algo se rompe dentro.", [.Open], [.Smash, .Noise]) })
+        } }
+        if i != c.first && i != c.last { for e in place_deeds(p.place[i], p.story) { all.push(e.clone()) } }
+        if c.fire(i) is .Some(at) { if s.rests < 2 && i != c.first { all.push(Deed { at: .Some(at), ..free(8, "DESCANSAR JUNTO AL FUEGO", "El fuego devuelve el calor a las manos. Por un rato, nadie habla.", [.Heal]) }) } }
+        for k in 0..c.doors.len() {
+            let (a, b) = c.doors[k]
+            if a == i { all.push(exit(c, p, s, k, b, threat(c, b, d.done).is_some())) }
+            if b == i { all.push(exit(c, p, s, k, a, threat(c, a, d.done).is_some())) }
+        }
+        if i == c.first { all.push(free(9, "SUBIR AL PUEBLO", "", [.Leave])) }
+    }
+    let out: Vec<Deed> = []
+    for e in all { if !s.tried.contains(i * 1000 + e.id) { out.push(e.clone()) } }
+    out
+}
+
+/// It is spent when attempted, whether it goes well or badly. Walking, fighting and opening the chest are not spent.
+pub fn once(e: Deed) -> bool { e.id >= 2 && e.id <= 4 || e.id == 8 || e.id >= 10 && e.id < 50 }
+
+/// A character's bonus: the attribute, and two more if it is one of theirs.
+pub fn bonus(h: bnd.hero.Hero, stat: u64) -> i64 {
+    let own = h.calling.info().keys.contains(stat)
+    bnd.hero.modifier(h.total(stat)) + (if own { 2 } else { 0 })
+}
+
+/// Roll for an attempt. With advantage two d20 are rolled and the best counts. A 20 always succeeds and a 1 always fails.
+pub fn attempt(h: bnd.hero.Hero, e: Deed, edge: bool, mut luck: bnd.sim.Rng) -> bnd.duel.Roll {
+    let (a, b) = (1 + luck.pick(20), 1 + luck.pick(20))
+    let d20 = if edge { std.num.max(a, b) } else { a }
+    let spare = if edge { std.num.min(a, b) } else { 0 }
+    let lucky = d20 == 1 && h.race == bnd.hero.Race.Halfling
+    if lucky { d20 = 1 + luck.pick(20) }
+    let plus = bonus(h, e.stat)
+    let made = d20 == 20 || d20 > 1 && d20.to_i64() + plus >= e.need
+    bnd.duel.Roll { kind: .Check, hero: true, d20, spare, bonus: plus, need: e.need, made, lucky, dice: [], force: 0, total: 0 }
+}
+
+/// Puts the name and the figure into an already translated text.
+pub fn fill(s: str, who: str, n: u64) -> str {
+    let out = ""
+    let i: u64 = 0
+    for part in s.split("{}") { if i > 0 { out.push(who) }; out.push(part); i += 1 }
+    let more = ""
+    let j: u64 = 0
+    for part in out.split("#") { if j > 0 { more.push("$n") }; more.push(part); j += 1 }
+    more
+}

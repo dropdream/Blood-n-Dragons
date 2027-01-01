@@ -1,12 +1,12 @@
-/// El juego visto desde fuera: qué pantalla hay abierta y qué hace cada tecla.
+/// The game seen from outside: which screen is open and what each key does.
 namespace bnd
 
 @derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Credits, Setup, Build, Map, Town, Plan, Card, Road, Crypt, Duel, Report }
 
-/// Trabajo lento que se hace después de avisar en pantalla.
+/// Slow work that is done after giving notice on screen.
 @derive(Copy, Eq, Show) enum Task { None, Create, Open(u64), Arrive, Brawl }
 
-/// Qué hace una fila del menú inicial.
+/// What a row of the start menu does.
 @derive(Copy, Eq) enum Choice { Back, New, Saves, Options, Credits, Quit }
 
 struct App {
@@ -16,51 +16,54 @@ struct App {
     setup: bnd.world.Setup
     game: Option<Session>
     save: bnd.saves.Save
-    /// Ranura de la partida abierta; una partida nueva no tiene hasta que se guarda.
+    /// Slot of the open save; a new game has none until it is saved.
     slot: Option<u64>
     build: Builder
-    /// Pueblo inicial, su dibujo y la conversación abierta.
+    /// Starting town, its drawing and the open conversation.
     town: Option<bnd.town.Town>
     stage: Option<bnd.stage.Stage>
     talk: Option<bnd.talk.Talk>
     walk: Walk
-    /// Cripta abierta, su dibujo y el combate en curso: una entrada o ninguna.
+    /// Open crypt, its drawing and the ongoing combat: one entry or none.
     crypt: Vec<bnd.crypt.Crypt>
     vault: Vec<bnd.vault.Vault>
     clash: Vec<bnd.arena.Clash>
-    /// Posturas de combate del grupo.
+    /// Combat stances of the party.
     poses: Vec<Vec<Vec<u32>>>
-    /// Grupo de monstruos del combate.
+    /// Monster group of the combat and how it starts.
     foe: u64
-    /// Casilla del acompañante y la que acaba de dejar.
+    opening: Opening
+    /// Narrator scene: one or none.
+    scene_now: Vec<Scene>
+    /// Companion's tile and the one they just left.
     tail: bnd.town.Spot
     left: (f64, f64)
     report: Report
-    /// Reglas elegidas para la próxima partida.
+    /// Rules chosen for the next game.
     rules: bnd.party.Rules
-    /// Cuartos de vuelta de la cámara del pueblo.
+    /// Quarter turns of the town camera.
     spin: u64
-    /// Hora de la última vuelta, en milisegundos.
+    /// Time of the last tick, in milliseconds.
     clock: u64
-    /// Última vez que se movieron los paseantes.
+    /// Last time the strollers moved.
     beat: u64
-    /// Pantalla de juego a la que se vuelve desde el menú o la ficha.
+    /// Game screen to return to from the menu or the sheet.
     home: Mode
     close: bool
-    /// Ilustración del menú. Se calcula durante la presentación.
+    /// Menu illustration. Computed during the intro.
     scene: Vec<u32>
     entries: Vec<bnd.saves.Entry>
     lines: Vec<bnd.credits.Line>
     scroll: u64
     note: str
     unsaved: bool
-    /// La última tecla pidió algo que pierde datos y espera confirmación.
+    /// The last key asked for something that loses data and awaits confirmation.
     warned: bool
-    /// Esperando la tecla nueva de la acción `row`.
+    /// Waiting for the new key for action `row`.
     capture: bool
     task: Task
     quit: bool
-    /// La ventana debe cambiar de tamaño.
+    /// The window must change size.
     resize: bool
 }
 
@@ -72,7 +75,7 @@ fn App.new(options: bnd.options.Options) -> App {
             generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
-        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
+        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, opening: Opening.plain(), scene_now: [], tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
         capture: false, task: .None, quit: false, resize: false
     }
 }
@@ -92,7 +95,7 @@ fn App.go(mut a: App, mode: Mode, row: u64) {
     a.capture = false
 }
 
-/// Verdadero si se puede seguir; si se perderían cambios, la primera vez avisa.
+/// True if it can go on; if changes would be lost, the first time it warns.
 fn App.safe(mut a: App) -> bool {
     if !a.unsaved || a.warned { return true }
     a.warned = true
@@ -107,7 +110,7 @@ fn saved_label(e: bnd.saves.Entry, l: bnd.lang.Lang) -> (str, str) {
     (h.name.clone(), "${l.t(h.race.info().name)}, ${l.t(h.calling.info().name)}   $world")
 }
 
-/// Título y filas de la pantalla de menú abierta.
+/// Title and rows of the open menu screen.
 fn App.items(a: App) -> (str, Vec<bnd.menu.Item>) {
     let l = a.options.lang
     let back = bnd.menu.item("VOLVER")
@@ -177,7 +180,7 @@ fn App.show(a: App, mut px: [u32]) {
     bnd.menu.show(mut px, a.scene, title, items, a.row, note, help, l)
 }
 
-/// Hace el trabajo pendiente: crear el mundo de una partida nueva o de una guardada.
+/// Does the pending work: create the world of a new game or of a saved one.
 fn App.work(mut a: App) needs { std.sys.Fs } {
     let task = a.task
     a.task = .None
@@ -209,7 +212,7 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
             let .Some(s) = bnd.saves.load(slot) else { a.note = "NO SE PUDO ABRIR"; return }
             let g = Session.new(s.setup)
             let save = s.clone()
-            // Un archivo editado a mano puede señalar un lugar inexistente.
+            // A hand-edited file may point to a place that does not exist.
             if s.town >= g.world.settlements.len() || g.world.settlements[s.town].nation != s.nation { go_home(mut save, g.world) }
             a.setup = s.setup
             a.save = move save
@@ -239,14 +242,14 @@ fn App.keep_options(mut a: App) needs { std.sys.Fs } {
     if done.is_none() { a.note = "NO SE PUDO GUARDAR" }
 }
 
-/// Cambia el tamaño o la pantalla completa.
+/// Changes the size or fullscreen.
 fn App.window_option(mut a: App, up: bool) needs { std.sys.Fs } {
     if a.row == 0 { a.options.scale = turn(a.options.scale - 1, 4, up) + 1 } else { a.options.full = !a.options.full }
     a.resize = true
     a.keep_options()
 }
 
-/// Asigna `key` a la acción elegida si sirve y está libre.
+/// Assigns `key` to the chosen action if it is valid and free.
 fn App.bind(mut a: App, key: u64) needs { std.sys.Fs } {
     if !bnd.options.usable(key) { a.note = "ESA TECLA NO SIRVE"; return }
     for i in 0..bnd.options.ACTIONS { if i != a.row && a.options.keys[i] == key { a.note = "ESA TECLA YA SE USA"; return } }
@@ -256,13 +259,13 @@ fn App.bind(mut a: App, key: u64) needs { std.sys.Fs } {
     a.keep_options()
 }
 
-/// Borra la partida elegida; la primera vez solo avisa.
+/// Deletes the chosen save; the first time it only warns.
 fn App.erase(mut a: App) needs { std.sys.Fs } {
     if a.row >= a.entries.len() { return }
     if !a.warned { a.warned = true; a.note = "SUPR OTRA VEZ PARA BORRARLA"; return }
     let slot = a.entries[a.row].slot
     let done: Option<bool> = try { bnd.saves.remove(slot)?; true }
-    // La partida abierta sigue en memoria, pero ya no tiene copia.
+    // The open game is still in memory, but no longer has a copy.
     if done.is_some() && a.slot == Option.Some(slot) { a.slot = .None; a.unsaved = true }
     a.entries = bnd.saves.list()
     a.go(.Saves, 0)
@@ -324,7 +327,7 @@ fn App.menu_key(mut a: App, key: i32) needs { std.sys.Fs } {
     else if (key == 37 || key == 39) && a.mode == Mode.Window && a.row < 2 { a.window_option(key == 39) }
     else if key == 46 && a.mode == Mode.Saves { a.erase() }
     else if key == 13 {
-        // Un aviso de borrado no sirve para confirmar otra cosa.
+        // A deletion warning does not work to confirm anything else.
         if a.note == "SUPR OTRA VEZ PARA BORRARLA" { a.warned = false }
         a.accept(a.row + 1 == count)
     }
@@ -382,7 +385,7 @@ fn App.map_key(mut a: App, key: i32) needs { std.sys.Fs } {
     }
 }
 
-/// Aplica una tecla. Los códigos desde 65536 son texto y solo los usa el creador.
+/// Applies a key. Codes from 65536 up are text and only the creator uses them.
 fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
     if a.mode == Mode.Build {
         let result = a.build.press(key, now)

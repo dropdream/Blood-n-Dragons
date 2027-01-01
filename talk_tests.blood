@@ -1,6 +1,6 @@
 namespace bnd.talk
 
-/// Recorre todas las respuestas y comprueba que el texto cabe en el cuadro.
+/// Goes through all the replies and checks that the text fits in the box.
 fn fits(t: Talk) -> bool {
     for list in [t.pages.clone(), t.desk.clone(), t.about.clone()] {
         for s in list {
@@ -12,7 +12,7 @@ fn fits(t: Talk) -> bool {
     true
 }
 
-test "las conversaciones caben y los gremios tienen tablón y mesón" {
+test "conversations fit and guilds have a board and an inn" {
     let w = bnd.world.World.new(bnd.world.Setup { seed: 9, continents: 1, min_nations: 1, max_nations: 1 })
     let town = bnd.town.Town.new(w)
     let hero = bnd.hero.Hero { name: "MAXIMILIANA SOLR", ..bnd.hero.Hero.new() }
@@ -25,7 +25,7 @@ test "las conversaciones caben y los gremios tienen tablón y mesón" {
                 assert t.topics == [Topic.Board, Topic.Desk, Topic.About, Topic.Leave]
                 assert t.missions.len() == 4
                 for i in 0u64..4 { for j in 0..i { assert t.missions[i].text != t.missions[j].text } }
-                // Abrir el tablón, cerrarlo y pasar las páginas del mesón.
+                // Open the board, close it and turn the inn's pages.
                 assert !t.press(13)
                 assert t.board
                 assert !t.press(27)
@@ -39,7 +39,7 @@ test "las conversaciones caben y los gremios tienen tablón y mesón" {
     }
 }
 
-test "las afinidades orientan, no prohíben" {
+test "affinities guide, they do not forbid" {
     let h = bnd.hero.Hero.new()
     assert suits(h, .Mercenaries)
     assert suits(h, .Merchants)

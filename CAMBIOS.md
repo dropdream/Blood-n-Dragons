@@ -2,14 +2,20 @@
 
 Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, una versión nueva puede dejar de abrir partidas anteriores; cuando ocurra, se dirá aquí.
 
-## Sin publicar
+## v0.2.0-pre-alpha (1 de enero de 2027)
 
-- Primera mazmorra: la cripta vieja, distinta en cada mundo, con luz de antorcha, monstruos que persiguen, cofres y un jefe. Se llega al salir del pueblo.
+- Primera mazmorra: la cripta vieja, distinta en cada mundo, con luz de antorcha, cofres y un jefe. Se llega al salir del pueblo.
+- Un narrador cuenta lo que ocurre en la cripta: el grupo elige entre varias opciones, tira un d20 y las figuras caminan solas. Hay cuatro historias, diez tipos de sala y decisiones que cambian las siguientes.
 - Combate con barra de tiempo, dados a la vista sobre una mesa, doce habilidades de clase, ataques combinados y cinco monstruos.
 - Un aventurero que puede acompañarte, experiencia, niveles hasta el quinto, oro, pociones y mejoras.
 - Al crear la partida se eligen la muerte permanente y si la barra se detiene al elegir.
 - La ventana ya no parpadea en negro al repintar.
 - Las partidas de la v0.1.0 se siguen abriendo.
+- El código, los comentarios y los tests están en inglés, y el README, en español e inglés.
+
+Para jugar en Windows, descomprime el archivo en una carpeta y abre `bnd.exe`. Para conservar tus partidas, copia ahí la carpeta `partidas` de la versión anterior. Solo se ha probado en Windows 11. Si falta `VCRUNTIME140.dll`, instala el Visual C++ Redistributable x64 de Microsoft. El ejecutable no está firmado, así que Windows puede mostrar un aviso.
+
+Todavía no hay misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
 
 ## v0.1.0-pre-alpha (1 de enero de 2027)
 

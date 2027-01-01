@@ -2,7 +2,7 @@ namespace bnd
 
 fn keys(mut a: App, list: [i32]) needs { std.sys.Fs } { for k in list { a.press(k, 7) } }
 
-/// Crea el mundo más pequeño y un personaje llamado "A".
+/// Creates the smallest world and a character named "A".
 fn start(mut a: App) needs { std.sys.Fs } {
     a.setup = bnd.world.Setup { seed: 3, continents: 1, min_nations: 1, max_nations: 1 }
     keys(mut a, [13, 13, 13])
@@ -10,18 +10,18 @@ fn start(mut a: App) needs { std.sys.Fs } {
     a.work()
     assert a.mode == Mode.Build
     keys(mut a, [13, 13, 13, 13, 65536 + 65, 13, 13])
-    // La partida empieza en el pueblo.
+    // The game starts in the town.
     assert a.mode == Mode.Town
     assert a.task == Task.Arrive
     a.task = .None
 }
 
-test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
+test "from the menu to a new game, save, reopen it and delete it" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         start(mut a)
         assert a.unsaved
-        // Ficha y guardar.
+        // Sheet and save.
         keys(mut a, [80])
         assert a.mode == Mode.Card
         keys(mut a, [27, 71])
@@ -38,7 +38,7 @@ test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
         assert b.mode == Mode.Town
         b.task = .None
         assert b.save == a.save
-        // Borrar pide la tecla dos veces.
+        // Deleting asks for the key twice.
         keys(mut b, [27, 40, 40, 13, 46])
         assert b.entries.len() == 1
         keys(mut b, [46])
@@ -47,13 +47,13 @@ test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
     }
 }
 
-test "salir con cambios sin guardar pide confirmación" {
+test "quitting with unsaved changes asks for confirmation" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         start(mut a)
         keys(mut a, [27, 38, 13])
         assert !a.quit
-        // Moverse anula el aviso.
+        // Moving cancels the warning.
         keys(mut a, [38, 40, 13])
         assert !a.quit
         keys(mut a, [13])
@@ -61,7 +61,7 @@ test "salir con cambios sin guardar pide confirmación" {
     }
 }
 
-test "una partida dañada no se abre" {
+test "a damaged save does not open" {
     provide { std.sys.MemFs } {
         std.sys.write_text("partida.json", "{roto")?
         let a = App.new(bnd.options.load())
@@ -71,18 +71,18 @@ test "una partida dañada no se abre" {
     }
 }
 
-test "las opciones se cambian y se conservan" {
+test "options are changed and kept" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
-        // Idioma: inglés.
+        // Language: English.
         keys(mut a, [40, 40, 13, 40, 40, 13, 40, 13, 27])
         assert a.options.lang == bnd.lang.Lang.En
-        // Ventana: un tamaño más y pantalla completa.
+        // Window: one size up and fullscreen.
         keys(mut a, [13, 39, 40, 13, 27])
         assert a.resize
         assert a.options.scale == 3
         assert a.options.full
-        // Teclas: la acción 0 no acepta una tecla ocupada ni una reservada, y sí la B.
+        // Keys: action 0 accepts neither a taken key nor a reserved one, and does accept B.
         keys(mut a, [38, 38, 13, 13, 65, 13])
         assert a.capture
         assert a.options.keys[0] == 9
@@ -90,7 +90,7 @@ test "las opciones se cambian y se conservan" {
         assert !a.capture
         assert a.options.keys[0] == 66
         assert bnd.options.load() == a.options
-        // Un archivo con las siete teclas de antes gana las dos nuevas.
+        // A file with the former seven keys gains the two new ones.
         std.sys.write_text("opciones.json", "{\"lang\":\"En\",\"scale\":3,\"full\":true,\"keys\":[66,65,73,80,71,90,88]}")?
         assert bnd.options.load() == a.options
         std.sys.write_text("opciones.json", "{}")?
@@ -98,7 +98,7 @@ test "las opciones se cambian y se conservan" {
     }
 }
 
-test "todas las pantallas se dibujan en los dos idiomas" {
+test "all screens are drawn in both languages" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         start(mut a)
@@ -116,21 +116,21 @@ test "todas las pantallas se dibujan en los dos idiomas" {
     }
 }
 
-test "andar por el pueblo, salir al mapa y volver" {
+test "walk around the town, go out to the map and return" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         start(mut a)
         let .Some(from) = a.save.spot else { assert false; return }
-        // Hacia arriba en la pantalla: una casilla en diagonal.
+        // Up on the screen: one tile diagonally.
         assert a.tick(1000, 0, -1)
         let .Some(to) = a.save.spot else { assert false; return }
         assert to.x + to.y + 2 == from.x + from.y
-        // Hasta que no termina el paso no empieza otro.
+        // Until the step ends another one does not start.
         let _ = a.tick(1050, 0, -1)
         assert a.save.spot == Option.Some(to)
         let _ = a.tick(1400, 0, 1)
         assert a.save.spot == Option.Some(bnd.town.Spot { face: 0, ..from })
-        // Hacia abajo se acaba el pueblo.
+        // Downwards the town ends.
         let now: u64 = 2000
         while a.mode == Mode.Town && now < 20000 { let _ = a.tick(now, 0, 1); now += 300 }
         assert a.mode == Mode.Road
@@ -143,7 +143,7 @@ test "andar por el pueblo, salir al mapa y volver" {
         keys(mut a, [76])
         assert a.mode == Mode.Plan
         keys(mut a, [27])
-        // Con la cámara al otro lado, la flecha de arriba lleva al lado contrario.
+        // With the camera on the other side, the up arrow leads the opposite way.
         keys(mut a, [81, 81])
         assert a.spin == 2
         let .Some(s) = a.save.spot else { assert false; return }
@@ -156,21 +156,21 @@ test "andar por el pueblo, salir al mapa y volver" {
     }
 }
 
-test "el escenario del pueblo se dibuja y se puede hablar en él" {
+test "the town set is drawn and one can talk in it" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         start(mut a)
         a.task = .Arrive
         a.work()
         assert a.stage.is_some()
-        // Otra vista se dibuja la primera vez que hace falta.
+        // Another view is drawn the first time it is needed.
         keys(mut a, [69])
         assert a.task == Task.Arrive
         a.work()
         a.task = .None
         keys(mut a, [81])
         assert a.task == Task.None
-        // El guardia espera junto a la entrada.
+        // The guard waits by the entrance.
         if a.town is .Some(t) {
             let n = t.people[0]
             a.save.spot = .Some(bnd.town.Spot { x: n.x, y: n.y + 1, face: 3 })

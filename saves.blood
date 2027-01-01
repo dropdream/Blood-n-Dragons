@@ -1,10 +1,10 @@
-/// Partidas guardadas: un archivo por ranura en la carpeta `partidas`.
+/// Saved games: one file per slot in the `partidas` folder.
 namespace bnd.saves
 
 const DIR: str = "partidas"
 pub const SLOTS: u64 = 8
 
-/// Lo que se guarda: cómo crear el mundo y lo que cambió el jugador, no el mundo entero.
+/// What gets saved: how to create the world and what the player changed, not the whole world.
 @derive(std.Json, Eq, Show) pub struct Save {
     generator: u64
     setup: bnd.world.Setup
@@ -12,19 +12,19 @@ pub const SLOTS: u64 = 8
     nation: u64
     town: u64
     hero: Option<bnd.hero.Hero>
-    /// Dónde está el jugador en el pueblo inicial.
+    /// Where the player is in the starting town.
     spot: Option<bnd.town.Spot>
-    /// Faltan en las partidas de la v0.1.0.
+    /// Missing in v0.1.0 saves.
     rules: Option<bnd.party.Rules>
     vigor: Option<bnd.party.Vigor>
     bag: Option<bnd.party.Bag>
     crypt: Option<bnd.party.Delve>
 }
 
-/// Una ranura ocupada. Sin `save`, el archivo existe pero este programa no puede abrirlo.
+/// An occupied slot. Without `save`, the file exists but this program cannot open it.
 pub struct Entry { slot: u64, save: Option<Save> }
 
-/// La ranura 0 es el archivo único de las primeras versiones.
+/// Slot 0 is the single file of the first versions.
 fn path(slot: u64) -> str { if slot == 0 { "partida.json" } else { "$DIR/partida-$slot.json" } }
 
 pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
@@ -51,7 +51,7 @@ pub fn list() -> Vec<Entry> needs { std.sys.Fs } {
     out
 }
 
-/// Primera ranura sin archivo. Una partida dañada también ocupa la suya: nunca se pisa.
+/// First slot without a file. A damaged save also occupies its own: it is never overwritten.
 pub fn free_slot() -> Option<u64> needs { std.sys.Fs } {
     for slot in 1..=SLOTS { if !taken(slot) { return .Some(slot) } }
     .None

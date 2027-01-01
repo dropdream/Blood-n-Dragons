@@ -1,24 +1,24 @@
-/// El pueblo en marcha: andar, hablar, entrar y mirar el plano.
+/// The town in motion: walking, talking, entering and looking at the map.
 namespace bnd
 
-/// Paso en curso. La posición guardada ya es la de llegada; el dibujo va detrás.
+/// Step in progress. The saved position is already the arrival one; the drawing lags behind.
 @derive(Copy) struct Walk { on: bool, x: f64, y: f64, start: u64, len: u64, foot: u64 }
 
 fn Walk.still() -> Walk { Walk { on: false, x: 0.0, y: 0.0, start: 0, len: 1, foot: 0 } }
 
-/// Milisegundos que tarda un paso recto.
+/// Milliseconds a straight step takes.
 const PACE: f64 = 165.0
-/// Duración de la presentación si no se pulsa nada.
+/// Duration of the intro if nothing is pressed.
 const INTRO: u64 = 6000
 
-/// Flechas pulsadas: derecha y abajo son positivas. También sirven W, A, S y D.
+/// Arrows held down: right and down are positive. W, A, S and D also work.
 fn arrows() -> (i64, i64) needs { Window } { (down(39, 68) - down(37, 65), down(40, 83) - down(38, 87)) }
 
 fn down(a: i32, b: i32) -> i64 needs { Window } { if Window.held(a) + Window.held(b) > 0 { 1 } else { 0 } }
 
 fn splash(mut px: [u32]) {
     bnd.render.sky(mut px, 7)
-    // El logotipo lleva su propio fondo, sin estrellas entre las letras.
+    // The logo carries its own background, with no stars between the letters.
     bnd.render.fill(mut px, 30, 50, 450, 190, bnd.render.NIGHT)
     bnd.logo.draw(mut px, true, 40, 56)
     for line in [("a Indie Game by DropDream", 212i64, bnd.render.INK), ("Look the repo on Github", 226i64, bnd.render.GREY), ("github.com/dropdream/Blood-n-Dragons", 244i64, bnd.render.DIM)] {
@@ -26,7 +26,7 @@ fn splash(mut px: [u32]) {
     }
 }
 
-/// Entra en el pueblo inicial. Falso si no hay mundo o personaje.
+/// Enters the starting town. False if there is no world or character.
 fn App.visit(mut a: App) -> bool {
     if a.save.hero.is_none() { return false }
     if a.town.is_none() {
@@ -44,7 +44,7 @@ fn App.visit(mut a: App) -> bool {
     true
 }
 
-/// Avanza el tiempo. Verdadero si hay que volver a dibujar.
+/// Advances time. True if a redraw is needed.
 fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
     let before = a.clock
     a.clock = now
@@ -53,12 +53,12 @@ fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
         if now > a.walk.start + INTRO { a.go(.Main, 0); return true }
         return false
     }
-    if a.mode == Mode.Crypt { return a.prowl(now, right, down) }
+    if a.mode == Mode.Crypt { return a.prowl(now) }
     if a.mode == Mode.Duel { return a.battle(now) }
     if a.mode != Mode.Town || a.talk.is_some() || a.task != Task.None { return false }
     let moved = a.walk.on
     if now >= a.beat + 30 {
-        // Los paseantes se mueven a unas treinta imágenes por segundo.
+        // Strollers move at about thirty frames per second.
         a.beat = now
         if a.town.clone() is .Some(old) && a.save.spot is .Some(s) {
             let t = old
@@ -74,7 +74,7 @@ fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
 
 fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
     let .Some(s) = a.save.spot else { return false }
-    // De la pantalla al terreno, según el lado desde el que se mira.
+    // From screen to terrain, depending on the side it is viewed from.
     let (sx, sy) = bnd.town.heading(right, down)
     let (dx, dy) = match a.spin { 0 => (sx, sy), 1 => (-sy, sx), 2 => (-sx, -sy), _ => (sy, -sx) }
     let face = bnd.town.facing(dx, dy)
@@ -98,7 +98,7 @@ fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
     turned
 }
 
-/// Lo que hay delante: un vecino o una puerta. El primer valor dice si es una puerta.
+/// What is in front: a neighbor or a door. The first value says whether it is a door.
 fn App.ahead(a: App) -> Option<(bool, u64)> {
     let .Some(s) = a.save.spot else { return .None }
     if a.town is .Some(t) {
@@ -120,7 +120,7 @@ fn App.meet(mut a: App) {
             talk.face = bnd.talk.portrait(if door { t.houses[i].keeper.hero.clone() } else { t.people[i].hero.clone() })
             a.talk = .Some(move talk)
             if !door {
-                // Quien habla se vuelve hacia el jugador.
+                // The speaker turns toward the player.
                 let n = t.people[i]
                 t.people[i].face = bnd.town.facing(s.x.to_i64() - n.x.to_i64(), s.y.to_i64() - n.y.to_i64())
                 a.town = .Some(move t)
@@ -129,7 +129,7 @@ fn App.meet(mut a: App) {
     }
 }
 
-/// Gira la cámara `q` cuartos de vuelta.
+/// Rotates the camera `q` quarter turns.
 fn App.orbit(mut a: App, q: u64) {
     a.spin = (a.spin + q) % 4
     if a.stage is .Some(s) && !s.ready(a.spin) { a.task = .Arrive }
@@ -155,12 +155,12 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
     else if key == 32 { a.meet() }
 }
 
-/// Color de un edificio en el plano: los gremios llevan el de su estandarte.
+/// Color of a building on the map: guilds use that of their banner.
 fn tint(k: bnd.arch.Kind) -> u32 {
     match k { .Mercenaries => bnd.render.RED, .Merchants => bnd.render.GOLD, .Adventurers | .Watch => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
 }
 
-/// Plano con la misma orientación que el pueblo. Cada casilla mide `k` puntos de alto y el doble de ancho; `cx` es el eje.
+/// Map with the same orientation as the town. Each tile is `k` dots tall and twice as wide; `cx` is the axis.
 fn plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, cx: i64, y0: i64, k: f64) {
     let n = bnd.town.N.to_f64()
     let half = (n * k).to_i64()
@@ -209,7 +209,7 @@ fn App.show_town(a: App, mut px: [u32]) {
             return
         }
         if a.talk is .Some(talk) { talk.show(mut px, l); return }
-        // Miniatura arriba a la izquierda.
+        // Thumbnail at the top left.
         bnd.render.fill(mut px, 4, 4, 88, 60, bnd.render.NIGHT)
         plan(mut px, t, a.spin, s, 46, 7, 1.0)
         bnd.render.text(mut px, name, 8, 48, bnd.render.INK)
@@ -239,7 +239,7 @@ fn full_plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, name:
     bnd.render.text(mut px, l.t("PLANO DEL PUEBLO"), 14, 12, bnd.render.DIM)
     bnd.render.text(mut px, name, 14, 25, bnd.render.INK)
     plan(mut px, t, spin, s, 236, 34, 5.5)
-    // Cada edificio público lleva un número; la lista está debajo del plano, a los lados.
+    // Each public building has a number; the list is below the map, on the sides.
     let n: u64 = 0
     for h in t.houses {
         if h.kind != bnd.arch.Kind.House {

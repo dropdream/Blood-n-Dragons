@@ -1,4 +1,4 @@
-/// Cripta dibujada. La piedra se calcula una vez; la luz de la antorcha, en cada imagen.
+/// Drawn crypt. The stone is computed once; the torchlight, in each frame.
 namespace bnd.vault
 
 const HEAD: u64 = 60
@@ -7,32 +7,32 @@ const NF: f64 = 34.0
 const W: u64 = N * 32
 const H: u64 = N * 16 + HEAD
 
-/// Altura de los muros del fondo y de los que taparían la sala.
+/// Height of the back walls and of those that would hide the room.
 const HIGH: f64 = 1.75
 const LOW: f64 = 0.28
 
-/// La cripta desde un lado: gris, profundidad, casilla y lugar de cada punto, y luz fija de los braseros.
+/// The crypt from one side: gray, depth, tile and place of each dot, and fixed light from the braziers.
 struct View { tone: Vec<f64>, ink: Vec<u32>, depth: Vec<f64>, cell: Vec<u64>, x: Vec<f64>, y: Vec<f64>, glow: Vec<f64> }
 
-/// Figura en sus ocho giros, con `steps` dibujos en cada uno.
+/// Figure in its eight turns, with `steps` drawings in each.
 struct Cast { frames: Vec<Vec<u32>>, w: u64, h: u64, foot: u64, steps: u64 }
 
 pub struct Vault {
     views: Vec<View>
-    /// Jugador y acompañante.
+    /// Player and companion.
     party: Vec<Cast>
-    /// En el orden de `beasts`.
+    /// In the order of `beasts`.
     beasts: Vec<Cast>
     chests: Cast
 }
 
-/// Alguien en la imagen: figura, lugar, giro y paso.
+/// Someone in the image: figure, place, turn and step.
 @derive(Copy) struct Actor { who: u64, x: f64, y: f64, frame: u64 }
 
 fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
 fn mat(k: bnd.mesh.Kind, tone: f64) -> bnd.mesh.Mat { bnd.mesh.mat(k, tone) }
 
-/// Bloque que no da sombra: aquí no hay sol.
+/// Block that casts no shadow: there is no sun here.
 fn block(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, side: bnd.mesh.Mat, top: bnd.mesh.Mat) {
     c.face(p(x0, y1, z0), p(x1, y1, z0), p(x0, y1, z1), side)
     c.face(p(x1, y1, z0), p(x1, y0, z0), p(x1, y1, z1), side)
@@ -51,7 +51,7 @@ fn prop(mut c: bnd.mesh.Canvas, q: bnd.crypt.Prop) {
             block(mut c, 0.18, 0.2, 0.12, 1.82, 0.8, 0.6, mat(.Stone, 1.5), mat(.Plain, 0.3))
             c.group += 1
             block(mut c, 0.1, 0.12, 0.6, 1.9, 0.88, 0.74, mat(.Plain, 1.3), mat(.Plain, 0.85))
-            // Figura yacente.
+            // Lying figure.
             c.group += 1
             block(mut c, 0.5, 0.36, 0.74, 1.72, 0.64, 0.86, mat(.Plain, 1.0), mat(.Plain, 1.25))
             c.turned(p(0.34, 0.5, 0.74), [(0.15, 0.0), (0.13, 0.1), (0.0, 0.17)], 10, mat(.Plain, 1.3))
@@ -86,7 +86,7 @@ fn prop(mut c: bnd.mesh.Canvas, q: bnd.crypt.Prop) {
 
 fn rock(c: bnd.crypt.Crypt, x: i64, y: i64) -> bool { x < 0 || y < 0 || x >= N.to_i64() || y >= N.to_i64() || !c.floor[bnd.crypt.at(x.to_u64(), y.to_u64())] }
 
-/// Losas desiguales y algo de tierra.
+/// Uneven slabs and some dirt.
 fn slab(x: f64, y: f64) -> f64 {
     let row = std.f64.floor(y)
     let u = x + (if row.to_i64() % 2 == 0 { 0.0 } else { 0.5 })
@@ -101,7 +101,7 @@ fn view(t: bnd.crypt.Crypt, spin: u64) -> View {
     for y in 0..N.to_i64() {
         for x in 0..N.to_i64() {
             if rock(t, x, y) {
-                // Un muro con suelo detrás, visto desde la cámara, se rebaja para no taparlo.
+                // A wall with floor behind it, seen from the camera, is lowered so it does not hide it.
                 let (edge, back) = (false, false)
                 for j in -1i64..2 { for i in -1i64..2 {
                     if !rock(t, x + i, y + j) {
@@ -135,7 +135,7 @@ fn view(t: bnd.crypt.Crypt, spin: u64) -> View {
                 let line = false
                 for q in [k - 1, k + 1, k - W, k + W] { if c.depth[q] - d > 0.55 || c.part[q] > c.part[k] && c.depth[q] >= d - 0.12 { line = true } }
                 if line { out.tone[k] = 0.0 }
-                // De la pantalla y la profundidad se deduce el lugar exacto.
+                // The exact place is deduced from the screen and the depth.
                 let sy = j.to_f64() + 0.5 - c.oy
                 let z = std.num.max((8.0 * d - sy) / 26.4, 0.0)
                 let sum = d - 0.8 * z
@@ -189,7 +189,7 @@ fn walker(h: bnd.hero.Hero) -> Cast {
     Cast { frames: move out, w: bnd.portrait.SW, h: bnd.portrait.SH, foot: 3, steps: 3 }
 }
 
-/// Cripta con las figuras listas y ninguna vista dibujada.
+/// Crypt with the figures ready and no view drawn.
 pub fn Vault.new(hero: bnd.hero.Hero, mate: Option<bnd.party.Mate>) -> Vault {
     let party: Vec<Cast> = [walker(hero)]
     if mate is .Some(m) { party.push(walker(m.hero)) }
@@ -208,7 +208,7 @@ pub fn Vault.ready(v: Vault, spin: u64) -> bool { v.views[spin].tone.len() > 0 }
 
 pub fn Vault.prepare(mut v: Vault, t: bnd.crypt.Crypt, spin: u64) { if !v.ready(spin) { v.views[spin] = view(t, spin) } }
 
-/// Casillas a la vista desde `x`, `y`: suelo sin muros por medio y los muros que lo rodean.
+/// Tiles in sight from `x`, `y`: floor with no walls in between and the walls around it.
 pub fn sight(t: bnd.crypt.Crypt, x: u64, y: u64, reach: u64) -> Vec<bool> {
     let out = Vec.filled<bool>(N * N + 1, false)
     for b in (if y > reach { y - reach } else { 0 })..=std.num.min(y + reach, N - 1) {
@@ -244,17 +244,20 @@ fn figure(mut px: [u32], v: View, c: Cast, frame: u64, x: f64, y: f64, ox: i64, 
     }
 }
 
-/// Lugar y paso de quien anda por la cripta.
+/// Place and step of whoever walks through the crypt.
+/// Screen height where the party sits: the narrator takes the bottom part.
+const EYE: i64 = 104
+
 @derive(Copy) pub struct Step { x: f64, y: f64, face: u64, step: u64 }
 
-/// Dibuja la parte visible con el jugador en el centro. `reach` es el alcance de su luz en casillas.
-pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, now: u64, me: Step, mate: Option<Step>, reach: f64) {
+/// Draws the visible part with the player at the center. `reach` is the range of their light in tiles.
+pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, now: u64, me: Step, mate: Option<Step>, reach: f64, mark: Option<(f64, f64)>) {
     let (ax, ay) = bnd.mesh.turn(me.x + 0.5, me.y + 0.5, NF, spin)
     let (cx, cy) = spot(ax, ay)
     let ox = cx - bnd.render.W.to_i64() / 2
-    let oy = cy - 145
+    let oy = cy - EYE
     let lit = sight(t, (me.x + 0.5).to_u64(), (me.y + 0.5).to_u64(), reach.to_u64() + 1)
-    // La llama tiembla un poco, siempre igual a la misma hora.
+    // The flame flickers a little, always the same at the same time.
     let range = reach * (0.97 + 0.05 * bnd.sim.lattice(3, (now / 140).to_i64(), 0, 0))
     let see = v.views[spin]
     for j in 0..bnd.render.H {
@@ -289,10 +292,11 @@ pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delv
     }
     for i in 0..t.packs.len() {
         let q = t.packs[i].clone()
+        let face = bnd.town.facing(std.num.clamp(std.f64.floor(me.x + 0.5).to_i64() - q.x.to_i64(), -1, 1), std.num.clamp(std.f64.floor(me.y + 0.5).to_i64() - q.y.to_i64(), -1, 1))
         if !d.done.contains(i) && lit[bnd.crypt.at(q.x, q.y)] {
-            let (wx, wy) = q.place(now)
+            let (wx, wy) = (q.x.to_f64(), q.y.to_f64())
             let gap = std.f64.sqrt((wx - me.x) * (wx - me.x) + (wy - me.y) * (wy - me.y))
-            if gap < reach { let (x, y) = bnd.mesh.turn(wx + 0.5, wy + 0.5, NF, spin); list.push(Actor { who: 3 + kind(q.beasts[0]), x, y, frame: (q.face + spin * 2) % 8 }) }
+            if gap < reach { let (x, y) = bnd.mesh.turn(wx + 0.5, wy + 0.5, NF, spin); list.push(Actor { who: 3 + kind(q.beasts[0]), x, y, frame: (face + spin * 2) % 8 }) }
         }
     }
     if mate is .Some(m) { let (x, y) = bnd.mesh.turn(m.x + 0.5, m.y + 0.5, NF, spin); list.push(Actor { who: 1, x, y, frame: ((m.face + spin * 2) % 8) * 3 + m.step }) }
@@ -307,11 +311,18 @@ pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delv
         else if k.who < 2 { if k.who < v.party.len() { figure(mut px, see, v.party[k.who], k.frame, k.x, k.y, ox, oy, 0) } }
         else { figure(mut px, see, v.beasts[k.who - 3], k.frame, k.x, k.y, ox, oy, bob) }
     }
+    // Arrow over the place of the chosen option; if it falls outside, it peeks from the edge.
+    if mark is .Some(m) {
+        let (x, y) = bnd.mesh.turn(m.0 + 0.5, m.1 + 0.5, NF, spin)
+        let (sx, sy) = spot(x, y)
+        let (fx, fy) = (std.num.clamp(sx - ox, 12, 467), std.num.clamp(sy - oy - 44, if sx - ox < 104 || sx - ox > 330 { 70 } else { 24 }, 144))
+        for j in 0i64..6 { for i in j - 5..6 - j { bnd.render.put(mut px, fx + i, fy + j + (now / 200 % 3).to_i64(), bnd.render.RED) } }
+    }
 }
 
 fn kind(b: bnd.crypt.Beast) -> u64 { match b { .Rat => 0, .Skeleton => 1, .Spider => 2, .Ghoul => 3, .Digger => 4 } }
 
-/// Plano de lo visto hasta ahora, con la orientación de la cámara. `cx` es el eje.
+/// Map of what has been seen so far, with the camera's orientation. `cx` is the axis.
 pub fn plan(mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, x: u64, y: u64, cx: i64, y0: i64, k: f64) {
     let half = (NF * k).to_i64()
     for j in 0i64..half {

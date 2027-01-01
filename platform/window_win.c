@@ -1,4 +1,4 @@
-/* Ventana mínima para Windows: muestra un búfer de píxeles 0x00RRGGBB y entrega teclas. */
+/* Minimal window for Windows: shows a buffer of 0x00RRGGBB pixels and delivers keys. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stddef.h>
@@ -10,8 +10,8 @@
 static HWND g_wnd;
 static int g_closed, g_w, g_h, g_head, g_tail;
 static int g_keys[KEY_CAP];
-static unsigned char g_held[256]; /* bit 0: pulsada; bit 1: pulsada desde la última consulta */
-static uint32_t *g_px; /* copia de la última imagen, para repintar cuando lo pida Windows */
+static unsigned char g_held[256]; /* bit 0: down; bit 1: pressed since the last query */
+static uint32_t *g_px; /* copy of the last frame, to repaint whenever Windows asks */
 
 static void push(int k) {
     int next = (g_tail + 1) % KEY_CAP;
@@ -21,11 +21,11 @@ static void push(int k) {
 static void blit(HDC dc) {
     RECT r;
     GetClientRect(g_wnd, &r);
-    /* Escala entera para que cada punto quede nítido. */
+    /* Integer scale, so every pixel stays sharp. */
     int s = min((int)r.right / g_w, (int)r.bottom / g_h);
     if (s < 1) s = 1;
     int dw = g_w * s, dh = g_h * s, x = (r.right - dw) / 2, y = (r.bottom - dh) / 2;
-    /* Márgenes en negro, sin borrar antes la imagen: así no parpadea. */
+    /* Black margins without erasing the picture first, so it does not flicker. */
     PatBlt(dc, 0, 0, r.right, y, BLACKNESS);
     PatBlt(dc, 0, y + dh, r.right, r.bottom - y - dh, BLACKNESS);
     PatBlt(dc, 0, y, x, dh, BLACKNESS);
@@ -53,7 +53,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_CLOSE: g_closed = 1; return 0;
     case WM_KEYDOWN:
-        /* Confirmar, volver y borrar no se repiten al mantener la tecla. */
+        /* Accept, back and delete do not repeat while the key is held. */
         if ((lp & (1 << 30)) && (wp == VK_RETURN || wp == VK_ESCAPE || wp == VK_DELETE)) return 0;
         push((int)wp);
         if (wp < 256) g_held[wp] = 3;
@@ -65,7 +65,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, m, wp, lp);
 }
 
-/* Tamaño de la ventana en múltiplos de la imagen, o pantalla completa sin bordes. */
+/* Window size in multiples of the picture, or borderless full screen. */
 void bnd_mode(int32_t scale, int32_t full) {
     MONITORINFO mi = {sizeof mi};
     GetMonitorInfoW(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi);
@@ -74,7 +74,7 @@ void bnd_mode(int32_t scale, int32_t full) {
     if (!full) {
         RECT area = mi.rcWork;
         style = WS_OVERLAPPEDWINDOW;
-        /* Si no cabe en la pantalla, se usa el mayor tamaño que quepa. */
+        /* If it does not fit on the screen, use the largest size that does. */
         for (;; scale--) {
             SetRect(&r, 0, 0, g_w * scale, g_h * scale);
             AdjustWindowRect(&r, style, FALSE);
@@ -92,8 +92,8 @@ void bnd_mode(int32_t scale, int32_t full) {
 int32_t bnd_open(int32_t w, int32_t h, int32_t scale, int32_t full) {
     WNDCLASSW c = {0};
     DWORD self;
-    if (GetConsoleProcessList(&self, 1) == 1) FreeConsole(); /* abierto con doble clic: sobra la consola */
-    SetProcessDPIAware(); /* sin esto, Windows estira la imagen y la emborrona */
+    if (GetConsoleProcessList(&self, 1) == 1) FreeConsole(); /* opened with a double click: no console needed */
+    SetProcessDPIAware(); /* without this, Windows stretches the picture and blurs it */
     c.lpfnWndProc = proc;
     c.hInstance = GetModuleHandleW(NULL);
     c.lpszClassName = L"BloodNDragons";
@@ -120,7 +120,7 @@ void bnd_present(const uint32_t *px, size_t n) {
     ReleaseDC(g_wnd, dc);
 }
 
-/* Código virtual de la tecla; 0x10000 más el carácter cuando se escribe texto; 0 si no hay ninguna, -1 si se cerró la ventana. */
+/* Virtual key code; 0x10000 plus the character when typing text; 0 if there is none, -1 if the window was closed. */
 int32_t bnd_poll(void) {
     MSG m;
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -131,7 +131,7 @@ int32_t bnd_poll(void) {
     return k;
 }
 
-/* 1 si la tecla está pulsada, o si se pulsó y soltó desde la última consulta. */
+/* 1 if the key is down, or was pressed and released since the last query. */
 int32_t bnd_held(int32_t key) {
     if (key < 0 || key > 255) return 0;
     int on = g_held[key] != 0;

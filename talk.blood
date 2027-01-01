@@ -1,9 +1,9 @@
-/// Conversaciones: lo que dice cada vecino y lo que ofrece cada edificio, en los dos idiomas.
+/// Conversations: what each neighbor says and what each building offers, in both languages.
 namespace bnd.talk
 
 @derive(Copy, Eq, Show) pub enum Topic { Board, Desk, About, Chat, Leave }
 
-/// Misión general del tablón. Paga en monedas de oro.
+/// General quest from the board. Pays in gold coins.
 pub struct Mission { text: str, pay: u64 }
 
 pub struct Talk {
@@ -13,13 +13,13 @@ pub struct Talk {
     page: u64
     topics: Vec<Topic>
     row: u64
-    /// Tablón abierto.
+    /// Open board.
     board: bool
     missions: Vec<Mission>
     kind: bnd.arch.Kind
-    /// Retrato de quien habla, de `FW` por `FH`. Lo pone `portrait`, que es lento.
+    /// Portrait of the speaker, `FW` by `FH`. Set by `portrait`, which is slow.
     face: Vec<u32>
-    /// Textos de respuesta: mesón o asunto principal, y oficio.
+    /// Reply texts: inn or main business, and trade.
     desk: Vec<str>
     about: Vec<str>
 }
@@ -59,7 +59,7 @@ pub fn topic_name(t: Topic, k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
 
 pub fn guild(k: bnd.arch.Kind) -> bool { k == bnd.arch.Kind.Adventurers || k == bnd.arch.Kind.Mercenaries || k == bnd.arch.Kind.Merchants }
 
-/// Verdadero si la raza o la clase encajan con el gremio, según las afinidades acordadas.
+/// True if the race or class fit the guild, according to the agreed affinities.
 pub fn suits(h: bnd.hero.Hero, k: bnd.arch.Kind) -> bool {
     match k {
         .Merchants => match h.race { .Human | .Dwarf => true, _ => match h.calling { .Bard | .Rogue => true, _ => false } },
@@ -69,10 +69,10 @@ pub fn suits(h: bnd.hero.Hero, k: bnd.arch.Kind) -> bool {
     }
 }
 
-/// Cuatro misiones distintas del tablón, con su paga. Salen de la semilla del mundo.
+/// Four different quests from the board, with their pay. They come from the world seed.
 pub fn missions(w: bnd.world.World, k: bnd.arch.Kind, l: bnd.lang.Lang) -> Vec<Mission> {
     let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 17 + (match k { .Adventurers => 1, .Mercenaries => 2, _ => 3 })))
-    // Texto y paga mínima.
+    // Text and minimum pay.
     let all: Vec<(str, str, u64)> = match k {
         .Adventurers => [
             ("Limpiar de lobos el bosque cercano", "Clear the wolves from the nearby woods", 8), ("Recoger hierbas curativas para el templo", "Gather healing herbs for the temple", 5)
@@ -111,7 +111,7 @@ fn blank(title: str, who: str) -> Talk {
     Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, missions: [], kind: .House, face: [], desk: [], about: [] }
 }
 
-/// Conversación con alguien de la calle.
+/// Conversation with someone on the street.
 pub fn street(w: bnd.world.World, n: bnd.town.Person, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
     let t = blank(n.hero.name, role_name(n.role, l))
     let town = w.settlements[w.start].name
@@ -171,7 +171,7 @@ fn greeting(k: bnd.arch.Kind, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> str {
     }
 }
 
-/// Conversación dentro de un edificio.
+/// Conversation inside a building.
 pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
     let k = h.kind
     let t = blank(house_name(k, l), h.keeper.hero.name)
@@ -233,7 +233,7 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
     t
 }
 
-/// Aplica una tecla. Devuelve verdadero si la conversación termina.
+/// Applies a key. Returns true if the conversation ends.
 pub fn Talk.press(mut t: Talk, key: i32) -> bool {
     if t.board { if key == 13 || key == 27 || key == 32 { t.board = false }; return false }
     if key == 27 { return true }
@@ -254,7 +254,7 @@ pub fn Talk.press(mut t: Talk, key: i32) -> bool {
     false
 }
 
-/// Parte el texto en renglones de `max` letras como mucho.
+/// Splits the text into lines of at most `max` letters.
 pub fn wrap(s: str, max: u64) -> Vec<str> {
     let out: Vec<str> = []
     let row = ""
@@ -280,7 +280,7 @@ fn frame(mut px: [u32], x0: i64, y0: i64, x1: i64, y1: i64) {
     }
 }
 
-/// Dibuja la conversación sobre el pueblo.
+/// Draws the conversation over the town.
 pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
     let w = bnd.render.W.to_i64()
     if t.board {

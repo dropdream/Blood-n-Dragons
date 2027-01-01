@@ -2,7 +2,7 @@ namespace bnd.town
 
 fn world(seed: u64) -> bnd.world.World { bnd.world.World.new(bnd.world.Setup { seed, continents: 1, min_nations: 1, max_nations: 1 }) }
 
-/// Casillas a las que se llega andando desde la entrada.
+/// Tiles reachable on foot from the entrance.
 fn reach(t: Town) -> Vec<bool> {
     let seen = Vec.filled<bool>(N * N, false)
     let queue: Vec<(u64, u64)> = [t.gate]
@@ -18,7 +18,7 @@ fn reach(t: Town) -> Vec<bool> {
     seen
 }
 
-test "se llega a todas las puertas y a todos los vecinos, en las cuatro culturas" {
+test "all doors and all neighbors can be reached, in the four cultures" {
     let met = Vec.filled<bool>(4, false)
     for seed in 1u64..25 {
         let w = world(seed)
@@ -41,7 +41,7 @@ test "se llega a todas las puertas y a todos los vecinos, en las cuatro culturas
         }
         for d in doors { assert d }
         for n in near { assert n }
-        // Trabajo para los tres gremios y los servicios básicos.
+        // Work for the three guilds and the basic services.
         for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants, bnd.arch.Kind.Inn, bnd.arch.Kind.Temple, bnd.arch.Kind.Smith, bnd.arch.Kind.Shop, bnd.arch.Kind.Hall, bnd.arch.Kind.Watch] {
             let n: u64 = 0
             for h in t.houses { if h.kind == k { n += 1 } }
@@ -51,7 +51,7 @@ test "se llega a todas las puertas y a todos los vecinos, en las cuatro culturas
     for m in met { assert m }
 }
 
-test "las flechas mueven según la pantalla" {
+test "arrows move according to the screen" {
     assert heading(0, -1) == (-1, -1)
     assert heading(1, 0) == (1, -1)
     assert heading(1, -1) == (0, -1)
@@ -61,7 +61,7 @@ test "las flechas mueven según la pantalla" {
     assert facing(-1, -1) == 4
 }
 
-test "una posición guardada imposible vuelve a la entrada" {
+test "an impossible saved position goes back to the entrance" {
     let t = Town.new(world(1))
     let home = Spot { x: t.gate.0, y: t.gate.1, face: 4 }
     assert t.arrive(.None) == home
@@ -69,7 +69,7 @@ test "una posición guardada imposible vuelve a la entrada" {
     assert t.arrive(.Some(Spot { x: t.houses[0].x, y: t.houses[0].y, face: 0 })) == home
 }
 
-test "los paseantes andan por las calles sin pisarse ni pisar al jugador" {
+test "strollers walk the streets without stepping on each other or on the player" {
     for seed in [1u64, 3, 9, 13] {
         let t = Town.new(world(seed))
         let first = t.people.clone()
@@ -90,7 +90,7 @@ test "los paseantes andan por las calles sin pisarse ni pisar al jugador" {
             }
         }
         for i in 0..t.people.len() { assert moved[i] == t.people[i].roams }
-        // Nadie deja casillas ocupadas a su paso.
+        // No one leaves tiles occupied behind them.
         let fresh: u64 = 0
         let now_solid: u64 = 0
         let start = Town.new(world(seed))
@@ -99,7 +99,7 @@ test "los paseantes andan por las calles sin pisarse ni pisar al jugador" {
     }
 }
 
-test "cuatro giros devuelven la cámara a su sitio" {
+test "four turns return the camera to its place" {
     let (x, y) = (7.5f64, 30.5f64)
     for q in 0u64..4 {
         let (a, b) = bnd.mesh.turn(x, y, 38.0, q)

@@ -1,4 +1,4 @@
-/// Reglas del personaje. Bonificaciones, dados de vida y puntos salen del SRD 5.1; los contras son propios.
+/// Character rules. Bonuses, hit dice and points come from SRD 5.1; the drawbacks are our own.
 namespace bnd.hero
 
 @derive(std.Json, Copy, Eq, Show) pub enum Race { Human, Elf, Dwarf, Halfling, Gnome, HalfElf, HalfOrc, Dragonborn, Tiefling }
@@ -7,7 +7,7 @@ namespace bnd.hero
     Barbarian, Fighter, Paladin, Ranger, Bard, Cleric, Druid, Monk, Rogue, Warlock, Sorcerer, Wizard
 }
 
-/// Orden fijo de los atributos: FUE, DES, CON, INT, SAB, CAR.
+/// Fixed order of the attributes: STR, DEX, CON, INT, WIS, CHA.
 pub const STATS: u64 = 6
 pub const STR: u64 = 0
 pub const DEX: u64 = 1
@@ -35,11 +35,11 @@ pub fn stat_long(i: u64) -> str {
 pub struct RaceInfo {
     name: str
     bonus: Vec<u64>
-    /// Metros por turno, en décimas.
+    /// Meters per turn, in tenths.
     pace: u64
-    /// Vida que pierde por nivel.
+    /// Health lost per level.
     frail: u64
-    /// Porcentaje de la carga normal.
+    /// Percentage of the normal load.
     load: u64
     pros: Vec<str>
     cons: Vec<str>
@@ -91,10 +91,10 @@ pub struct CallingInfo {
     name: str
     role: str
     die: u64
-    /// Atributos clave. En el guerrero basta con uno.
+    /// Key attributes. For the fighter one is enough.
     keys: Vec<u64>
     saves: Vec<u64>
-    /// Atributos de más a menos útil, para el reparto recomendado.
+    /// Attributes from most to least useful, for the recommended allocation.
     order: Vec<u64>
     pro: str
     con: str
@@ -129,7 +129,7 @@ pub fn Calling.info(c: Calling) -> CallingInfo {
     }
 }
 
-/// Aspecto. Cada campo es una opción de 0 a `look_count` menos 1. No cambia las reglas.
+/// Appearance. Each field is an option from 0 to `look_count` minus 1. Does not change the rules.
 @derive(std.Json, Copy, Eq, Show) pub struct Look { skin: u64, build: u64, hair: u64, tint: u64, beard: u64, clothes: u64, hat: u64 }
 
 pub const TRAITS: u64 = 7
@@ -154,7 +154,7 @@ pub fn Look.valid(k: Look) -> bool {
     true
 }
 
-/// Ropa y tocado habituales de cada clase; se pueden cambiar.
+/// Usual clothing and headwear of each class; they can be changed.
 pub fn dress(k: Look, c: Calling) -> Look {
     let (clothes, hat): (u64, u64) = match c {
         .Barbarian => (4, 0), .Fighter => (3, 3), .Paladin => (3, 0), .Ranger => (2, 1), .Bard => (5, 2), .Cleric => (1, 0),
@@ -163,7 +163,7 @@ pub fn dress(k: Look, c: Calling) -> Look {
     Look { clothes, hat, ..k }
 }
 
-/// Rasgos habituales de cada raza.
+/// Usual features of each race.
 pub fn natural(k: Look, r: Race) -> Look {
     let (skin, build, hair, tint, beard): (u64, u64, u64, u64, u64) = match r {
         .Human => (1, 1, 1, 1, 0), .Elf => (0, 0, 2, 2, 0), .Dwarf => (1, 2, 1, 3, 3), .Halfling => (1, 1, 4, 1, 0), .Gnome => (1, 1, 5, 2, 2),
@@ -172,10 +172,10 @@ pub fn natural(k: Look, r: Race) -> Look {
     Look { skin, build, hair, tint, beard, ..k }
 }
 
-/// `base` son los atributos antes de la raza; `extra`, los dos +1 que elige el semielfo.
+/// `base` is the attributes before race; `extra`, the two +1 chosen by the half-elf.
 @derive(std.Json, Eq, Show) pub struct Hero { name: str, race: Race, calling: Calling, level: u64, base: Vec<u64>, extra: Vec<u64>, look: Look }
 
-/// Reparto 15, 14, 13, 12, 10, 8 según lo que más usa la clase. Gasta justo los 27 puntos.
+/// Allocates 15, 14, 13, 12, 10, 8 according to what the class uses most. Spends exactly the 27 points.
 pub fn advised(c: Calling) -> Vec<u64> {
     let out = Vec.filled<u64>(STATS, 8u64)
     let set: Vec<u64> = [15, 14, 13, 12, 10, 8]
@@ -188,7 +188,7 @@ pub fn Hero.new() -> Hero {
     Hero { name: "", race: .Human, calling: .Fighter, level: 1, base: advised(.Fighter), extra: [], look: dress(natural(Look { skin: 0, build: 0, hair: 0, tint: 0, beard: 0, clothes: 0, hat: 0 }, .Human), .Fighter) }
 }
 
-/// Puntos que cuesta llegar a un valor de 8 a 15.
+/// Points it costs to reach a value from 8 to 15.
 pub fn price(v: u64) -> u64 requires v >= 8 && v <= 15 {
     if v <= 13 { v - 8 } else if v == 14 { 7 } else { 9 }
 }
@@ -205,26 +205,26 @@ pub fn Hero.bonus(h: Hero, i: u64) -> u64 {
 
 pub fn Hero.total(h: Hero, i: u64) -> u64 { h.base[i] + h.bonus(i) }
 
-/// Modificador: 10 y 11 dan 0, y cada dos puntos suman o restan 1.
+/// Modifier: 10 and 11 give 0, and every two points add or subtract 1.
 pub fn modifier(v: u64) -> i64 { (v / 2).to_i64() - 5 }
 
 pub fn Hero.life(h: Hero) -> u64 {
     let die = h.calling.info().die.to_i64()
     let each = modifier(h.total(CON)) - h.race.info().frail.to_i64()
     let n: i64 = std.num.max(die + each, 1)
-    // Después del primer nivel se gana la media del dado.
+    // After first level you gain the die average.
     for _ in 1..h.level { n += std.num.max(die / 2 + 1 + each, 1) }
     n.to_u64()
 }
 
 pub fn Hero.armor(h: Hero) -> i64 { 10 + modifier(h.total(DEX)) }
 
-/// Kilos que puede cargar.
+/// Kilos that can be carried.
 pub fn Hero.load(h: Hero) -> u64 { h.total(STR) * 7 * h.race.info().load / 100 }
 
 @derive(Copy, Eq, Show) pub enum Fit { Good, Fair, Hard }
 
-/// Cuánto ayuda la raza a los atributos clave de la clase. Solo informa: nunca bloquea.
+/// How much the race helps the class's key attributes. Informational only: never blocks.
 pub fn Hero.fit(h: Hero) -> Fit {
     let sum: u64 = 0
     let top: u64 = 0
@@ -236,7 +236,7 @@ pub fn Hero.fit(h: Hero) -> Fit {
     if n >= 2 { .Good } else if n == 1 { .Fair } else { .Hard }
 }
 
-/// Atributos a los que el semielfo puede sumar +1: todos menos carisma.
+/// Attributes the half-elf can add +1 to: all but charisma.
 pub fn Hero.extra_ok(h: Hero) -> bool {
     if h.race != Race.HalfElf { return h.extra.len() == 0 }
     h.extra.len() == 2 && h.extra[0] != h.extra[1] && h.extra[0] < CHA && h.extra[1] < CHA
@@ -250,7 +250,7 @@ pub fn Hero.valid(h: Hero) -> bool {
     h.look.valid() && h.spent() <= POINTS && h.extra_ok() && letters >= 1 && letters <= NAME_MAX && h.name.trim() == h.name
 }
 
-/// Letra admitida en un nombre, ya en mayúscula.
+/// Letter allowed in a name, already uppercased.
 pub fn letter(c: u32) -> Option<str> {
     let up = if (c >= 97 && c <= 122) || (c >= 0xE0 && c <= 0xFE) { c - 32 } else { c }
     if up >= 65 && up <= 90 {

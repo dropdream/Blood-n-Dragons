@@ -204,9 +204,47 @@ Datos del [SRD de 2014](https://www.dnd5eapi.co/api/2014/classes). Los papeles s
 
 **Hecho.** Al salir del pueblo se elige el camino: la cripta, el mapa o volver. La cripta sale de la semilla: nueve salas unidas por pasillos, siete grupos de monstruos, cuatro cofres y, en la sala más honda, el Cavador, que es quien pica piedra por las noches.
 
+- **[Pedido]** Dentro no hay movimiento libre, como en una mesa de D&D: el narrador describe, el grupo elige, los dados deciden y las figuras caminan solas. El pueblo sí se recorre con libertad.
 - Solo se ve lo que alumbra la antorcha; las razas que ven en la oscuridad alcanzan más lejos. Lo ya visto queda en penumbra y en la miniatura.
-- Los monstruos se ven antes de pelear y persiguen a quien ven. Andan más despacio, así que se pueden esquivar.
-- Tras cada victoria se recupera algo de vida y un punto de energía. Volver al pueblo lo recupera todo. Lo vencido y lo abierto no reaparece.
+- Volver al pueblo lo recupera todo. Lo vencido y lo abierto no reaparece.
+
+#### El narrador
+
+**Hecho.** Cada opción con riesgo muestra su atributo y su dificultad.
+
+- **Tirada:** un d20, más el atributo, más 2 si es propio de la clase. El 20 natural siempre sale bien y el 1, mal.
+- **Ayuda:** con compañía se elige quién tira. Si el otro ayuda hay ventaja (dos d20 y cuenta el mejor), pero el riesgo es de los dos.
+- **Un fallo nunca bloquea:** trae un contratiempo, como una herida, ruido que alerta a la sala vecina o un combate en desventaja. Cada intento se gasta.
+- **Ante los monstruos** se puede atacar de frente, acercarse en silencio, usar un ardid según el monstruo o una idea propia de la clase. Según el resultado, el combate empieza con sorpresa, con enemigos heridos, en desventaja o no empieza. Evitar la pelea da la misma experiencia.
+- **La trama** sale de la semilla: uno de cuatro motivos por los que cava el Cavador, diez tipos de sala, cinco actitudes de los monstruos y pasos cortados. Hay una pista en cada cripta; con ella se puede convencer al jefe sin luchar.
+- **Lo hecho en una sala cuenta en otra:** tocar la campana calma a los esqueletos, vaciar la cisterna seca las telas de araña, la grasa arde contra las ratas y las esporas atraen al necrófago.
+
+Las reglas siguen el SRD 5.1: el director elige atributo y dificultad, ayudar da ventaja y un fallo puede ser un avance con un contratiempo. Las dificultades van de 7 a 14, más bajas que la media del SRD (15), porque es la primera aventura.
+
+#### Aventuras de la comunidad
+
+**[Pedido]** Que cualquiera pueda añadir sucesos, misiones y consecuencias al juego, casi como mods, y que el repertorio crezca siempre para que no se agote.
+
+**[Propuesta]** Una carpeta `aventuras/` con archivos de texto que el juego lee al arrancar:
+
+```text
+SUCESO campana de la capilla
+LUGAR cripta, capilla
+SI no recuerda campana
+
+Un altar partido mira hacia una campana sin cuerda.
+
+OPCIÓN Tocar la campana (Fuerza 10)
+  BIEN: La campana suena limpia. Los muertos se paran a escuchar.
+    recordar campana
+  MAL: La campana cae y rueda.
+    ruido
+```
+
+- Condiciones y consecuencias salen de una lista que el juego conoce: no se ejecuta código ajeno.
+- Un comprobador avisa de los errores con su línea. Las aventuras del repositorio se revisan en cada pull request.
+- Las escenas de la cripta ya están hechas de piezas con esta forma, pero todavía dentro del código (`tale.blood`). El primer paso es pasarlas a archivos.
+- El juego recordaría qué piezas han salido ya, para tardar en repetirlas.
 
 **[Propuesta]** Por revisar tras jugarla:
 
@@ -222,7 +260,7 @@ Datos del [SRD de 2014](https://www.dnd5eapi.co/api/2014/classes). Los papeles s
 - La Destreza llena antes la barra. Acciones: atacar, habilidad de clase, poción, defender, esperar y huir.
 - **Esperar** cede el turno hasta que el compañero esté listo. Con las dos barras llenas aparece el ataque combinado, que gasta ambos turnos y nunca falla: Tenaza (dos de armas), Filo encantado (armas y magia) o Tormenta gemela (dos de magia, contra todos).
 - Cada clase tiene una habilidad, que gasta un punto de energía.
-- Los monstruos parten del SRD, rebajados. En una simulación de 300 criptas por clase, sin volver nunca a descansar, a solas termina entre el 46 % y el 98 % según la clase, y acompañado, entre el 89 % y el 99 %. Bardo, clérigo y hechicero son los que más agradecen la compañía.
+- Los monstruos parten del SRD, rebajados. En una simulación de 100 criptas narradas por clase, sin volver al pueblo, a solas se completa entre el 51 % y el 97 % según la clase, y en compañía, entre el 90 % y el 100 %, con unas veinte decisiones por cripta. Hechicero, bardo, mago y clérigo son los que más agradecen la compañía.
 
 ### Objetos y enciclopedia
 
@@ -350,11 +388,13 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 - No encontramos motor de juegos, ejemplo 2D ni prueba de que funcione con SDL o raylib.
 - La biblioteca estándar incluye azar con semilla (`std.rand.seeded`), pero usamos uno propio para que una actualización de Blood no cambie los mundos guardados.
 
+**[Pedido]** El código se escribe en inglés (nombres, comentarios y tests) para que lo lea cualquiera. Los textos del juego y el README van en español e inglés; los demás documentos, en español.
+
 **[Propuesta]** Arquitectura:
 
-- Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo), `crowd` (gente que pasea), `crypt` (trazado de la cripta), `duel` (combate) y `party` (vida, experiencia y bolsa).
+- Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo), `crowd` (gente que pasea), `crypt` (trazado de la cripta), `tale` (narrador: escenas, opciones y consecuencias), `duel` (combate) y `party` (vida, experiencia y bolsa).
 - Dibujo: `render` (planeta e interfaz), `mesh` y `arch` (edificios), `stage` (pueblo), `vault` (cripta), `sculpt` y `portrait` (personajes), `beast` (monstruos y figuras de combate), `battle` (escena del menú) y `logo`.
-- Pantallas: `app`, `menu`, `walk` (pueblo), `talk` (conversaciones), `delve` (cripta), `arena` (combate) y `dice` (mesa de dados).
+- Pantallas: `app`, `menu`, `walk` (pueblo), `talk` (conversaciones), `delve` y `scene` (cripta y escena en curso), `arena` (combate) y `dice` (mesa de dados).
 - `platform`: ventana, teclado y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
 - `net`: más adelante.
 
@@ -394,3 +434,40 @@ Por cada tema que entre al juego se guardarán autor, enlace, licencia y fecha d
 - **[Pedido]** El juego tendrá una ventana de créditos con todo lo que usemos: música, reglas, herramientas y cualquier otro recurso.
 - **[Pedido]** Si el proyecto se publica en GitHub, incluirá a quienes colaboren.
 - **[Propuesta]** `CREDITOS.md` y la ventana del juego dicen lo mismo, y un test lo comprueba. Nada entra al juego sin su línea ahí.
+
+## 14. Decisiones y pendientes
+
+Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada sección.
+
+### Decidido
+
+| Tema | Decisión |
+|---|---|
+| Nombre | **Blood&Dragons** en el juego; `Blood-n-Dragons` en el repositorio y el ejecutable |
+| Partida | En local, de 1 a 6 jugadores. Después, multijugador con el PC de un jugador como anfitrión |
+| Cámara y estilo | Isométrica, que gira en los pueblos. Tramado casi monocromo con colores de significado fijo |
+| Movimiento | Libre en los asentamientos. En mazmorras, misiones y viajes, el narrador propone, el grupo elige y los dados deciden |
+| Combate | Por turnos con barra de tiempo, ataques combinados y dados a la vista. La pausa al elegir se configura |
+| Muerte permanente | Opcional, al crear la partida |
+| Personajes | Nueve razas y doce clases. Se avisa de las combinaciones difíciles, pero no se prohíbe ninguna |
+| Gremios | Aventureros, mercenarios y comerciantes, con razas y clases afines. Las misiones propias pagan x1,5, x1 o x0,5 según cuántos del grupo sean del gremio, y las bonificaciones tienen tope. Sedes desde poblado mediano y en el pueblo inicial; en el resto, un Tablón del pueblo |
+| Naciones | Cuatro arquitecturas y tres religiones. Reglas de afinidad religiosa aprobadas |
+| Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
+| Objetos | Generados por combinación, con enciclopedia y diez objetos únicos en la cúspide |
+| Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos |
+| Código y versiones | Código en inglés, juego y README en español e inglés. Licencia MIT, releases en GitHub y todavía en pre-alpha |
+
+### Pendiente
+
+Orden **[Propuesta]**; puedes cambiarlo:
+
+1. **Aventuras en archivos.** Pasar las escenas de la cripta a `aventuras/`, con su comprobador y una guía para colaborar. El formato está por aprobar.
+2. **Misiones.** Aceptarlas en el tablón y el mesón, y jugarlas con el narrador.
+3. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
+4. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
+5. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
+6. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
+7. **Interiores que recorrer**, casas en venta y decoración.
+8. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
+
+También falta revisar, jugando, al acompañante, la derrota, los niveles y la dificultad a solas: hechicero, bardo, mago y clérigo completan la cripta entre el 51 % y el 60 % de las veces. Solo se ha probado en Windows 11.

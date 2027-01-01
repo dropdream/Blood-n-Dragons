@@ -1,13 +1,13 @@
-/// Lienzo isométrico: triángulos con profundidad, materiales dibujados por cálculo, sombras y contornos.
-/// Una casilla mide un metro. `x` baja hacia la derecha, `y` baja hacia la izquierda y `z` sube.
+/// Isometric canvas: triangles with depth, computationally drawn materials, shadows and outlines.
+/// A tile measures one meter. `x` goes down to the right, `y` goes down to the left and `z` goes up.
 namespace bnd.mesh
 
 pub const TX: f64 = 16.0
 pub const TY: f64 = 8.0
 pub const TZ: f64 = 20.0
-/// Lo que acerca a la cámara un metro de altura.
+/// How much one meter of height brings things closer to the camera.
 pub const LIFT: f64 = 0.8
-/// Celdas de altura por casilla, para las sombras.
+/// Height cells per tile, for shadows.
 const FINE: u64 = 4
 
 @derive(Copy) pub struct P { x: f64, y: f64, z: f64 }
@@ -23,7 +23,7 @@ pub fn P.depth(a: P) -> f64 { a.x + a.y + a.z * LIFT }
     Cloth, Ember, Leaf, Bracket, RoundArch, PointArch, Rose, Banner, Crenel, Frond
 }
 
-/// Material. `w` y `h` son las medidas de la cara; `open` evita que un tejado se dé sombra a sí mismo.
+/// Material. `w` and `h` are the face measurements; `open` keeps a roof from shadowing itself.
 @derive(Copy) pub struct Mat { kind: Kind, tone: f64, ink: u32, w: f64, h: f64, open: bool, mark: u64 }
 
 pub fn mat(kind: Kind, tone: f64) -> Mat { Mat { kind, tone, ink: bnd.render.INK, w: 1.0, h: 1.0, open: false, mark: 0 } }
@@ -34,14 +34,14 @@ fn frac(x: f64) -> f64 { x - std.f64.floor(x) }
 fn joint(x: f64, size: f64, thick: f64) -> bool { frac(x / size) * size < thick }
 fn fuzz(u: f64, v: f64, k: f64) -> f64 { bnd.sim.noise(17, bnd.sim.Vec3 { x: u + 300.0, y: v + 300.0, z: k }) }
 
-/// Hiladas de piezas alternas: tono propio de cada pieza y junta oscura.
+/// Courses of staggered pieces: its own tone for each piece and a dark joint.
 fn courses(u: f64, v: f64, wide: f64, high: f64, gap: f64, dark: f64, low: f64, vary: f64) -> f64 {
     let row = cell(v / high)
     let x = u + (if row % 2 == 0 { 0.0 } else { wide * 0.5 })
     if joint(v, high, 0.055) || joint(x, wide, gap) { dark } else { low + vary * hash(cell(x / wide), row) }
 }
 
-/// Emblema del cartel, en coordenadas de -1 a 1: 1 estrella, 2 espada, 3 moneda, 4 jarra, 5 yunque, 6 escudo, 7 alba, 8 estrella de ocho puntas, 9 río.
+/// Sign emblem, in coordinates from -1 to 1: 1 star, 2 sword, 3 coin, 4 jug, 5 anvil, 6 shield, 7 dawn, 8 eight-pointed star, 9 river.
 fn emblem(mark: u64, x: f64, y: f64) -> bool {
     let ax = std.f64.abs(x)
     let ay = std.f64.abs(y)
@@ -58,7 +58,7 @@ fn emblem(mark: u64, x: f64, y: f64) -> bool {
     }
 }
 
-/// Tono del material en el punto `u`, `v` de su cara. Negativo: hueco. El segundo valor dice si usa su color.
+/// Material tone at point `u`, `v` of its face. Negative: hole. The second value says whether it uses its color.
 fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
     let t: f64 = match m.kind {
         .Plain => 1.0,
@@ -88,7 +88,7 @@ fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
         .Cloth => if cell(u / 0.45) % 2 == 0 { 1.3 } else { 0.35 },
         .Ember => return (if fuzz(u * 7.0, v * 7.0, 8.0) > 0.38 { 1.3 } else { 0.2 }, true),
         .Leaf => {
-            // Racimos de hojas con huecos, que rompen el contorno.
+            // Leaf clusters with gaps, which break up the outline.
             let q = bnd.sim.noise(29, bnd.sim.Vec3 { x: w.x * 5.5 + 90.0, y: w.y * 5.5 + 90.0, z: w.z * 6.5 + 90.0 })
             if q < 0.27 { return (-1.0, false) }
             if q < 0.44 { 0.14 } else if q < 0.56 { 0.62 } else { 1.15 }
@@ -128,25 +128,25 @@ fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
 
 pub struct Canvas {
     w: u64, h: u64
-    /// Píxel del punto (0, 0, 0).
+    /// Pixel of point (0, 0, 0).
     ox: f64, oy: f64
     tone: Vec<f64>, ink: Vec<u32>, depth: Vec<f64>, part: Vec<u32>
-    /// Objeto que se está dibujando: entre dos distintos se traza un contorno.
+    /// Object being drawn: an outline is traced between two different ones.
     group: u32
-    /// Casillas por lado y altura de lo que proyecta sombra.
+    /// Tiles per side and height of what casts shadows.
     n: u64, tall: Vec<f64>
-    /// Origen de la obra actual. `swap` la gira para que la fachada mire a la derecha.
+    /// Origin of the current structure. `swap` rotates it so the facade faces right.
     at: P, swap: bool
-    /// Cuartos de vuelta de la cámara. Después de `place`, todo está en coordenadas de la cámara.
+    /// Quarter turns of the camera. After `place`, everything is in camera coordinates.
     spin: u64
 }
 
-/// Gira un punto de un terreno de lado `n` `q` cuartos de vuelta.
+/// Rotates a point of a terrain of side `n` by `q` quarter turns.
 pub fn turn(x: f64, y: f64, n: f64, q: u64) -> (f64, f64) {
     match q % 4 { 0 => (x, y), 1 => (y, n - x), 2 => (n - x, n - y), _ => (n - y, x) }
 }
 
-/// Lienzo para un terreno cuadrado de `n` casillas, con `head` píxeles libres por arriba.
+/// Canvas for a square terrain of `n` tiles, with `head` pixels free at the top.
 pub fn Canvas.new(n: u64, head: u64, spin: u64) -> Canvas {
     let w = n * 32
     let h = n * 16 + head
@@ -159,14 +159,14 @@ pub fn Canvas.new(n: u64, head: u64, spin: u64) -> Canvas {
 
 pub fn Canvas.spot(c: Canvas, a: P) -> (f64, f64) { (c.ox + (a.x - a.y) * TX, c.oy + (a.x + a.y) * TY - a.z * TZ) }
 
-/// Punto de la obra actual en el terreno.
+/// Point of the current structure on the terrain.
 pub fn Canvas.place(c: Canvas, a: P) -> P {
     let (x, y) = if c.swap { (c.at.x + a.y, c.at.y + a.x) } else { (c.at.x + a.x, c.at.y + a.y) }
     let (u, v) = turn(x, y, c.n.to_f64(), c.spin)
     p(u, v, c.at.z + a.z)
 }
 
-/// Apunta que el rectángulo de la obra llega hasta la altura `z`.
+/// Records that the structure's rectangle reaches up to height `z`.
 pub fn Canvas.raise(mut c: Canvas, ax: f64, ay: f64, bx: f64, by: f64, z: f64) {
     let a = c.place(p(ax, ay, z))
     let b = c.place(p(bx, by, z))
@@ -181,12 +181,12 @@ pub fn Canvas.raise(mut c: Canvas, ax: f64, ay: f64, bx: f64, by: f64, z: f64) {
     }
 }
 
-/// Dirección hacia el sol: llega desde la izquierda de la imagen.
+/// Direction toward the sun: it comes from the left of the image.
 const SX: f64 = -0.44
 const SY: f64 = 0.56
 const SZ: f64 = 0.70
 
-/// Verdadero si algo tapa el sol en ese punto.
+/// True if something blocks the sun at that point.
 fn Canvas.shade(c: Canvas, x: f64, y: f64, z: f64) -> bool {
     let k = FINE.to_f64()
     let m = (c.n * FINE).to_f64()
@@ -211,7 +211,7 @@ fn Canvas.tri(mut c: Canvas, a: Vert, b: Vert, d: Vert, m: Mat) {
     let x1 = std.num.min(std.num.max(std.num.max(ax, std.num.max(bx, dx)), 0.0).to_u64(), c.w - 1)
     let y0 = std.num.max(std.num.min(ay, std.num.min(by, dy)), 0.0).to_u64()
     let y1 = std.num.min(std.num.max(std.num.max(ay, std.num.max(by, dy)), 0.0).to_u64(), c.h - 1)
-    // Normal hacia la cámara.
+    // Normal toward the camera.
     let e = b.p.sub(a.p)
     let f = d.p.sub(a.p)
     let n = P { x: e.y * f.z - e.z * f.y, y: e.z * f.x - e.x * f.z, z: e.x * f.y - e.y * f.x }
@@ -248,7 +248,7 @@ fn Canvas.tri(mut c: Canvas, a: Vert, b: Vert, d: Vert, m: Mat) {
     }
 }
 
-/// Cuadrilátero `a`, `b`, `d`, `e` en orden; `u` crece de `a` a `b` y `v` de `a` a `e`.
+/// Quadrilateral `a`, `b`, `d`, `e` in order; `u` grows from `a` to `b` and `v` from `a` to `e`.
 pub fn Canvas.patch(mut c: Canvas, a: P, b: P, d: P, e: P, u0: f64, u1: f64, v0: f64, v1: f64, m: Mat) {
     let va = Vert { p: c.place(a), u: u0, v: v0 }
     let vd = Vert { p: c.place(d), u: u1, v: v1 }
@@ -256,14 +256,14 @@ pub fn Canvas.patch(mut c: Canvas, a: P, b: P, d: P, e: P, u0: f64, u1: f64, v0:
     c.tri(va, vd, Vert { p: c.place(e), u: u0, v: v1 }, m)
 }
 
-/// Cara plana desde la esquina `o`, con lados `a` y `b`.
+/// Flat face from corner `o`, with sides `a` and `b`.
 pub fn Canvas.face(mut c: Canvas, o: P, a: P, b: P, m: Mat) {
     let w = a.sub(o).len()
     let h = b.sub(o).len()
     c.patch(o, a, P { x: a.x + b.x - o.x, y: a.y + b.y - o.y, z: a.z + b.z - o.z }, b, 0.0, w, 0.0, h, Mat { w, h, ..m })
 }
 
-/// Cuerpo de revolución: `list` da radio y altura de abajo arriba.
+/// Solid of revolution: `list` gives radius and height from bottom to top.
 pub fn Canvas.turned(mut c: Canvas, o: P, list: [(f64, f64)], sides: u64, m: Mat) {
     let n = sides.to_f64()
     for i in 0..sides {
@@ -286,7 +286,7 @@ pub fn Canvas.turned(mut c: Canvas, o: P, list: [(f64, f64)], sides: u64, m: Mat
     }
 }
 
-/// Pinta el suelo donde no hay obra, con las sombras ya conocidas: `tone` da el gris de cada punto del terreno.
+/// Paints the ground where there is no structure, with the shadows already known: `tone` gives the gray of each terrain point.
 pub fn Canvas.ground(mut c: Canvas, tone: (f64, f64) -> f64) {
     let m = c.n.to_f64()
     for y in 0..c.h {
@@ -305,7 +305,7 @@ pub fn Canvas.ground(mut c: Canvas, tone: (f64, f64) -> f64) {
     }
 }
 
-/// Traza contornos y trama el lienzo.
+/// Traces outlines and dithers the canvas.
 pub fn Canvas.finish(c: Canvas) -> Vec<u32> {
     let out = Vec.filled<u32>(c.w * c.h, bnd.render.NIGHT)
     for y in 1..c.h - 1 {
@@ -318,7 +318,7 @@ pub fn Canvas.finish(c: Canvas) -> Vec<u32> {
                 for j in [i - 1, i + 1, i - c.w, i + c.w] {
                     if c.depth[j] - here > 0.55 || c.part[j] > c.part[i] && c.depth[j] >= here - 0.12 { line = true }
                 }
-                // Borde derecho de cada objeto: una luz fina lo separa del fondo.
+                // Right edge of each object: a thin light separates it from the background.
                 if line { t = 0.0 }
                 else if c.part[i] > 0 && here - c.depth[i + 1] > 1.3 && y % 7 != 3 { t = 1.0 }
                 let level = bnd.render.BAYER[(y % 4) * 4 + x % 4].to_f64()

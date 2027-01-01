@@ -1,4 +1,4 @@
-/// Nombres inventados. Cada nación usa una de las cinco lenguas.
+/// Made-up names. Each nation uses one of the five languages.
 namespace bnd.names
 
 fn heads(tongue: u64) -> Vec<str> {
@@ -57,7 +57,7 @@ pub fn person(mut r: bnd.sim.Rng, tongue: u64) -> str {
 
 pub const TONGUES: u64 = 5
 
-/// Nombre de lugar que aún no está en `used`. Lo añade.
+/// Place name not yet in `used`. Adds it.
 pub fn place(mut r: bnd.sim.Rng, tongue: u64, mut used: Set<str>) -> str {
     let tails = place_tails(tongue)
     let tries: u64 = 0

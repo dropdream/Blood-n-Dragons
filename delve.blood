@@ -1,7 +1,7 @@
-/// El camino a la cripta: explorar, pelear, repartir el botín y volver.
+/// The road to the crypt: explore, fight, share the loot and return.
 namespace bnd
 
-/// Resumen de un combate, un cofre o una derrota. `next` es la pantalla siguiente.
+/// Summary of a combat, a chest or a defeat. `next` is the following screen.
 struct Report { title: str, color: u32, lines: Vec<(str, u32)>, next: Mode }
 
 fn Report.none() -> Report { Report { title: "", color: bnd.render.INK, lines: [], next: .Crypt } }
@@ -15,7 +15,7 @@ fn App.vigor(a: App) -> bnd.party.Vigor {
     if a.save.vigor is .Some(v) { v.fit(h) } else { bnd.party.Vigor.full(h, 0) }
 }
 
-/// Un personaje nuevo empieza con lo puesto.
+/// A new character starts with what they are wearing.
 fn App.renew(mut a: App) {
     a.save.vigor = .None
     a.save.bag = .None
@@ -25,7 +25,7 @@ fn App.renew(mut a: App) {
 
 fn App.seed(a: App) -> u64 { a.save.setup.seed * 31 + 7 }
 
-/// Quien espera en la cripta: el mismo de siempre, si ya se le conoce.
+/// Whoever waits in the crypt: the same one as always, if already known.
 fn App.ally(a: App) -> Option<bnd.party.Mate> {
     let d = a.delve()
     if d.gone { return .None }
@@ -43,7 +43,7 @@ fn App.roads(a: App) -> (str, Vec<bnd.menu.Item>) {
     ("EL CAMINO", move out)
 }
 
-/// Lo que pide el acompañante, mientras se elige ir con él.
+/// What the companion asks for, while choosing to go with them.
 fn App.offer(a: App) -> str {
     let l = a.options.lang
     if a.row == 0 && a.ally() is .Some(m) { return "${m.hero.name}, ${l.t(m.hero.calling.info().name)}: ${l.t("PIDE LA MITAD DEL ORO")}" }
@@ -64,10 +64,11 @@ fn App.depart(mut a: App, last: bool) {
     a.enter()
 }
 
-/// Entra en la cripta, en la entrada o donde se guardó.
+/// Enters the crypt, at the entrance or where it was saved.
 fn App.enter(mut a: App) {
     let d = a.delve()
     if a.crypt.len() == 0 { a.crypt = [bnd.crypt.Crypt.new(a.seed())] }
+    let resumed = d.inside.is_some()
     let s = a.crypt[0].arrive(d.inside)
     a.tail = s
     for q in [(s.x - 1, s.y), (s.x, s.y - 1), (s.x + 1, s.y), (s.x, s.y + 1)] { if a.crypt[0].free(q.0, q.1) { a.tail = bnd.town.Spot { x: q.0, y: q.1, face: s.face } } }
@@ -77,15 +78,25 @@ fn App.enter(mut a: App) {
     a.walk = Walk.still()
     a.vault = []
     a.poses = []
+    // Coming down from the town starts at the stairs; what was learned is kept.
+    let s = a.saga()
+    if !resumed {
+        s.room = a.crypt[0].first
+        s.from = s.room
+        s.alert = []
+        s.rests = 0
+    }
+    a.recall(move s)
     a.look()
+    a.raise()
     a.go(.Crypt, 0)
     a.task = .Arrive
 }
 
-/// Al abrir una partida guardada dentro, se sigue dentro.
+/// On opening a game saved inside, it stays inside.
 fn App.resume(mut a: App) { if a.save.hero.is_some() && a.delve().inside.is_some() { a.enter() } }
 
-/// Dibuja lo que falta de la cripta.
+/// Draws what is missing from the crypt.
 fn App.carve(mut a: App) {
     let .Some(h) = a.save.hero.clone() else { return }
     let d = a.delve()
@@ -97,13 +108,13 @@ fn App.carve(mut a: App) {
     }
 }
 
-/// Alcance de la luz. Quien ve en la oscuridad llega más lejos.
+/// Reach of the light. Whoever sees in the dark reaches farther.
 fn App.reach(a: App) -> f64 {
     let .Some(h) = a.save.hero else { return 5.0 }
     match h.race { .Human | .Halfling | .Dragonborn => 5.2, _ => 6.8 }
 }
 
-/// Apunta en el plano lo que se ve ahora.
+/// Records on the map what is seen now.
 fn App.look(mut a: App) {
     let d = a.delve()
     let .Some(s) = d.inside else { return }
@@ -112,85 +123,10 @@ fn App.look(mut a: App) {
     a.save.crypt = .Some(move d)
 }
 
-/// Un instante en la cripta: andar, y que los monstruos se acerquen.
-fn App.prowl(mut a: App, now: u64, right: i64, down: i64) -> bool {
-    if a.task != Task.None || a.crypt.len() == 0 { return false }
-    let before = a.beat
-    let d = a.delve()
-    let .Some(s) = d.inside else { return false }
-    let (moved, met) = a.crypt[0].hunt(now, s.x, s.y, d.done)
-    if met is .Some(i) {
-        a.foe = i
-        a.walk.on = false
-        a.go(.Duel, 0)
-        a.task = .Brawl
-        return true
-    }
-    a.beat = now / 140
-    let busy = a.walk.on
-    if a.walk.on && now < a.walk.start + a.walk.len { return true }
-    a.walk.on = false
-    a.left = (a.tail.x.to_f64(), a.tail.y.to_f64())
-    if right == 0 && down == 0 { return moved || busy || before != a.beat }
-    let (sx, sy) = bnd.town.heading(right, down)
-    let (dx, dy) = match a.spin { 0 => (sx, sy), 1 => (-sy, sx), 2 => (-sx, -sy), _ => (sy, -sx) }
-    let face = bnd.town.facing(dx, dy)
-    let next = bnd.town.Spot { face, ..s }
-    if a.crypt[0].walk(s.x, s.y, dx, dy) is .Some(q) {
-        let slant = q.0 != s.x && q.1 != s.y
-        next = bnd.town.Spot { x: q.0, y: q.1, face }
-        a.tail = bnd.town.Spot { x: s.x, y: s.y, face: bnd.town.facing(std.num.clamp(s.x.to_i64() - a.tail.x.to_i64(), -1, 1), std.num.clamp(s.y.to_i64() - a.tail.y.to_i64(), -1, 1)) }
-        a.walk = Walk { on: true, x: s.x.to_f64(), y: s.y.to_f64(), start: now, len: (PACE * (if slant { 1.414 } else { 1.0 })).to_u64(), foot: 1 - a.walk.foot }
-        a.unsaved = true
-        a.note = ""
-    }
-    if next != s {
-        d.inside = .Some(next)
-        a.save.crypt = .Some(move d)
-        a.look()
-    }
-    true
-}
-
-fn App.crypt_key(mut a: App, key: i32) needs { std.sys.Fs } {
-    a.note = ""
-    let action: u64 = bnd.options.ACTIONS
-    for i in 0..bnd.options.ACTIONS { if a.options.keys[i] == key.to_u64() { action = i } }
-    if key == 27 { a.go(.Main, 0) }
-    else if key == 13 || key == 32 { a.touch() }
-    else if action == 3 { a.go(.Card, 0) }
-    else if action == 4 { a.keep() }
-    else if action == 9 || action == 10 { a.spin = (a.spin + (if action == 9 { 1 } else { 3 })) % 4; a.task = .Arrive }
-}
-
-/// Abre el cofre o sube por la escalera que hay al lado.
-fn App.touch(mut a: App) {
-    let d = a.delve()
-    let l = a.options.lang
-    let .Some(s) = d.inside else { return }
-    let .Some(found) = a.crypt[0].near(s.x, s.y, d.open) else { return }
-    if found.0 { a.home_again(); return }
-    let loot = a.crypt[0].chests[found.1].loot
-    let bag = a.bag()
-    let lines: Vec<(str, u32)> = []
-    let gold = a.share(loot.gold)
-    bag.gold += gold
-    lines.push(("$gold ${l.t("MONEDAS DE ORO")}", bnd.render.GOLD))
-    if loot.potions > 0 { bag.potions += loot.potions; lines.push(("${loot.potions} ${l.t(if loot.potions == 1 { "POCIÓN" } else { "POCIONES" })}", bnd.render.GREEN)) }
-    if loot.blade { bag.blade = std.num.min(bag.blade + 1, 3); lines.push((l.t("PIEDRA DE AFILAR: ARMAS +1"), bnd.render.INK)) }
-    if loot.ward { bag.ward = std.num.min(bag.ward + 1, 3); lines.push((l.t("PLACAS ANTIGUAS: ARMADURAS +1"), bnd.render.INK)) }
-    d.open.push(found.1)
-    a.save.crypt = .Some(move d)
-    a.save.bag = .Some(bag)
-    a.unsaved = true
-    a.report = Report { title: l.t("COFRE"), color: bnd.render.GOLD, lines: move lines, next: .Crypt }
-    a.go(.Report, 0)
-}
-
-/// Parte del oro que le toca al jugador.
+/// Share of the gold that goes to the player.
 fn App.share(a: App, gold: u64) -> u64 { if a.delve().along { (gold + 1) / 2 } else { gold } }
 
-/// Vuelve al pueblo y descansa.
+/// Returns to the town and rests.
 fn App.home_again(mut a: App) {
     a.rest()
     let _ = a.visit()
@@ -206,17 +142,28 @@ fn App.rest(mut a: App) {
     a.unsaved = true
 }
 
-/// Monta el combate contra el grupo `foe`. A solas, los grupos tienen un monstruo menos.
-fn App.fight(mut a: App) {
-    let .Some(h) = a.save.hero.clone() else { return }
-    let d = a.delve()
-    let bag = a.bag()
-    let side: Vec<bnd.duel.Fighter> = [bnd.duel.Fighter.hero(h, a.vigor(), bag)]
-    if d.along && d.mate is .Some(m) { side.push(bnd.duel.Fighter.hero(m.hero, m.vigor.fit(m.hero), bag)) }
+/// Monsters of the next combat. Alone, groups have one fewer.
+fn App.rivals(a: App) -> Vec<bnd.crypt.Beast> {
     let list = a.crypt[0].packs[a.foe].beasts.clone()
-    if !d.along { list = [list[0]] }
+    if !a.delve().along { list = [list[0]] }
+    if a.opening.fewer { let _ = list.remove(0) ?? .Rat }
+    list
+}
+
+/// Sets up the combat against group `foe`, with the advantage or trouble the scene left.
+fn App.fight(mut a: App) {
+    let bag = a.bag()
+    let side: Vec<bnd.duel.Fighter> = []
+    for p in a.party() { side.push(bnd.duel.Fighter.hero(p.0, p.1, bag)) }
     a.carve_poses()
-    a.clash = [bnd.arena.Clash.new(move bnd.duel.Duel.new(move side, list, bag.potions, bnd.sim.mix(a.clock)), a.poses, a.seed(), a.clock)]
+    let d = bnd.duel.Duel.new(move side, a.rivals(), bag.potions, bnd.sim.mix(a.clock))
+    for i in 0..d.all.len() {
+        let hero = i < d.heroes
+        if a.opening.mine { d.all[i].bar = if hero { bnd.duel.FULL } else { 0 } }
+        if a.opening.theirs { d.all[i].bar = if hero { d.all[i].bar / 4 } else { bnd.duel.FULL * 9 / 10 } }
+        if a.opening.wound && !hero { d.all[i].life = (d.all[i].life * 2 + 2) / 3 }
+    }
+    a.clash = [bnd.arena.Clash.new(move d, a.poses, a.seed(), a.clock)]
 }
 
 fn App.carve_poses(mut a: App) { if a.poses.len() == 0 { a.carve() } }
@@ -225,12 +172,12 @@ fn App.battle(mut a: App, now: u64) -> bool {
     if a.task != Task.None || a.clash.len() == 0 { return false }
     let wait = a.rule().wait
     a.clash[0].tick(now, wait)
-    if a.clash[0].over() { a.finish(now) }
+    if a.clash[0].over() { a.finish() }
     true
 }
 
-/// Cierra el combate: experiencia y oro, huida o derrota.
-fn App.finish(mut a: App, now: u64) {
+/// Closes the combat: experience and gold, flight or defeat.
+fn App.finish(mut a: App) {
     let l = a.options.lang
     let .Some(h) = a.save.hero.clone() else { return }
     let d = a.delve()
@@ -255,7 +202,7 @@ fn App.finish(mut a: App, now: u64) {
         if bnd.party.learn(mut h, mut v, xp) { lines.push(("${h.name}: ${l.t("NIVEL")} ${h.level}", bnd.render.GREEN)) }
         d.done.push(a.foe)
         if a.crypt[0].packs[a.foe].beasts[0] == bnd.crypt.Beast.Digger { lines.push((l.t("YA NADIE CAVA EN LA CRIPTA"), bnd.render.INK)) }
-    } else { a.crypt[0].packs[a.foe].wait = now + 5000 }
+    }
     if crowd > 1 && d.mate is .Some(m) {
         let pal = a.clash[0].duel.all[1].clone()
         let mh = m.hero.clone()
@@ -272,11 +219,21 @@ fn App.finish(mut a: App, now: u64) {
     a.save.crypt = .Some(move d)
     a.unsaved = true
     a.clash = []
+    a.opening = Opening.plain()
+    if won { a.narrate([]) }
+    else {
+        // Whoever flees returns to the previous room, and the monsters are already waiting.
+        let s = a.saga()
+        s.alert.push(s.room)
+        let back = s.from
+        a.recall(move s)
+        a.travel(back, ["El grupo escapa por donde vino. Detrás, algo sigue despierto."])
+    }
     if won { a.report = Report { title: l.t("VICTORIA"), color: bnd.render.INK, lines: move lines, next: .Crypt }; a.go(.Report, 0) }
     else { a.go(.Crypt, 0) }
 }
 
-/// Derrota del grupo entero. Sin muerte permanente, despierta en el templo con la mitad del oro.
+/// Defeat of the whole party. Without permanent death, wakes up in the temple with half the gold.
 fn App.fall(mut a: App) {
     let l = a.options.lang
     let .Some(h) = a.save.hero.clone() else { return }
@@ -304,7 +261,7 @@ fn App.fall(mut a: App) {
     a.go(.Report, 0)
 }
 
-/// Sale del resumen. Una muerte permanente se guarda en el acto si la partida ya tenía archivo.
+/// Leaves the summary. A permanent death is saved immediately if the game already had a file.
 fn App.onward(mut a: App) needs { std.sys.Fs } {
     let next = a.report.next
     if next == Mode.Town { let _ = a.visit(); return }
@@ -315,10 +272,11 @@ fn App.onward(mut a: App) needs { std.sys.Fs } {
         a.go(.Build, 0)
         return
     }
+    if a.scene_now.len() > 0 { a.scene_now[0].since = a.clock }
     a.go(next, 0)
 }
 
-/// Oro, experiencia y mejoras, al pie de la ficha.
+/// Gold, experience and upgrades, at the foot of the sheet.
 fn App.fortune(a: App, mut px: [u32], h: bnd.hero.Hero) {
     let l = a.options.lang
     let v = a.vigor()
@@ -354,21 +312,20 @@ fn App.show_crypt(a: App, mut px: [u32]) {
         let me = bnd.vault.Step { x: bx + (s.x.to_f64() - bx) * part, y: by + (s.y.to_f64() - by) * part, face: s.face, step }
         let (tx, ty) = (a.tail.x.to_f64(), a.tail.y.to_f64())
         let mate: Option<bnd.vault.Step> = if d.along { .Some(bnd.vault.Step { x: a.left.0 + (tx - a.left.0) * part, y: a.left.1 + (ty - a.left.1) * part, face: a.tail.face, step: if step == 0 { 0 } else { 3 - step } }) } else { .None }
-        a.vault[0].show(mut px, a.crypt[0], d, a.spin, a.clock, me, mate, a.reach())
+        let mark: Option<(f64, f64)> = if a.mode == Mode.Crypt && a.scene_now.len() > 0 { a.mark() } else { .None }
+        a.vault[0].show(mut px, a.crypt[0], d, a.spin, a.clock, me, mate, a.reach(), mark)
         bnd.render.fill(mut px, 4, 4, 100, 66, bnd.render.NIGHT)
         bnd.vault.plan(mut px, a.crypt[0], d, a.spin, s.x, s.y, 52, 7, 1.3)
         bnd.render.fill(mut px, 4, 54, 12 + bnd.render.width(name), 66, bnd.render.NIGHT)
         bnd.render.text(mut px, name, 8, 57, bnd.render.INK)
         a.status(mut px)
-        if a.mode == Mode.Crypt && !a.walk.on && a.crypt[0].near(s.x, s.y, d.open) is .Some(found) {
-            let tip = "${l.t("ENTRAR")}: ${l.t(if found.0 { "VOLVER AL PUEBLO" } else { "ABRIR EL COFRE" })}"
-            let wide = bnd.render.width(tip)
-            bnd.render.fill(mut px, 232 - wide / 2, 226, 248 + wide / 2, 243, bnd.render.NIGHT)
-            bnd.render.text(mut px, tip, 240 - wide / 2, 231, bnd.render.INK)
+        if a.scene_now.len() > 0 {
+            a.tell(mut px)
+            if a.scene_now[0].roll.len() > 0 && a.scene_now[0].trial is .Some(t) {
+                let title = "${a.party()[t.1.who].0.name}: ${l.t(t.0.label)}"
+                bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), l)
+            }
         }
-        bnd.render.fill(mut px, 0, 254, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
-        let k = a.options.keys
-        bnd.render.text(mut px, "${l.t("FLECHAS: ANDAR")}   ${bnd.options.key_name(k[9], l)}/${bnd.options.key_name(k[10], l)}: ${l.t("GIRAR")}   ${bnd.options.key_name(k[3], l)}: ${l.t("FICHA")}   ${bnd.options.key_name(k[4], l)}: ${l.t("GUARDAR")}   ESC: ${l.t("MENÚ")}", 8, 259, bnd.render.GREY)
     }
     if a.mode == Mode.Duel {
         let s = l.t("¡EN GUARDIA!")
@@ -378,7 +335,7 @@ fn App.show_crypt(a: App, mut px: [u32]) {
     if a.mode == Mode.Report { a.show_report(mut px) }
 }
 
-/// Vida del grupo, arriba a la derecha.
+/// Party health, top right.
 fn App.status(a: App, mut px: [u32]) {
     let .Some(h) = a.save.hero else { return }
     let d = a.delve()

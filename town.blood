@@ -1,28 +1,28 @@
-/// Pueblo inicial: calles, edificios y vecinos, sacados de la semilla. No sabe nada de dibujo.
+/// Starting town: streets, buildings and neighbors, drawn from the seed. It knows nothing about drawing.
 namespace bnd.town
 
-/// Casillas por lado.
+/// Tiles per side.
 pub const N: u64 = 38
 
 @derive(Copy, Eq) pub enum Soil { Grass, Road, Plaza, Field }
 
 @derive(Copy, Eq) pub enum Thing { Tree, Well, Stall, Board, Barrel, Hay, Lamp, Flag }
 
-/// Objeto fijo de una casilla; el puesto ocupa dos.
+/// Fixed object of a tile; the stall takes two.
 @derive(Copy) pub struct Prop { thing: Thing, x: u64, y: u64, kind: u64 }
 
 @derive(Copy, Eq, Show) pub enum Role { Guard, Seller, Farmer, Child, Elder, Traveler, Keeper, Villager, Carter, Cart }
 
-/// Posición guardada del jugador dentro del pueblo inicial.
+/// Saved position of the player within the starting town.
 @derive(std.Json, Copy, Eq, Show) pub struct Spot { x: u64, y: u64, face: u64 }
 
-/// Vecino. `face` cuenta octavos de vuelta: 0 mira a la cámara y 2, a la derecha de la imagen.
+/// Neighbor. `face` counts eighths of a turn: 0 faces the camera and 2, the right of the image.
 pub struct Person {
     hero: bnd.hero.Hero, role: Role, x: u64, y: u64, face: u64
-    /// Anda por el pueblo. Con `lead`, detrás de otra persona; las carretas también siguen a quien tira de ellas.
+    /// Walks around town. With `lead`, behind another person; carts also follow whoever pulls them.
     roams: bool, lead: Option<u64>
     path: Vec<(u64, u64)>
-    /// Casilla que deja, hora del paso, pie y hora hasta la que descansa.
+    /// Tile being left, time of the step, foot and time until which they rest.
     from: (u64, u64), start: u64, foot: u64, wait: u64
 }
 
@@ -30,7 +30,7 @@ fn person(hero: bnd.hero.Hero, role: Role, x: u64, y: u64, face: u64) -> Person 
     Person { hero: hero.clone(), role, x, y, face, roams: false, lead: .None, path: [], from: (x, y), start: 0, foot: 0, wait: 0 }
 }
 
-/// Edificio. `w` es la fachada y `d` el fondo; `swap` la pone mirando a la derecha.
+/// Building. `w` is the front and `d` the depth; `swap` makes it face right.
 pub struct House { kind: bnd.arch.Kind, x: u64, y: u64, w: u64, d: u64, variant: u64, keeper: Person }
 
 pub struct Town {
@@ -41,15 +41,15 @@ pub struct Town {
     houses: Vec<House>
     props: Vec<Prop>
     people: Vec<Person>
-    /// Casilla de llegada.
+    /// Arrival tile.
     gate: (u64, u64)
-    /// Azar de los paseos.
+    /// Randomness of the strolls.
     luck: bnd.sim.Rng
 }
 
 fn at(x: u64, y: u64) -> u64 { y * N + x }
 
-/// Vecino con aspecto propio. Uno de cada cuatro es de otra raza.
+/// Neighbor with their own look. One in four is of another race.
 fn dweller(mut r: bnd.sim.Rng, tongue: u64, calling: bnd.hero.Calling, clothes: u64, hat: u64) -> bnd.hero.Hero {
     let race = if r.pick(4) == 0 { bnd.hero.races()[r.pick(9)] } else { bnd.hero.Race.Human }
     let base = bnd.hero.natural(bnd.hero.Hero.new().look, race)
@@ -76,7 +76,7 @@ fn shuffle(mut r: bnd.sim.Rng, mut list: Vec<bnd.arch.Kind>) {
     }
 }
 
-/// Casilla que ve el jugador a partir de la del trazado sin girar.
+/// Tile the player sees from the one in the unrotated layout.
 fn Town.turned(t: Town, x: u64, y: u64) -> (u64, u64) { if t.swap { (y, x) } else { (x, y) } }
 
 fn Town.pave(mut t: Town, x0: u64, y0: u64, x1: u64, y1: u64, s: Soil) {
@@ -92,12 +92,12 @@ fn Town.add(mut t: Town, thing: Thing, x: u64, y: u64, kind: u64) {
 
 fn Town.live(mut t: Town, hero: bnd.hero.Hero, role: Role, x: u64, y: u64, face: u64) {
     let (a, b) = t.turned(x, y)
-    // Al girar el trazado, izquierda y derecha se cambian.
+    // When the layout is rotated, left and right are swapped.
     t.people.push(person(hero, role, a, b, if t.swap { (8 - face) % 8 } else { face }))
     t.solid[at(a, b)] = true
 }
 
-/// Añade a alguien que pasea; con `lead`, en fila detrás de esa persona.
+/// Adds someone who strolls; with `lead`, in line behind that person.
 fn Town.roam(mut t: Town, hero: bnd.hero.Hero, role: Role, x: u64, y: u64, lead: Option<u64>) {
     t.live(hero, role, x, y, 1)
     let i = t.people.len() - 1
@@ -105,7 +105,7 @@ fn Town.roam(mut t: Town, hero: bnd.hero.Hero, role: Role, x: u64, y: u64, lead:
     t.people[i].lead = lead
 }
 
-/// Traza el pueblo inicial del mundo.
+/// Lays out the world's starting town.
 pub fn Town.new(w: bnd.world.World) -> Town {
     let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 31 + 7001))
     let nation = w.nations[w.settlements[w.start].nation]
@@ -114,7 +114,7 @@ pub fn Town.new(w: bnd.world.World) -> Town {
         culture: nation.culture, swap: r.pick(2) == 1, houses: [], props: [], people: [], gate: (0, 0), luck: bnd.sim.Rng.new(w.setup.seed + 99)
         soil: Vec.filled<Soil>(N * N, Soil.Grass), solid: Vec.filled<bool>(N * N, false)
     }
-    // Tres calles, una avenida y la plaza.
+    // Three streets, an avenue and the square.
     t.pave(0, 8, N, 11, .Road)
     t.pave(1, 18, N - 2, 21, .Road)
     t.pave(1, 29, N - 2, 31, .Road)
@@ -125,7 +125,7 @@ pub fn Town.new(w: bnd.world.World) -> Town {
 
     let works: Vec<bnd.arch.Kind> = [.Adventurers, .Mercenaries, .Merchants, .Inn, .Hall, .Smith, .Shop]
     shuffle(mut r, mut works)
-    // Esquina, fachada y si es un edificio público.
+    // Corner, front and whether it is a public building.
     let lots: Vec<(u64, u64, u64, bool)> = [
         (8, 3, 5, true), (21, 3, 5, true), (27, 3, 5, true), (2, 13, 5, true), (26, 13, 5, true), (8, 24, 5, true), (30, 24, 5, true)
         (2, 3, 5, false), (32, 13, 5, false), (2, 24, 5, false), (8, 13, 5, false)
@@ -149,13 +149,13 @@ pub fn Town.new(w: bnd.world.World) -> Town {
     t.add(.Stall, 22, 12, r.pick(3))
     t.add(.Stall, 15, 17, r.pick(3))
     t.add(.Board, 23, 16, 0)
-    // Estandarte con el signo de la religión, junto al templo.
+    // Banner with the sign of the religion, next to the temple.
     t.add(.Flag, 14, 8, match nation.faith { .Dawn => 7, .Nahar => 8, .River => 9 })
     for p in [(13u64, 11u64), (25, 11), (13, 21), (25, 21), (17, 28), (22, 28)] { t.add(.Lamp, p.0, p.1, 0) }
     for p in [(7u64, 7u64), (13, 7), (26, 7), (7, 17), (13, 17), (31, 17), (7, 28), (28, 28)] { if r.pick(3) > 0 { t.add(.Barrel, p.0, p.1, r.pick(2)) } }
     for p in [(4u64, 33u64), (10, 35), (27, 33), (33, 35)] { t.add(.Hay, p.0, p.1, 0) }
 
-    // Gente en la calle.
+    // People on the street.
     t.live(dweller(mut r, tongue, .Fighter, 3, 3), .Guard, 21, 33, 1)
     t.live(dweller(mut r, tongue, .Bard, 5, 2), .Seller, 17, 14, 0)
     t.live(dweller(mut r, tongue, .Monk, 0, 4), .Farmer, 13, 32, 7)
@@ -168,7 +168,7 @@ pub fn Town.new(w: bnd.world.World) -> Town {
     t.live(elder, .Elder, 18, 12, 1)
     t.live(dweller(mut r, tongue, .Warlock, 2, 1), .Traveler, 31, 10, 1)
 
-    // Gente que pasea: dos vecinos sueltos, un grupo de tres y una carreta.
+    // People strolling: two lone neighbors, a group of three and a cart.
     t.roam(dweller(mut r, tongue, .Monk, r.pick(3), r.pick(3)), .Villager, 9, 9, .None)
     t.roam(dweller(mut r, tongue, .Bard, r.pick(3), 0), .Villager, 29, 19, .None)
     t.roam(dweller(mut r, tongue, .Monk, 1, 0), .Villager, 8, 19, .None)
@@ -179,7 +179,7 @@ pub fn Town.new(w: bnd.world.World) -> Town {
     first = t.people.len() - 1
     t.roam(bnd.hero.Hero.new(), .Cart, 19, 24, .Some(first))
 
-    // Árboles: muchos en el borde y pocos entre las casas.
+    // Trees: many on the edge and few among the houses.
     for y in 0..N {
         for x in 0..N {
             let edge = std.num.min(std.num.min(x, y), N - 1 - x)
@@ -195,13 +195,13 @@ pub fn Town.new(w: bnd.world.World) -> Town {
     t
 }
 
-/// Posición guardada, si todavía sirve; si no, la entrada.
+/// Saved position, if it is still valid; otherwise, the entrance.
 pub fn Town.arrive(t: Town, s: Option<Spot>) -> Spot {
     if s is .Some(k) && k.face < 8 && t.free(k.x, k.y) { return k }
     Spot { x: t.gate.0, y: t.gate.1, face: 4 }
 }
 
-/// Verdadero si el paso cruza el borde del pueblo.
+/// True if the step crosses the edge of the town.
 pub fn leaves(x: u64, y: u64, dx: i64, dy: i64) -> bool {
     let (a, b) = (x.to_i64() + dx, y.to_i64() + dy)
     a < 0 || b < 0 || a >= N.to_i64() || b >= N.to_i64()
@@ -209,7 +209,7 @@ pub fn leaves(x: u64, y: u64, dx: i64, dy: i64) -> bool {
 
 pub fn Town.free(t: Town, x: u64, y: u64) -> bool { x < N && y < N && !t.solid[at(x, y)] }
 
-/// Edificio cuya puerta está delante de la casilla. La puerta ocupa las tres casillas centrales de la fachada.
+/// Building whose door is in front of the tile. The door takes the three central tiles of the front.
 pub fn Town.door(t: Town, x: u64, y: u64) -> Option<u64> {
     for i in 0..t.houses.len() {
         let h = t.houses[i]
@@ -220,7 +220,7 @@ pub fn Town.door(t: Town, x: u64, y: u64) -> Option<u64> {
     .None
 }
 
-/// Vecino a una casilla de distancia, con preferencia por el que se tiene delante.
+/// Neighbor one tile away, preferring the one being faced.
 pub fn Town.near(t: Town, x: u64, y: u64, face: u64) -> Option<u64> {
     let best: Option<u64> = .None
     for i in 0..t.people.len() {
@@ -228,7 +228,7 @@ pub fn Town.near(t: Town, x: u64, y: u64, face: u64) -> Option<u64> {
         let dx = p.x.to_i64() - x.to_i64()
         let dy = p.y.to_i64() - y.to_i64()
         if dx * dx <= 1 && dy * dy <= 1 {
-            // A la carreta responde quien tira de ella.
+            // Whoever pulls the cart answers for it.
             let who = p.lead ?? i
             let who = if p.role == Role.Cart { who } else { i }
             if facing(dx, dy) == face { return .Some(who) }
@@ -238,19 +238,19 @@ pub fn Town.near(t: Town, x: u64, y: u64, face: u64) -> Option<u64> {
     best
 }
 
-/// Octavo de vuelta que corresponde a un paso. Crece hacia la derecha de la imagen.
+/// Eighth of a turn that corresponds to a step. It grows toward the right of the image.
 pub fn facing(dx: i64, dy: i64) -> u64 {
     match (dx, dy) { (1, 1) => 0, (1, 0) => 1, (1, -1) => 2, (0, -1) => 3, (-1, -1) => 4, (-1, 0) => 5, (-1, 1) => 6, _ => 7 }
 }
 
-/// Paso que corresponde a las flechas: `right` y `down` valen -1, 0 o 1 en la pantalla.
+/// Step that corresponds to the arrows: `right` and `down` are -1, 0 or 1 on screen.
 pub fn heading(right: i64, down: i64) -> (i64, i64) {
     (std.num.clamp(down + right, -1, 1), std.num.clamp(down - right, -1, 1))
 }
 
 fn Town.open(t: Town, x: i64, y: i64) -> bool { x >= 0 && y >= 0 && t.free(x.to_u64(), y.to_u64()) }
 
-/// Casilla a la que lleva un paso. Si el camino diagonal está cerrado, resbala por el lado libre.
+/// Tile a step leads to. If the diagonal path is closed, it slides along the free side.
 pub fn Town.walk(t: Town, x: u64, y: u64, dx: i64, dy: i64) -> Option<(u64, u64)> {
     let (ax, ay) = (x.to_i64() + dx, y.to_i64() + dy)
     if dx == 0 || dy == 0 { return if t.open(ax, ay) { .Some((ax.to_u64(), ay.to_u64())) } else { .None } }

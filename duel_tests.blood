@@ -7,13 +7,13 @@ fn make(r: bnd.hero.Race, c: bnd.hero.Calling) -> bnd.hero.Hero {
 
 fn joined(h: bnd.hero.Hero) -> Fighter { Fighter.hero(h, bnd.party.Vigor.full(h, 0), bnd.party.Bag.new()) }
 
-/// Deja pasar el tiempo hasta que alguien del grupo pueda actuar.
+/// Lets time pass until someone in the party can act.
 fn until(mut d: Duel) -> Option<u64> {
     for _ in 0u64..5000 { if d.ready() is .Some(i) { return .Some(i) }; if d.end != End.Open { return .None }; d.pass(20) }
     .None
 }
 
-test "todas las clases y razas terminan sus combates" {
+test "all classes and races finish their fights" {
     let n: u64 = 0
     for r in bnd.hero.races() { for c in bnd.hero.callings() {
         n += 1
@@ -29,7 +29,7 @@ test "todas las clases y razas terminan sus combates" {
     assert n == 108
 }
 
-test "dos personajes listos a la vez pueden combinar" {
+test "two characters ready at once can combine" {
     let d = Duel.new([joined(make(.Human, .Fighter)), joined(make(.Elf, .Ranger))], [.Digger], 0, 5)
     d.all[0].bar = FULL
     d.all[1].bar = 0
@@ -41,7 +41,7 @@ test "dos personajes listos a la vez pueden combinar" {
     assert d.ready().is_none()
     d.all[1].bar = FULL - 100
     d.pass(1)
-    // Al llenarse la segunda barra vuelve a elegir el primero.
+    // When the second bar fills, the first one chooses again.
     assert d.ready() == Option.Some(0)
     assert d.acts(0).contains(Act.Join)
     d.act(0, .Join, 2)
@@ -51,20 +51,20 @@ test "dos personajes listos a la vez pueden combinar" {
     assert d.log[0].name == "TENAZA"
 }
 
-test "las órdenes imposibles no hacen nada" {
+test "impossible orders do nothing" {
     let d = Duel.new([joined(make(.Human, .Wizard))], [.Rat], 0, 5)
     d.all[0].bar = FULL
     d.all[0].energy = 0
     for a in [Act.Skill, Act.Potion, Act.Join, Act.Breath, Act.Hold] { d.act(0, a, 1) }
     assert d.log.len() == 0
     assert d.all[0].bar == FULL
-    // Un objetivo que no es enemigo se cambia por uno válido.
+    // A target that is not an enemy is swapped for a valid one.
     d.act(0, .Strike, 0)
     assert d.all[0].life == d.all[0].top
     assert d.log[0].whom == 1
 }
 
-test "la experiencia sube de nivel" {
+test "experience levels you up" {
     let h = make(.Human, .Fighter)
     let v = bnd.party.Vigor.full(h, 0)
     let before = h.life()
@@ -78,7 +78,7 @@ test "la experiencia sube de nivel" {
     assert h.level == bnd.party.TOP
 }
 
-test "la mesa enseña las tiradas que deciden el combate" {
+test "the table shows the rolls that decide the fight" {
     for seed in 1u64..60 {
         let d = Duel.new([joined(make(.Human, .Fighter)), joined(make(.Dwarf, .Wizard))], [.Ghoul, .Spider], 2, seed)
         while until(mut d) is .Some(i) {
@@ -95,7 +95,7 @@ test "la mesa enseña las tiradas que deciden el combate" {
                     let sum = r.force
                     for q in r.dice { sum += q.1.to_i64() }
                     assert r.total.to_i64() == std.num.max(sum, 1)
-                    // Ese mismo número es el daño que se ve después; la cura puede toparse con la vida máxima.
+                    // That same number is the damage seen afterwards; healing may be capped by maximum health.
                     if r.kind == Kind.Attack || r.kind == Kind.Pain {
                         let seen = false
                         for k in t.first..d.log.len() { if d.log[k].who == t.who && d.log[k].amount == r.total { seen = true } }

@@ -1,4 +1,4 @@
-/// Relieve del planeta sobre una rejilla de latitud y longitud.
+/// Planet relief on a latitude and longitude grid.
 namespace bnd.terrain
 
 pub const GW: u64 = 512
@@ -8,27 +8,27 @@ const PI: f64 = 3.141592653589793
 @derive(Copy, Eq) pub enum Biome { Sea, Ice, Tundra, Plain, Forest, Jungle, Desert, Mountain }
 
 pub struct Terrain {
-    /// Dirección del centro de cada celda.
+    /// Direction of the center of each cell.
     dirs: Vec<bnd.sim.Vec3>
-    /// Superficie relativa: 1 en el ecuador, casi 0 en los polos.
+    /// Relative area: 1 at the equator, almost 0 at the poles.
     area: Vec<f64>
     height: Vec<f64>
     biome: Vec<Biome>
-    /// 0 es mar; los continentes empiezan en 1.
+    /// 0 is sea; continents start at 1.
     continent: Vec<u64>
     river: Vec<bool>
     coast: Vec<bool>
     continents: u64
 }
 
-/// Celda que contiene una dirección unitaria.
+/// Cell that contains a unit direction.
 pub fn cell_of(d: bnd.sim.Vec3) -> u64 {
     let v = (std.f64.asin(std.num.clamp(d.y, -1.0, 1.0)) / PI + 0.5) * GH.to_f64()
     let u = (std.f64.atan2(d.z, d.x) / (2.0 * PI) + 0.5) * GW.to_f64()
     std.num.min(v.to_u64(), GH - 1) * GW + u.to_u64() % GW
 }
 
-/// Vecinas oeste, este, norte y sur. En los polos, la que falta es la propia celda.
+/// West, east, north and south neighbors. At the poles, the missing one is the cell itself.
 pub fn around(c: u64) -> [u64; 4] {
     let x = c % GW
     let row = c - x
@@ -40,7 +40,7 @@ pub fn around(c: u64) -> [u64; 4] {
     ]
 }
 
-/// Resultado de avanzar desde varios orígenes a la vez por el camino más barato.
+/// Result of advancing from several origins at once along the cheapest path.
 pub struct Spread { label: Vec<u64>, from_cell: Vec<u64>, cost: Vec<f64> }
 
 @derive(Copy) struct Step { cost: f64, cell: u64 }
@@ -78,8 +78,8 @@ fn heap_pop(mut h: Vec<Step>) -> Step requires h.len() > 0 {
     top
 }
 
-/// Reparte celdas entre `sources` (etiquetas 1, 2...). `weight` es el coste de entrar en cada
-/// celda; un coste negativo la cierra.
+/// Shares out cells among `sources` (labels 1, 2...). `weight` is the cost of entering each
+/// cell; a negative cost closes it.
 pub fn spread(dirs: [bnd.sim.Vec3], weight: [f64], sources: [u64]) -> Spread {
     let n = GW * GH
     let out = Spread {
@@ -114,7 +114,7 @@ pub fn spread(dirs: [bnd.sim.Vec3], weight: [f64], sources: [u64]) -> Spread {
     out
 }
 
-/// Centros de continente bien separados: cada uno es el más alejado de 60 intentos.
+/// Well-separated continent centers: each one is the farthest of 60 attempts.
 fn centers(mut r: bnd.sim.Rng, n: u64) -> Vec<bnd.sim.Vec3> {
     let out: Vec<bnd.sim.Vec3> = []
     for _ in 0..n {
@@ -134,7 +134,7 @@ fn centers(mut r: bnd.sim.Rng, n: u64) -> Vec<bnd.sim.Vec3> {
     out
 }
 
-/// Conserva la mayor pieza de cada continente y hunde el resto, para que el número pedido sea exacto.
+/// Keeps the largest piece of each continent and sinks the rest, so the requested number is exact.
 fn keep_largest(mut t: Terrain) {
     let n = GW * GH
     let piece = Vec.filled<u64>(n, 0u64)
@@ -199,7 +199,7 @@ fn carve_rivers(mut t: Terrain, mut r: bnd.sim.Rng) {
     let down = spread(t.dirs, weight, mouths)
     for _ in 0..t.continents * 14 {
         let c: u64 = high[r.pick(high.len())]
-        // Solo ríos con recorrido; al tocar otro río, se une a él.
+        // Only rivers with some length; on touching another river, it joins it.
         if down.cost[c] > 0.12 {
             while !t.river[c] && !t.coast[c] {
                 t.river[c] = true
@@ -213,7 +213,7 @@ pub fn Terrain.new(seed: u64, continents: u64) -> Terrain requires continents > 
     let n = GW * GH
     let r = bnd.sim.Rng.new(seed ^ 0x7E44A1u64)
     let mid = centers(mut r, continents)
-    // Radio angular para que, juntos, cubran cerca del 40 % del planeta.
+    // Angular radius so that, together, they cover close to 40 % of the planet.
     let reach = std.f64.acos(1.0 - 0.8 / continents.to_f64())
     let t = Terrain {
         dirs: Vec.with_capacity<bnd.sim.Vec3>(n)
@@ -242,7 +242,7 @@ pub fn Terrain.new(seed: u64, continents: u64) -> Terrain requires continents > 
         }
         let shape = (bnd.sim.layers(seed + 11, p, 2.4) - 0.5) * 1.9 + (bnd.sim.layers(seed + 21, p, 9.0) - 0.5) * 0.45
         let inland = 1.0 - first / reach + shape
-        // Siempre queda mar entre dos continentes y en los polos.
+        // There is always sea between two continents and at the poles.
         if inland > 0.0 && second - first > 0.10 + shape * 0.05 && std.f64.abs(p.y) < 0.975 {
             t.continent[c] = owner
             let ridge = 1.0 - std.f64.abs(bnd.sim.layers(seed + 51, p, 3.2) - 0.5) * 7.0

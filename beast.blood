@@ -1,12 +1,12 @@
-/// Habitantes de la cripta, esculpidos como los personajes, y figuras de combate de todos.
+/// Inhabitants of the crypt, sculpted like the characters, and combat figures of everyone.
 namespace bnd.beast
 
 fn v(x: f64, y: f64, z: f64) -> bnd.sculpt.V { bnd.sculpt.v(x, y, z) }
 
-/// Ejes en el suelo, bajo el centro de la figura: `y` negativa sube y `z` va hacia donde mira.
+/// Axes on the ground, under the centre of the figure: negative `y` goes up and `z` goes towards where it faces.
 fn ground(turn: f64) -> bnd.sculpt.Frame { bnd.sculpt.Frame.world().moved(v(65.0, bnd.figure.GROUND, 0.0)).yaw(turn) }
 
-/// `strike` adelanta el cuerpo para atacar.
+/// `strike` moves the body forward to attack.
 pub fn sculpt(b: bnd.crypt.Beast, turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     match b { .Rat => rat(turn, strike), .Skeleton => skeleton(turn, strike), .Spider => spider(turn, strike), .Ghoul => ghoul(turn, strike, false), .Digger => ghoul(turn, strike, true) }
 }
@@ -23,7 +23,7 @@ fn rat(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     if strike { f = f.moved(f.at(0.0, -6.0, 10.0)).pitch(0.22) }
     let fur = bnd.sculpt.Stuff { grain: .Fur, ..bnd.sculpt.stuff(0.55) }
     let skin = bnd.sculpt.stuff(0.95)
-    // Cola desnuda que se arrastra y vuelve.
+    // Bare tail that drags and curls back.
     s.start(skin, 2.0)
     s.vine([f.at(0.0, -20.0, -36.0), f.at(8.0, -8.0, -58.0), f.at(24.0, -5.0, -70.0), f.at(42.0, -6.0, -66.0), f.at(54.0, -12.0, -54.0)], f.y, 5.0, 1.4, 1.0)
     s.start(fur, 9.0)
@@ -56,12 +56,12 @@ fn spider(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     s.start(dark, 5.0)
     s.egg(f, 0.0, -46.0 - lift * 0.4, -32.0, 27.0, 25.0, 31.0)
     s.start(bnd.sculpt.stuff(1.15), 2.0)
-    // Mancha de huesos en el lomo.
+    // Patch of bones on the back.
     for i in 0u64..3 { let z = -14.0 - i.to_f64() * 14.0; s.egg(f, 0.0, -68.0 - lift * 0.4 + (if i == 1 { -2.0 } else { 2.0 }), z, 9.0 - i.to_f64() * 2.0, 4.0, 4.5) }
     s.start(dark, 4.0)
     s.egg(f, 0.0, -34.0 - lift, 8.0, 16.0, 12.0, 18.0)
     s.egg(f, 0.0, -33.0 - lift, 26.0, 11.0, 9.5, 9.0)
-    // Ocho patas con la rodilla por encima del cuerpo.
+    // Eight legs with the knee above the body.
     for i in 0u64..4 {
         let t = i.to_f64()
         for k in [-1.0f64, 1.0f64] {
@@ -78,7 +78,7 @@ fn spider(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     s
 }
 
-/// Codos, manos, rodillas y tobillos de una guardia con las piernas abiertas.
+/// Elbows, hands, knees and ankles of a guard stance with legs apart.
 fn guard_legs() -> Vec<(f64, f64, f64)> { [(-0.50, 1.6, 0.55), (-0.60, 0.2, 0.75), (0.50, 1.6, 0.1), (0.62, 0.2, -0.55)] }
 
 fn skeleton(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
@@ -91,7 +91,7 @@ fn skeleton(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     let bone = bnd.sculpt.Stuff { tone: 1.05, ..bnd.sculpt.stuff(1.05) }
     let dark = bnd.sculpt.stuff(0.0)
     let f = b.f
-    // Columna, pelvis y costillas.
+    // Spine, pelvis and ribs.
     s.start(bone, h * 0.03)
     for i in 0u64..9 { s.egg(f, 0.0, b.neck + h * 0.05 + (b.hip - b.neck) * i.to_f64() / 8.0, -h * 0.08, h * 0.10, h * 0.085, h * 0.10) }
     for k in [-1.0f64, 1.0f64] {
@@ -119,7 +119,7 @@ fn skeleton(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
         s.rod(b.ankle[i].plus(f.y, h * 0.10), b.ankle[i].plus(f.y, h * 0.14).plus(f.z, h * 0.5), f.x, h * 0.08, h * 0.10, 0.6)
         s.egg(f.moved(b.hand[i]), 0.0, 0.0, 0.0, h * 0.13, h * 0.12, h * 0.13)
     }
-    // Calavera: cuencas, nariz y dientes.
+    // Skull: eye sockets, nose and teeth.
     let c = f.moved(f.at(0.0, h * 0.50, h * 0.14)).yaw(-0.15)
     s.head = c
     s.start(bone, h * 0.05)
@@ -131,7 +131,7 @@ fn skeleton(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     s.egg(c, 0.0, h * 0.14, h * 0.37, h * 0.045, h * 0.07, h * 0.04)
     s.block(c, 0.0, h * 0.30, h * 0.34, h * 0.13, h * 0.018, h * 0.03, 0.2)
     eyes(mut s, c, [(h * 0.145, -h * 0.02, h * 0.43, h * 0.045)])
-    // Espada mellada y escudo roto.
+    // Notched sword and broken shield.
     let w = bnd.sculpt.Frame.world().moved(b.hand[1])
     let g = if strike { bnd.sculpt.span(b.hand[1], b.hand[1].plus(b.f.z, 10.0).plus(b.f.y, 1.0), b.f.y).pitch(3.1416) } else { w.roll(0.35) }
     let steel = bnd.sculpt.Stuff { shine: 0.7, ..bnd.sculpt.stuff(0.75) }
@@ -148,7 +148,7 @@ fn skeleton(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     s
 }
 
-/// Necrófago encorvado. Con `boss`, más grande, encapuchado y con pala.
+/// Hunched ghoul. With `boss`, bigger, hooded and with a shovel.
 fn ghoul(turn: f64, strike: bool, boss: bool) -> bnd.sculpt.Sculpt {
     let base = bnd.hero.Hero.new()
     let look = bnd.hero.Look { skin: 0, build: if boss { 2 } else { 0 }, hair: 0, tint: 0, beard: 0, clothes: 4, hat: if boss { 1 } else { 0 } }
@@ -163,7 +163,7 @@ fn ghoul(turn: f64, strike: bool, boss: bool) -> bnd.sculpt.Sculpt {
     let claw = bnd.sculpt.stuff(1.3)
     if boss {
         let (lo, hi) = (b.hand[0], b.hand[1])
-        // La hoja va arriba, como un arma.
+        // The blade goes up, like a weapon.
         let d = hi.plus(lo, -1.0).unit()
         let f = bnd.sculpt.span(lo, hi, v(1.0, 0.6, 0.0))
         s.start(bnd.sculpt.stuff(0.6), 0.0)
@@ -185,13 +185,13 @@ fn ghoul(turn: f64, strike: bool, boss: bool) -> bnd.sculpt.Sculpt {
     s
 }
 
-/// Tamaño de las figuras de combate y píxeles que quedan bajo los pies.
+/// Size of the combat figures and pixels left under the feet.
 pub const AW: u64 = 150
 pub const AH: u64 = 128
 pub const FOOT: u64 = 14
 pub const ZOOM: f64 = 0.56
 
-/// Pasa una escultura a puntos, con 0 en los vacíos y un borde oscuro. Los pies quedan en el centro, a `foot` de la base.
+/// Turns a sculpture into pixels, with 0 in the empty ones and a dark border. The feet are centred, `foot` from the base.
 pub fn stamp(s: bnd.sculpt.Sculpt, w: u64, h: u64, zoom: f64, foot: u64) -> Vec<u32> {
     let shot = bnd.sculpt.Shot { x: 65.0, y: bnd.figure.GROUND - (h.to_f64() / 2.0 - foot.to_f64()) / zoom, zoom, close: false }
     let b = s.model(w, h, shot, v(-0.50, -0.60, 0.62).unit())
@@ -201,7 +201,7 @@ pub fn stamp(s: bnd.sculpt.Sculpt, w: u64, h: u64, zoom: f64, foot: u64) -> Vec<
     for y in 1..h - 1 {
         for x in 1..w - 1 {
             let i = y * w + x
-            // Las túnicas de quien se arrodilla no bajan del suelo.
+            // The robes of someone kneeling do not go below the ground.
             if y > h - foot + 5 { continue }
             if b.owner[i] < full {
                 let t = 0.14 + b.tone[i] * 1.3
@@ -215,7 +215,7 @@ pub fn stamp(s: bnd.sculpt.Sculpt, w: u64, h: u64, zoom: f64, foot: u64) -> Vec<
     out
 }
 
-/// Figura de un monstruo en la cripta, del mismo tamaño que las del pueblo.
+/// Figure of a monster in the crypt, the same size as those in the town.
 pub fn small(b: bnd.crypt.Beast, turn: f64) -> Vec<u32> {
     stamp(sculpt(b, turn, false), SW, SH, if b == bnd.crypt.Beast.Digger { 0.34 } else { 0.27 }, 4)
 }
@@ -223,12 +223,12 @@ pub fn small(b: bnd.crypt.Beast, turn: f64) -> Vec<u32> {
 pub const SW: u64 = 64
 pub const SH: u64 = 62
 
-/// Figura de combate de un monstruo, vuelta hacia la derecha.
+/// Combat figure of a monster, turned to the right.
 pub fn large(b: bnd.crypt.Beast, strike: bool) -> Vec<u32> {
     stamp(sculpt(b, -0.85, strike), AW, AH, if b == bnd.crypt.Beast.Digger { ZOOM * 1.15 } else { ZOOM }, FOOT)
 }
 
-/// Figura de combate de un personaje, vuelta hacia la izquierda. `pose`: 0 en guardia, 1 ataque, 2 de rodillas.
+/// Combat figure of a character, turned to the left. `pose`: 0 on guard, 1 attack, 2 kneeling.
 pub fn hero(h: bnd.hero.Hero, pose: u64) -> Vec<u32> {
     let b = bnd.figure.pose(h.race, h.look.build, 0.85, 0.0)
     let arms: Vec<(f64, f64, f64)> = match pose {

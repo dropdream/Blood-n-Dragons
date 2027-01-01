@@ -1,6 +1,6 @@
 namespace bnd
 
-/// Camina desde el pueblo hasta la cripta; `row` elige con compañía (0) o a solas (1).
+/// Goes from the town to the crypt; `row` picks company (0) or going alone (1).
 fn delved(mut a: App, row: u64) needs { std.sys.Fs } {
     start(mut a)
     a.go(.Road, 0)
@@ -8,56 +8,88 @@ fn delved(mut a: App, row: u64) needs { std.sys.Fs } {
     a.press(13, 0)
     assert a.mode == Mode.Crypt
     a.task = .None
-    a.clock = 1000
+    a.clock = 100000
 }
 
-/// Lleva el combate abierto hasta el final pulsando siempre Entrar.
-fn battle_on(mut a: App) needs { std.sys.Fs } {
-    let now = a.clock
-    for _ in 0u64..30000 {
-        if a.mode != Mode.Duel { return }
-        now += 50
-        let _ = a.tick(now, 0, 0)
-        if a.mode == Mode.Duel { a.press(13, 0) }
-    }
-}
-
-/// Combate contra el grupo `i` sin esperar a los dibujos.
+/// Starts the fight against pack `i` without waiting for the drawings.
 fn clash_with(mut a: App, i: u64) {
     a.foe = i
     a.poses = [[], []]
     a.fight()
     a.clash[0].poses = []
+    a.task = .None
     a.go(.Duel, 0)
 }
 
-test "bajar con compañía, vencer, repartir y guardar" {
+/// The narrator has finished and is waiting for a choice.
+fn asked(a: App) -> bool { a.mode == Mode.Crypt && a.task == Task.None && a.told() && !a.walk.on && !a.far() && a.scene_now[0].trial.is_none() && a.scene_now[0].then == Then.Choose && a.scene_now[0].ways.len() == 0 }
+
+/// Plays on, pressing Enter in fights and reports, until there is a choice to make.
+fn until_asked(mut a: App) needs { std.sys.Fs } {
+    for _ in 0u64..60000 {
+        if asked(a) || a.mode == Mode.Town || a.mode == Mode.Build { return }
+        if a.task == Task.Brawl { let i = a.foe; clash_with(mut a, i) }
+        a.task = .None
+        let now = a.clock + 50
+        let _ = a.tick(now, 0, 0)
+        if !asked(a) { a.press(13, 0) }
+    }
+    assert false
+}
+
+/// Moves the marker to the option with this id and accepts it, letting the first hero roll.
+fn take(mut a: App, id: u64) needs { std.sys.Fs } {
+    for i in 0..a.scene_now[0].deeds.len() { if a.scene_now[0].deeds[i].id == id {
+        a.scene_now[0].row = i
+        a.press(13, 0)
+        if a.scene_now[0].ways.len() > 0 { a.press(13, 0) }
+        return
+    } }
+    assert false
+}
+
+/// Puts the party in a room, as if it had walked there.
+fn stand(mut a: App, room: u64) {
+    let d = a.delve()
+    let mid = a.crypt[0].rooms[room].mid()
+    d.inside = .Some(bnd.town.Spot { x: mid.0, y: mid.1, face: 0 })
+    a.save.crypt = .Some(move d)
+    let s = a.saga()
+    s.from = a.crypt[0].first
+    s.room = room
+    a.recall(move s)
+    a.narrate([])
+    a.scene_now[0].since = 0
+}
+
+test "a fight pays, is saved, and the story resumes where it was" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         delved(mut a, 0)
         assert a.delve().along
+        until_asked(mut a)
         clash_with(mut a, 0)
         assert a.clash[0].duel.heroes == 2
-        // Los enemigos no aguantan un soplido: solo interesa lo que pasa después.
+        // One breath would knock these down: only what follows matters.
         for j in 2..a.clash[0].duel.all.len() { a.clash[0].duel.all[j].life = 1; a.clash[0].duel.all[j].armor = 0 }
-        battle_on(mut a)
+        for _ in 0u64..30000 { if a.mode != Mode.Duel { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0); if a.mode == Mode.Duel { a.press(13, 0) } }
         assert a.mode == Mode.Report
-        assert a.report.next == Mode.Crypt
         assert a.delve().done == [0u64]
         assert a.vigor().xp == 25
-        keys(mut a, [13, 71])
+        until_asked(mut a)
+        keys(mut a, [71])
         assert a.note == "GUARDADO"
-        // Al abrirla, sigue dentro de la cripta y en el mismo sitio.
         let b = App.new(bnd.options.load())
         keys(mut b, [40, 13, 13])
         b.work()
         assert b.mode == Mode.Crypt
         assert b.save.crypt == a.save.crypt
         assert b.save.vigor == a.save.vigor
+        assert b.scene_now[0].deeds.len() == a.scene_now[0].deeds.len()
     }
 }
 
-test "una derrota cuesta la mitad del oro; con muerte permanente, el personaje" {
+test "defeat costs half the gold; with permanent death, the character" {
     provide { std.sys.MemFs } {
         for mortal in [false, true] {
             let a = App.new(bnd.options.load())
@@ -72,7 +104,7 @@ test "una derrota cuesta la mitad del oro; con muerte permanente, el personaje" 
             a.clash[0].duel.all[0].armor = -50
             a.clash[0].duel.all[0].aim = -100
             a.clash[0].duel.all[1].life = 9000
-            battle_on(mut a)
+            for _ in 0u64..30000 { if a.mode != Mode.Duel { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0); if a.mode == Mode.Duel { a.press(13, 0) } }
             assert a.mode == Mode.Report
             keys(mut a, [13])
             assert a.mode == (if mortal { Mode.Build } else { Mode.Town })
@@ -84,33 +116,87 @@ test "una derrota cuesta la mitad del oro; con muerte permanente, el personaje" 
     }
 }
 
-test "los cofres se abren una vez y la escalera devuelve al pueblo" {
+test "the party walks to the chest by itself, and the stairs lead home" {
     provide { std.sys.MemFs } {
         let a = App.new(bnd.options.load())
         delved(mut a, 1)
-        let q = a.crypt[0].chests[0]
+        until_asked(mut a)
+        let room: u64 = 99
+        for i in 0u64..9 { if i != a.crypt[0].last && a.crypt[0].coffer(i).is_some() { room = i } }
         let d = a.delve()
-        for s in [(q.x + 1, q.y), (q.x - 1, q.y), (q.x, q.y + 1), (q.x, q.y - 1)] { if a.crypt[0].free(s.0, s.1) { d.inside = .Some(bnd.town.Spot { x: s.0, y: s.1, face: 0 }) } }
+        for i in 0u64..7 { d.done.push(i) }
         a.save.crypt = .Some(move d)
-        let before = a.bag()
-        keys(mut a, [13])
+        stand(mut a, room)
+        let before = a.bag().gold
+        let q = a.crypt[0].chests[a.crypt[0].coffer(room) ?? 0]
+        take(mut a, 6)
+        for _ in 0u64..3000 { if a.mode == Mode.Report { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0) }
         assert a.mode == Mode.Report
-        assert a.bag().gold == before.gold + q.loot.gold
-        keys(mut a, [13, 13])
-        assert a.mode == Mode.Crypt
-        assert a.bag().gold == before.gold + q.loot.gold
-        let d = a.delve()
-        d.inside = .None
-        a.save.crypt = .Some(move d)
-        a.enter()
-        a.task = .None
-        for p in a.crypt[0].props { if p.thing == bnd.crypt.Thing.Stairs {
-            let d = a.delve()
-            d.inside = .Some(bnd.town.Spot { x: p.x + 1, y: p.y, face: 0 })
-            a.save.crypt = .Some(move d)
-        } }
-        keys(mut a, [13])
+        if a.delve().inside is .Some(s) { assert bnd.crypt.gap(s.x, s.y, q.x, q.y) == 1 } else { assert false }
+        assert a.bag().gold == before + q.loot.gold
+        assert a.delve().open.len() == 1
+        until_asked(mut a)
+        for e in a.scene_now[0].deeds { assert e.id != 6 && e.id != 7 }
+        stand(mut a, a.crypt[0].first)
+        take(mut a, 9)
+        for _ in 0u64..20 { if a.mode == Mode.Town { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0) }
         assert a.mode == Mode.Town
         assert a.delve().inside.is_none()
     }
+}
+
+test "knowing the truth can end the last fight before it starts" {
+    provide { std.sys.MemFs } {
+        let won = false
+        for _ in 0u64..1 {
+            let a = App.new(bnd.options.load())
+            delved(mut a, 0)
+            until_asked(mut a)
+            let s = a.saga()
+            s.clue = true
+            a.recall(move s)
+            stand(mut a, a.crypt[0].last)
+            for e in a.scene_now[0].deeds {
+                if e.id == 34 {
+                    // A natural 20, so that luck does not decide the test.
+                    a.scene_now[0].trial = .Some((e.clone(), Way { who: 0, help: false }))
+                    a.scene_now[0].roll = [bnd.tale.attempt(bnd.hero.Hero.new(), bnd.tale.Deed { need: -50, ..e.clone() }, true, mut bnd.sim.Rng.new(3))]
+                    won = a.scene_now[0].roll[0].made
+                }
+            }
+            assert won
+            a.resolve()
+            assert a.mode == Mode.Report
+            assert a.delve().done.contains(6)
+            assert a.vigor().xp == 125
+        }
+    }
+}
+
+/// Plays a whole crypt choosing at random. True if the boss is dealt with.
+fn wander(seed: u64, row: u64) -> bool needs { std.sys.Fs } {
+    let a = App.new(bnd.options.load())
+    a.setup.seed = seed
+    delved(mut a, row)
+    let r = bnd.sim.Rng.new(seed)
+    for _ in 0u64..400 {
+        until_asked(mut a)
+        if a.mode != Mode.Crypt { return false }
+        if a.delve().done.contains(6) { return true }
+        let list: Vec<u64> = []
+        for i in 0..a.scene_now[0].deeds.len() {
+            let e = a.scene_now[0].deeds[i]
+            if e.id != 5 && e.id != 9 { list.push(i) }
+            // Unseen rooms pull harder.
+            if e.to != bnd.tale.NOWHERE && !a.saga().been.contains(e.to) { for _ in 0u64..4 { list.push(i) } }
+        }
+        a.scene_now[0].row = list[r.pick(list.len())]
+        a.press(13, 0)
+    }
+    assert false
+    false
+}
+
+test "a crypt played at random always ends, in company or alone" {
+    provide { std.sys.MemFs } { for i in 1u64..5 { let _ = wander(i, i % 2) } }
 }

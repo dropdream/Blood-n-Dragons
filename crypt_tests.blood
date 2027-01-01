@@ -1,6 +1,6 @@
 namespace bnd.crypt
 
-test "las criptas son iguales para la misma semilla y todo es alcanzable" {
+test "crypts are the same for the same seed and everything is reachable" {
     for seed in 1u64..40 {
         let c = Crypt.new(seed)
         assert c.chests.len() == 4
@@ -20,22 +20,20 @@ test "las criptas son iguales para la misma semilla y todo es alcanzable" {
     assert a.gate == b.gate
 }
 
-test "los monstruos persiguen a quien ven y dejan en paz a quien huye" {
-    let c = Crypt.new(3)
-    let k = c.packs[0].clone()
-    let y = k.y
-    // Sin muebles por medio.
-    for x in k.x..k.x + 3 { c.solid[at(x, y)] = false }
-    assert c.free(k.x + 2, y)
-    let (moved, met) = c.hunt(1000, k.x + 2, y, [])
-    assert moved
-    assert met.is_none()
-    assert c.packs[0].x == k.x + 1
-    let (_, met) = c.hunt(1500, k.x + 2, y, [])
-    assert met == Option.Some(0)
-    c.packs[0].wait = 9000
-    let (_, met) = c.hunt(2000, k.x + 2, y, [])
-    assert met.is_none()
-    let (_, met) = c.hunt(9500, k.x + 2, y, [0])
-    assert met.is_none()
+test "there is a path between joined rooms and it ends where asked" {
+    for seed in 1u64..20 {
+        let c = Crypt.new(seed)
+        assert c.doors.len() >= 8
+        assert c.pack(c.first).is_none()
+        assert c.pack(c.last) == Option.Some(6)
+        for d in c.doors {
+            let (a, b) = (c.rooms[d.0].mid(), c.rooms[d.1].mid())
+            let way = c.path(a, b)
+            assert way.len() > 0
+            let now = a
+            for q in way { assert gap(now.0, now.1, q.0, q.1) == 1; assert c.free(q.0, q.1); now = q }
+            assert now == b
+        }
+        for k in c.chests { let q = c.beside(k.x, k.y); assert gap(q.0, q.1, k.x, k.y) == 1 }
+    }
 }

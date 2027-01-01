@@ -1,6 +1,6 @@
 namespace bnd.portrait
 
-/// Dibuja las combinaciones cuya suma de raza y clase deja resto `part` al dividir entre `of`.
+/// Draws the combinations whose sum of race and class leaves remainder `part` when divided by `of`.
 fn sweep(part: u64, of: u64, close: bool) -> bool {
     let good = true
     let i: u64 = 0
@@ -15,7 +15,7 @@ fn sweep(part: u64, of: u64, close: bool) -> bool {
                 let drawn: u64 = 0
                 for p in px { if p != 1 { drawn += 1 } }
                 if drawn <= 2000 { good = false }
-                // De cuerpo entero, nada queda cortado por arriba.
+                // Full body, nothing gets cut off at the top.
                 if !close { for x in 0..PW { if px[x] != 1 { good = false } } }
             }
             j += 1

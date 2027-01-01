@@ -1,4 +1,4 @@
-/// Dibujo por software: escena en grises y tramado ordenado.
+/// Software rendering: grayscale scene and ordered dithering.
 namespace bnd.render
 
 pub const W: u64 = 480
@@ -6,24 +6,24 @@ pub const H: u64 = 270
 
 const INK: u32 = 0xE8E8E8u32
 const GREY: u32 = 0xA8A8A8u32
-/// Peligro y selección.
+/// Danger and selection.
 const RED: u32 = 0xF03A4Cu32
 const NIGHT: u32 = 0x0B0B0Bu32
-/// Botín, rangos y comercio.
+/// Loot, ranks and trade.
 const GOLD: u32 = 0xE0B040u32
-/// Magia y maná.
+/// Magic and mana.
 const BLUE: u32 = 0x4C9CF0u32
-/// Curación y veneno.
+/// Healing and poison.
 const GREEN: u32 = 0x5CC070u32
 const DIM: u32 = 0x5C5C5Cu32
-/// Ancho de la zona del planeta; a su derecha va la ficha.
+/// Width of the planet area; the sheet goes to its right.
 const VIEW_W: u64 = 288
 const CX: i64 = 144
 const CY: i64 = 130
 
 const BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
-/// Fuente de 5x7 para ASCII de 32 a 126: cinco columnas por letra, bit bajo arriba.
+/// 5x7 font for ASCII 32 to 126: five columns per letter, low bit at the top.
 const FONT: [u8; 475] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5F, 0x00, 0x00, 0x00, 0x07, 0x00, 0x07, 0x00, 0x14, 0x7F, 0x14, 0x7F, 0x14,
     0x24, 0x2A, 0x7F, 0x2A, 0x12, 0x23, 0x13, 0x08, 0x64, 0x62, 0x36, 0x49, 0x56, 0x20, 0x50, 0x00, 0x00, 0x07, 0x00, 0x00,
@@ -77,7 +77,7 @@ fn disc(mut px: [u32], cx: f64, cy: f64, r0: f64, r1: f64, color: u32) {
     }
 }
 
-/// Letra ASCII que sirve de base y su marca: 0 ninguna, 1 aguda, 2 virgulilla, 3 girada.
+/// ASCII letter used as base and its mark: 0 none, 1 acute, 2 tilde, 3 rotated.
 fn glyph_of(c: u32) -> (u64, u64) {
     if c >= 32 && c <= 126 { return (c.to_u64(), 0) }
     match c {
@@ -88,7 +88,7 @@ fn glyph_of(c: u32) -> (u64, u64) {
     }
 }
 
-/// Ancho en píxeles. Todas las letras ocupan 6 píxeles.
+/// Width in pixels. All letters take up 6 pixels.
 pub fn width(s: str) -> i64 {
     let n: i64 = 0
     for _c: u32 in s.chars() { n += 6 }
@@ -108,7 +108,7 @@ fn text(mut px: [u32], s: str, x0: i64, y: i64, color: u32) {
                 }
             }
         }
-        // Las minúsculas son más bajas: su marca va más cerca.
+        // Lowercase letters are shorter: their mark sits closer.
         let up: i64 = if glyph >= 97 { 0 } else { 2 }
         if mark == 1 { put(mut px, x + 2, y - up, color); put(mut px, x + 3, y - up - 1, color) }
         if mark == 2 { for k in 0i64..4 { put(mut px, x + k, y - up - k % 2, color) } }
@@ -131,14 +131,14 @@ fn sky(mut px: [u32], seed: u64) {
     }
 }
 
-/// Orientación y cercanía del planeta. `zoom` va de 0 a 2.
+/// Planet orientation and closeness. `zoom` goes from 0 to 2.
 @derive(std.Json, Copy, Eq, Show) pub struct Camera { yaw: f64, pitch: f64, zoom: u64 }
 
 fn Camera.radius(c: Camera) -> f64 {
     if c.zoom == 0 { 108.0 } else if c.zoom == 1 { 230.0 } else { 460.0 }
 }
 
-/// Cámara que mira de frente a `d`.
+/// Camera facing `d` head on.
 pub fn Camera.facing(d: bnd.sim.Vec3, zoom: u64) -> Camera {
     Camera {
         yaw: std.f64.atan2(0.0 - d.x, d.z)
@@ -147,7 +147,7 @@ pub fn Camera.facing(d: bnd.sim.Vec3, zoom: u64) -> Camera {
     }
 }
 
-/// Senos y cosenos de la cámara, calculados una vez por cuadro.
+/// Sines and cosines of the camera, computed once per frame.
 @derive(Copy) struct Lens { sy: f64, cy: f64, sp: f64, cp: f64, radius: f64 }
 
 fn Lens.new(c: Camera) -> Lens {
@@ -166,7 +166,7 @@ fn Lens.to_world(l: Lens, v: bnd.sim.Vec3) -> bnd.sim.Vec3 {
     a.turn(0.0 - l.sy, l.cy)
 }
 
-/// Claridad propia de cada celda: bioma más sombra del relieve, con la luz desde el noroeste.
+/// Each cell's own brightness: biome plus relief shading, with light from the northwest.
 pub fn shading(t: bnd.terrain.Terrain) -> Vec<f64> {
     let out = Vec.with_capacity<f64>(t.biome.len())
     for c in 0..t.biome.len() {
@@ -184,10 +184,10 @@ pub fn shading(t: bnd.terrain.Terrain) -> Vec<f64> {
     out
 }
 
-/// Rectángulos ya ocupados por etiquetas.
+/// Rectangles already taken by labels.
 @derive(Copy) struct Box4 { x0: i64, y0: i64, x1: i64, y1: i64 }
 
-/// Escribe un nombre junto a un punto si hay sitio libre.
+/// Writes a name next to a point if there is free space.
 fn tag(mut px: [u32], mut used: Vec<Box4>, s: str, x: i64, y: i64, color: u32) {
     let w = width(s)
     let left = x + 7 + w > VIEW_W.to_i64() - 2
@@ -216,7 +216,7 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
             if q < 1.0 {
                 let n = bnd.sim.Vec3 { x, y, z: std.f64.sqrt(1.0 - q) }
                 let d = l.to_world(n)
-                // Un leve temblor rompe los bordes rectos de la rejilla al acercarse.
+                // A slight jitter breaks up the straight edges of the grid when zooming in.
                 let grain = bnd.sim.noise(seed + 5, bnd.sim.Vec3 { x: d.x * 90.0 + 99.0, y: d.y * 90.0 + 99.0, z: d.z * 90.0 + 99.0 }) - 0.5
                 let other = bnd.sim.noise(seed + 6, bnd.sim.Vec3 { x: d.x * 90.0 + 99.0, y: d.y * 90.0 + 99.0, z: d.z * 90.0 + 99.0 }) - 0.5
                 let c = bnd.terrain.cell_of(bnd.sim.Vec3 { x: d.x + grain * 0.016, y: d.y + other * 0.016, z: d.z - grain * 0.016 }.unit())
@@ -240,7 +240,7 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
     }
 
     let used: Vec<Box4> = []
-    // Dos pasadas: primero lo elegido, que tiene prioridad para etiquetarse.
+    // Two passes: first what is selected, which has priority for labeling.
     for pass in 0u64..2 {
         for i in 0..w.settlements.len() {
             let s = w.settlements[i]
@@ -289,7 +289,7 @@ pub fn ruler_title(n: bnd.world.Nation, l: bnd.lang.Lang) -> str {
     l.t(es)
 }
 
-/// Miles separados por punto o por coma.
+/// Thousands separated by period or comma.
 pub fn count(n: u64, l: bnd.lang.Lang) -> str {
     if n < 1000 { return "$n" }
     let r = n % 1000
@@ -342,7 +342,7 @@ fn panel(mut px: [u32], w: bnd.world.World, nation: u64, town: u64, note: str, l
     text(mut px, note, 468 - width(note), 12, RED)
 }
 
-/// Mapa completo. `town` es un índice en `World.settlements`.
+/// Full map. `town` is an index into `World.settlements`.
 pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64, note: str, o: bnd.options.Options) {
     let l = o.lang
     sky(mut px, w.setup.seed)
@@ -358,7 +358,7 @@ pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation
     text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("INICIO")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t("ENTRAR: VISITAR")}", 8, 261, GREY)
 }
 
-/// Pantalla de creación. `row` es la fila activa.
+/// Creation screen. `row` is the active row.
 pub fn create(mut px: [u32], s: bnd.world.Setup, rules: bnd.party.Rules, row: u64, busy: bool, l: bnd.lang.Lang) {
     sky(mut px, s.seed)
     fill(mut px, 120, 30, 362, 250, NIGHT)

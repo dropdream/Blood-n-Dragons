@@ -9,7 +9,7 @@ fn check_world(s: Setup) -> bool {
     let cells: Set<u64> = Set.new<u64>()
     for t in w.settlements {
         if !names.insert(t.name.clone()) || !cells.insert(t.cell) { return false }
-        // Nadie vive en el mar ni fuera de su nación.
+        // No one lives in the sea or outside their nation.
         if w.owner[t.cell] != t.nation + 1 { return false }
         if t.domain >= w.nations[t.nation].domains.len() { return false }
     }
@@ -27,27 +27,27 @@ fn check_world(s: Setup) -> bool {
         for i in k.towns { if w.settlements[i].size.rank() > capital { return false } }
         if capital == 5 { metropolis = true }
     }
-    // Con naciones suficientes, no queda ningún continente vacío.
+    // With enough nations, no continent is left empty.
     if n >= s.continents {
         for c in 0..w.owner.len() { if w.land.continent[c] > 0 && w.owner[c] == 0 { return false } }
     }
     metropolis
 }
 
-test "los mundos cumplen las reglas con cualquier configuración" {
+test "worlds follow the rules with any configuration" {
     for i in 0u64..8 {
         let s = Setup { seed: i * 7919 + 1, continents: i + 1, min_nations: 1 + i * 2, max_nations: 3 + i * 3 }
         assert check_world(s)
     }
 }
 
-test "extremos: pocas naciones y muchas" {
+test "extremes: few nations and many" {
     assert check_world(Setup { seed: 5, continents: 8, min_nations: 1, max_nations: 1 })
     assert check_world(Setup { seed: 6, continents: 1, min_nations: 24, max_nations: 24 })
     assert check_world(Setup { seed: 7, continents: 8, min_nations: 24, max_nations: 24 })
 }
 
-test "la misma configuración da el mismo mundo" {
+test "the same configuration gives the same world" {
     let s = Setup { seed: 822465, continents: 4, min_nations: 6, max_nations: 12 }
     let a = World.new(s)
     let b = World.new(s)

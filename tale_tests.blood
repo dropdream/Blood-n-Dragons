@@ -1,0 +1,56 @@
+namespace bnd.tale
+
+fn hero(c: bnd.hero.Calling) -> bnd.hero.Hero { bnd.hero.Hero { name: "A", calling: c, base: bnd.hero.advised(c), ..bnd.hero.Hero.new() } }
+
+fn spoken(s: str) -> bool { s.len() == 0 || bnd.lang.english(s).is_some() }
+
+test "every scene offers a way on, and every line has its translation" {
+    let kinds = bnd.hero.callings()
+    for seed in 1u64..40 {
+        let c = bnd.crypt.Crypt.new(seed)
+        let p = Plot.new(c, seed)
+        // The hint that lets the boss be talked down is always somewhere.
+        assert p.place.contains(2) || p.place.contains(9)
+        for room in 0u64..9 { for clear in [false, true] { for known in [false, true] {
+            let d = bnd.party.Delve.new()
+            d.along = seed % 2 == 0
+            if clear { for i in 0..c.packs.len() { d.done.push(i) } }
+            let s = Saga.new(c.first)
+            s.room = room
+            s.clue = known
+            if known { s.facts = [BELL, DRY, OIL, SPORE]; s.known = [0, 1, 2, 3, 4, 5, 6, 7, 8]; s.alert = [room] }
+            let list = deeds(c, p, s, d, [hero(kinds[seed % 12]), hero(kinds[(seed + 5) % 12])], [1, 1])
+            assert list.len() > 0
+            for e in list {
+                for t in [e.label.clone(), e.win.clone(), e.lose.clone()] { assert spoken(t) }
+                assert e.stat == FREE || e.stat < bnd.hero.STATS
+            }
+            for t in describe(c, p, s, d) { assert spoken(t) }
+            // With every one-off attempt spent there is still something to do.
+            for e in list { if once(e) { s.tried.push(room * 1000 + e.id) } }
+            assert deeds(c, p, s, d, [hero(.Bard)], [0]).len() > 0
+        } } }
+    }
+}
+
+test "advantage keeps the best die, and natural 20 and 1 always decide" {
+    let luck = bnd.sim.Rng.new(4)
+    let e = place_deeds(5, 0)[0].clone()
+    let (plain, edge): (u64, u64) = (0, 0)
+    for _ in 0u64..4000 {
+        let a = attempt(hero(.Wizard), e, false, mut luck)
+        let b = attempt(hero(.Wizard), e, true, mut luck)
+        assert a.spare == 0
+        assert b.spare <= b.d20
+        if a.d20 == 20 { assert a.made }
+        if a.d20 == 1 { assert !a.made }
+        if a.made { plain += 1 }
+        if b.made { edge += 1 }
+    }
+    assert edge > plain + 400
+}
+
+test "names and numbers fill the text" {
+    assert fill("{} finds # coins, {}", "ANA", 7) == "ANA finds 7 coins, ANA"
+    assert fill("nothing", "ANA", 7) == "nothing"
+}

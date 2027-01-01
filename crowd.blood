@@ -1,12 +1,12 @@
-/// Gente que recorre las calles: paseantes, grupos y carretas. Forma parte de la simulación, no del dibujo.
+/// People who go along the streets: strollers, groups and carts. Part of the simulation, not the drawing.
 namespace bnd.town
 
-/// Milisegundos por casilla de quien pasea.
+/// Milliseconds per tile for someone strolling.
 const STROLL: u64 = 340
 
 fn paved(s: Soil) -> bool { s == Soil.Road || s == Soil.Plaza }
 
-/// Camino más corto por las calles, sin la casilla de salida. Vacío si no lo hay.
+/// Shortest path along the streets, without the starting tile. Empty if there is none.
 fn Town.route(t: Town, from: (u64, u64), goal: (u64, u64), block: (u64, u64)) -> Vec<(u64, u64)> {
     let back = Vec.filled<u64>(N * N, N * N)
     let (first, last) = (at(from.0, from.1), at(goal.0, goal.1))
@@ -33,7 +33,7 @@ fn Town.route(t: Town, from: (u64, u64), goal: (u64, u64), block: (u64, u64)) ->
     out
 }
 
-/// Lleva a alguien a la casilla vecina `to`.
+/// Takes someone to the neighbouring tile `to`.
 fn Person.advance(mut n: Person, to: (u64, u64), now: u64) {
     n.from = (n.x, n.y)
     n.face = facing(to.0.to_i64() - n.x.to_i64(), to.1.to_i64() - n.y.to_i64())
@@ -43,14 +43,14 @@ fn Person.advance(mut n: Person, to: (u64, u64), now: u64) {
     n.foot = 1 - n.foot
 }
 
-/// Posición en este momento y, si anda, el pie que adelanta.
+/// Position at this moment and, if walking, the foot that steps forward.
 pub fn Person.place(n: Person, now: u64) -> (f64, f64, u64) {
     let part = std.num.min((now - std.num.min(n.start, now)).to_f64() / STROLL.to_f64(), 1.0)
     let (fx, fy) = (n.from.0.to_f64(), n.from.1.to_f64())
     (fx + (n.x.to_f64() - fx) * part, fy + (n.y.to_f64() - fy) * part, if part > 0.2 && part < 0.8 { 1 + n.foot } else { 0 })
 }
 
-/// Mueve a quien pasea. `px`, `py` es la casilla del jugador, que nadie pisa. Verdadero si alguien anda.
+/// Moves the strollers. `px`, `py` is the player's tile, which nobody steps on. True if someone is walking.
 pub fn Town.stroll(mut t: Town, now: u64, px: u64, py: u64) -> bool {
     let busy = false
     for i in 0..t.people.len() {
@@ -58,14 +58,14 @@ pub fn Town.stroll(mut t: Town, now: u64, px: u64, py: u64) -> bool {
         if now < n.start + STROLL { busy = true }
         else if n.roams && n.lead.is_none() && now >= n.wait {
             if n.path.len() == 0 {
-                // Otro destino en la calle, al azar.
+                // Another destination on the street, at random.
                 let goal = (t.luck.pick(N), t.luck.pick(N))
                 if paved(t.soil[at(goal.0, goal.1)]) && t.free(goal.0, goal.1) { t.people[i].path = t.route((n.x, n.y), goal, (px, py)) }
                 if t.people[i].path.len() == 0 { t.people[i].wait = now + 120 }
             } else {
                 let next = n.path[0]
                 if !t.free(next.0, next.1) || next == (px, py) {
-                    // Calle ocupada: espera un poco y busca otro camino.
+                    // Street occupied: wait a bit and look for another path.
                     t.people[i].path = []
                     t.people[i].wait = now + 500
                 } else {
@@ -74,7 +74,7 @@ pub fn Town.stroll(mut t: Town, now: u64, px: u64, py: u64) -> bool {
                     if left.len() == 0 { t.people[i].wait = now + STROLL + 1500 + t.luck.pick(5000) }
                     t.people[i].path = move left
                     t.solid[at(next.0, next.1)] = true
-                    // Cada acompañante ocupa la casilla que deja quien va delante.
+                    // Each companion takes the tile left by the one ahead.
                     let hole = (n.x, n.y)
                     t.people[i].advance(next, now)
                     for j in 0..t.people.len() {

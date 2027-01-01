@@ -1,6 +1,6 @@
 namespace bnd.render
 
-test "las fichas caben y los mapas se dibujan en los tres acercamientos" {
+test "sheets fit and maps draw at all three zoom levels" {
     let w = bnd.world.World.new(bnd.world.Setup { seed: 11, continents: 3, min_nations: 8, max_nations: 8 })
     let shades = shading(w.land)
     let px = Vec.filled<u32>(W * H, 0u32)
@@ -16,14 +16,14 @@ test "las fichas caben y los mapas se dibujan en los tres acercamientos" {
     }
 }
 
-test "la cámara centra el lugar pedido" {
+test "the camera centers the requested place" {
     let d = bnd.sim.Vec3 { x: 0.3, y: -0.5, z: -0.7 }.unit()
     let l = Lens.new(Camera.facing(d, 0))
     assert l.to_view(d).z > 0.999999
     assert l.to_world(l.to_view(d)).gap(d) < 0.000001
 }
 
-test "los miles llevan punto en español y coma en inglés" {
+test "thousands use a period in Spanish and a comma in English" {
     assert count(999, .Es) == "999"
     assert count(1005, .Es) == "1.005"
     assert count(1234050, .Es) == "1.234.050"

@@ -1,6 +1,6 @@
 namespace bnd
 
-test "la pantalla de creación no sale de los límites" {
+test "the creation screen stays within bounds" {
     let s = bnd.world.Setup { seed: 0, continents: 1, min_nations: 1, max_nations: 1 }
     for row in 0u64..4 {
         for _ in 0u64..40 { s = adjust(s, row, true); assert s.valid() }
@@ -14,9 +14,9 @@ fn press_all(mut b: Builder, keys: [i32]) -> Outcome {
     last
 }
 
-test "el creador recorre todos los pasos" {
+test "the creator goes through all the steps" {
     let b = Builder.new()
-    // Semielfo: cinco veces abajo desde humano. No se avanza sin elegir sus dos +1.
+    // Half-elf: five times down from human. You cannot advance without choosing its two +1.
     press_all(mut b, [40, 40, 40, 40, 40, 13, 38, 13, 13, 13])
     assert b.hero.race == bnd.hero.Race.HalfElf
     assert b.hero.calling == bnd.hero.Calling.Barbarian
@@ -24,7 +24,7 @@ test "el creador recorre todos los pasos" {
     press_all(mut b, [69, 40, 69, 40, 69, 13])
     assert b.hero.extra.len() == 2
     assert b.step == 4
-    // Sin nombre no se sigue; la eñe se borra de una vez.
+    // No going on without a name; the ñ is deleted in one go.
     press_all(mut b, [13])
     assert b.step == 4
     press_all(mut b, [65536 + 32, 65536 + 97, 65536 + 241, 8, 65536 + 241, 65536 + 111, 13])
@@ -34,7 +34,7 @@ test "el creador recorre todos los pasos" {
     assert b.hero.valid()
 }
 
-test "los atributos nunca superan los puntos" {
+test "attributes never exceed the points" {
     let h = bnd.hero.Hero.new()
     for row in 0u64..6 {
         for _ in 0u64..12 { nudge(mut h, row, true); assert h.spent() <= bnd.hero.POINTS }

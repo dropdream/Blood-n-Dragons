@@ -1,4 +1,4 @@
-/// Pantallas del creador de personaje y ficha.
+/// Screens of the character creator and character sheet.
 namespace bnd.sheet
 
 const INK: u32 = bnd.render.INK
@@ -6,12 +6,12 @@ const GREY: u32 = bnd.render.GREY
 const DIM: u32 = bnd.render.DIM
 const RED: u32 = bnd.render.RED
 const MID: i64 = 128
-/// Ancho útil de la columna central.
+/// Usable width of the center column.
 const COLUMN: i64 = 210
 
 fn say(mut px: [u32], s: str, x: i64, y: i64, color: u32) { bnd.render.text(mut px, s, x, y, color) }
 
-/// Escribe `s` partiendo por palabras y devuelve la altura de la línea siguiente.
+/// Writes `s` wrapping by words and returns the height of the next line.
 fn wrap(mut px: [u32], s: str, x: i64, y0: i64, color: u32) -> i64 {
     let y = y0
     let row = ""
@@ -44,7 +44,7 @@ fn base(mut px: [u32], step: u64, help: str, l: bnd.lang.Lang) {
 fn figure(mut px: [u32], h: bnd.hero.Hero, close: bool) {
     bnd.portrait.draw(mut px, h, 342, 38, close)
     if close {
-        // Marco de fotografía.
+        // Photograph frame.
         for k in 0i64..2 {
             let a = 340 + k * 133
             bnd.render.fill(mut px, a, 36, a + 1, 240, GREY)
@@ -217,11 +217,11 @@ pub fn pick_name(mut px: [u32], h: bnd.hero.Hero, l: bnd.lang.Lang) {
     bnd.render.fill(mut px, 26 + w, 120, 31 + w, 121, RED)
     bnd.render.line(mut px, 26.0, 125.0, 26.0 + (bnd.hero.NAME_MAX * 6).to_f64(), 125.0, DIM)
     say(mut px, "${l.t(h.race.info().name)}, ${l.t(h.calling.info().name)}", 26, 138, GREY)
-    // Aquí la Z es una letra más: se enseña siempre la fotografía.
+    // Here Z is just another letter: the photograph is always shown.
     figure(mut px, h, true)
 }
 
-/// Ficha completa. `place` es el pueblo donde empieza.
+/// Full sheet. `place` is the town where it starts.
 pub fn card(mut px: [u32], h: bnd.hero.Hero, place: str, building: bool, close: bool, l: bnd.lang.Lang) {
     base(mut px, 5, if building { "ENTRAR: EMPEZAR LA AVENTURA   ESC: VOLVER" } else { "ENTRAR O ESC: VOLVER" }, l)
     if !building {

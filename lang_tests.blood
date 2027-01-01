@@ -1,6 +1,6 @@
 namespace bnd.lang
 
-test "razas, clases, rasgos y teclas tienen traducción" {
+test "races, classes, features and keys have translations" {
     for r in bnd.hero.races() {
         let i = r.info()
         assert english(i.name).is_some()

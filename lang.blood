@@ -1,9 +1,9 @@
-/// Textos de la interfaz. El código los escribe en español y esta tabla los pasa a inglés.
+/// Interface texts. The code writes them in Spanish and this table turns them into English.
 namespace bnd.lang
 
 @derive(std.Json, Copy, Eq, Show) pub enum Lang { Es, En }
 
-/// Traducción al inglés, si está en la tabla.
+/// English translation, if it is in the table.
 pub fn english(es: str) -> Option<str> {
     match es {
         "MAPA" => .Some("MAP"),
@@ -387,11 +387,11 @@ pub fn english(es: str) -> Option<str> {
         "Todavía ninguna." => .Some("None yet."),
         "Todavía ninguno." => .Some("None yet."),
         "Texto de atribución que exige el SRD 5.1:" => .Some("Attribution required by the SRD 5.1:"),
-        _ => .None,
+        _ => tales(es),
     }
 }
 
-/// El texto `es` en el idioma elegido. Sin traducción, se queda en español.
+/// The text `es` in the chosen language. Without a translation, it stays in Spanish.
 pub fn Lang.t(l: Lang, es: str) -> str {
     match l { .Es => es.clone(), .En => english(es) ?? es.clone() }
 }

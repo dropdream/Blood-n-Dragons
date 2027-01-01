@@ -1,4 +1,4 @@
-/// Menú inicial, opciones, partidas guardadas y créditos.
+/// Main menu, options, saved games and credits.
 namespace bnd.menu
 
 const INK: u32 = bnd.render.INK
@@ -6,31 +6,31 @@ const GREY: u32 = bnd.render.GREY
 const DIM: u32 = bnd.render.DIM
 const RED: u32 = bnd.render.RED
 const X: i64 = 40
-/// La misma versión que `package.blood` y `CAMBIOS.md`.
-const VERSION: str = "v0.1.0-pre-alpha"
+/// The same version as `package.blood` and `CAMBIOS.md`.
+const VERSION: str = "v0.2.0-pre-alpha"
 
-/// Fila de un menú. `off` marca lo que todavía no se puede elegir.
+/// Menu row. `off` marks what cannot be chosen yet.
 pub struct Item { label: str, value: str, off: bool }
 
 pub fn item(label: str) -> Item { Item { label: label.clone(), value: "", off: false } }
 pub fn valued(label: str, value: str) -> Item { Item { label: label.clone(), value: value.clone(), off: false } }
 pub fn missing(label: str) -> Item { Item { label: label.clone(), value: "AÚN NO DISPONIBLE", off: true } }
 
-/// Fondo: la batalla, o solo estrellas mientras `scene` está vacía.
+/// Background: the battle, or just stars while `scene` is empty.
 fn backdrop(mut px: [u32], scene: [u32], help: str, l: bnd.lang.Lang) {
     if scene.len() == px.len() { for i in 0..px.len() { px[i] = scene[i] } } else { bnd.render.sky(mut px, 7) }
     bnd.render.fill(mut px, 0, 250, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
     bnd.render.text(mut px, l.t(help), 14, 256, GREY)
 }
 
-/// Texto con fondo propio, para que se lea sobre la escena.
+/// Text with its own background, so it can be read over the scene.
 fn label(mut px: [u32], s: str, x: i64, y: i64, color: u32) {
     if s.len() == 0 { return }
     bnd.render.fill(mut px, x - 4, y - 5, x + bnd.render.width(s) + 3, y + 11, bnd.render.NIGHT)
     bnd.render.text(mut px, s, x, y, color)
 }
 
-/// Lista de opciones. Con `title` vacío lleva el logotipo.
+/// List of options. With an empty `title` it shows the logo.
 pub fn show(mut px: [u32], scene: [u32], title: str, items: [Item], row: u64, note: str, help: str, l: bnd.lang.Lang) {
     backdrop(mut px, scene, help, l)
     let top: i64 = if title.len() == 0 { 112 } else { 76 }
@@ -51,7 +51,7 @@ pub fn show(mut px: [u32], scene: [u32], title: str, items: [Item], row: u64, no
     label(mut px, l.t(note), X, 236, RED)
 }
 
-/// Filas de texto que caben en la ventana de créditos.
+/// Text rows that fit in the credits window.
 pub const ROWS: u64 = 17
 
 pub fn credits(mut px: [u32], scene: [u32], lines: [bnd.credits.Line], from: u64, l: bnd.lang.Lang) {

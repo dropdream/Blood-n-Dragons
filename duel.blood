@@ -1,23 +1,23 @@
-/// Combate con barra de tiempo. Solo reglas: recibe acciones y devuelve sucesos; la pantalla los enseña después.
+/// Time-bar combat. Rules only: takes actions and returns events; the screen shows them afterwards.
 namespace bnd.duel
 
-/// Barra llena. Cada milisegundo suma la velocidad: con 100 se llena en tres segundos y medio.
+/// Full bar. Each millisecond adds the speed: at 100 it fills in three and a half seconds.
 pub const FULL: u64 = 350000
 
 @derive(Copy, Eq, Show) pub enum Act { Strike, Skill, Breath, Join, Potion, Guard, Hold, Flee }
 
 @derive(Copy, Eq, Show) pub enum Sign { Hit, Crit, Miss, Heal, Down, Fled, Caught, Stun, Poison, Guard, Haste, Slow }
 
-/// Suceso: `who` hace algo a `whom`, que se queda con `left` de vida. `move` es el nombre de la acción, o vacío.
+/// Event: `who` does something to `whom`, who is left with `left` health. `move` is the name of the action, or empty.
 pub struct Event { sign: Sign, who: u64, whom: u64, amount: u64, left: u64, name: str }
 
-/// Para qué es una tirada: acertar contra la defensa, resistir un efecto, huir, o solo dados de daño o de cura.
-@derive(Copy, Eq, Show) pub enum Kind { Attack, Save, Flight, Pain, Cure }
+/// What a roll is for: hitting against defense, resisting an effect, fleeing, or just damage or healing dice.
+@derive(Copy, Eq, Show) pub enum Kind { Attack, Save, Flight, Check, Pain, Cure }
 
-/// Una tirada de la mesa. `d20` es 0 si no hizo falta; `dice` lleva caras y resultado de cada dado de daño o cura.
-pub struct Roll { kind: Kind, hero: bool, d20: u64, bonus: i64, need: i64, made: bool, lucky: bool, dice: Vec<(u64, u64)>, force: i64, total: u64 }
+/// One roll on the table. `d20` is 0 if it was not needed and `spare` is the die discarded by advantage; `dice` holds the sides and result of each damage or healing die.
+pub struct Roll { kind: Kind, hero: bool, d20: u64, spare: u64, bonus: i64, need: i64, made: bool, lucky: bool, dice: Vec<(u64, u64)>, force: i64, total: u64 }
 
-/// Todas las tiradas de una acción, que se ven juntas antes del suceso `first`.
+/// All the rolls of one action, shown together before event `first`.
 pub struct Throw { who: u64, first: u64, rolls: Vec<Roll> }
 
 @derive(Copy, Eq, Show) pub enum End { Open, Won, Lost, Fled }
@@ -30,17 +30,17 @@ pub struct Fighter {
     armor: i64, aim: i64, die: u64, force: i64
     speed: u64, bar: u64
     guard: bool
-    /// Cede el turno hasta que otro compañero esté listo.
+    /// Yields the turn until another party member is ready.
     hold: bool
     venom: u64
-    /// Ya usó su aguante de semiorco.
+    /// Already used their half-orc endurance.
     spent: bool
     turns: u64
 }
 
 pub struct Duel { all: Vec<Fighter>, heroes: u64, potions: u64, luck: bnd.sim.Rng, log: Vec<Event>, end: End, throws: Vec<Throw>, rolls: Vec<Roll>, dice: Vec<(u64, u64)> }
 
-/// Vida, defensa, puntería, dado, fuerza, velocidad y experiencia. Parten del SRD 5.1, rebajados: es una mazmorra para empezar.
+/// Health, defense, aim, die, strength, speed and experience. Based on SRD 5.1, toned down: it is a starter dungeon.
 @derive(Copy) pub struct Kin { life: u64, armor: i64, aim: i64, die: u64, force: i64, speed: u64, xp: u64 }
 
 pub fn kin(b: bnd.crypt.Beast) -> Kin {
@@ -64,7 +64,7 @@ pub fn skill(c: bnd.hero.Calling) -> str {
     }
 }
 
-/// Lo que hace la habilidad, para la línea de ayuda.
+/// What the ability does, for the help line.
 pub fn skill_about(c: bnd.hero.Calling) -> str {
     match c {
         .Barbarian => "MUCHO DAÑO A UN ENEMIGO", .Fighter => "DOS ATAQUES SEGUIDOS", .Paladin => "DAÑO SAGRADO ADICIONAL", .Ranger => "ALCANZA A TODOS LOS ENEMIGOS"
@@ -75,7 +75,7 @@ pub fn skill_about(c: bnd.hero.Calling) -> str {
 
 pub fn magic(c: bnd.hero.Calling) -> bool { match c { .Cleric | .Druid | .Warlock | .Sorcerer | .Wizard | .Bard => true, _ => false } }
 
-/// Nombre del ataque combinado según quién lo hace.
+/// Name of the combined attack depending on who performs it.
 pub fn joint(a: bnd.hero.Calling, b: bnd.hero.Calling) -> str {
     if magic(a) && magic(b) { "TORMENTA GEMELA" } else if magic(a) || magic(b) { "FILO ENCANTADO" } else { "TENAZA" }
 }
@@ -86,7 +86,7 @@ pub fn Fighter.hero(h: bnd.hero.Hero, v: bnd.party.Vigor, bag: bnd.party.Bag) ->
     let key: i64 = -5
     for k in h.calling.info().keys { key = std.num.max(key, bnd.hero.modifier(h.total(k))) }
     let nimble = bnd.hero.modifier(h.total(bnd.hero.DEX))
-    // Ropa de cada clase: las de combate protegen más.
+    // Clothing for each class: combat outfits protect more.
     let coat: i64 = match h.calling { .Fighter | .Paladin => 4, .Cleric | .Barbarian | .Ranger | .Monk => 3, .Wizard | .Sorcerer => 1, _ => 2 }
     let pace = h.race.info().pace
     Fighter {
@@ -105,7 +105,7 @@ pub fn Fighter.beast(b: bnd.crypt.Beast) -> Fighter {
     }
 }
 
-/// Empieza el combate. El primer arranque de cada barra sale del azar; el grupo lleva algo de ventaja.
+/// Combat starts. The initial fill of each bar is random; the party gets a slight advantage.
 pub fn Duel.new(move party: Vec<Fighter>, beasts: [bnd.crypt.Beast], potions: u64, seed: u64) -> Duel {
     let d = Duel { all: party, heroes: 0, potions, luck: bnd.sim.Rng.new(seed), log: [], end: .Open, throws: [], rolls: [], dice: [] }
     d.heroes = d.all.len()
@@ -124,7 +124,7 @@ fn Duel.roll(mut d: Duel, n: u64, die: u64) -> i64 {
     sum
 }
 
-/// Apunta una tirada con los dados lanzados desde la anterior.
+/// Records a roll with the dice thrown since the previous one.
 fn Duel.record(mut d: Duel, r: Roll) {
     let out = r.clone()
     out.dice = d.dice.clone()
@@ -133,18 +133,18 @@ fn Duel.record(mut d: Duel, r: Roll) {
 }
 
 fn Duel.dealt(mut d: Duel, who: u64, kind: Kind, force: i64, total: i64) {
-    d.record(Roll { kind, hero: who < d.heroes, d20: 0, bonus: 0, need: 0, made: true, lucky: false, dice: [], force, total: std.num.max(total, 1).to_u64() })
+    d.record(Roll { kind, hero: who < d.heroes, d20: 0, spare: 0, bonus: 0, need: 0, made: true, lucky: false, dice: [], force, total: std.num.max(total, 1).to_u64() })
 }
 
-/// Tirada de d20 para resistir o huir.
+/// d20 roll to resist or flee.
 fn Duel.check(mut d: Duel, who: u64, kind: Kind, bonus: i64, need: i64) -> bool {
     let d20 = 1 + d.luck.pick(20)
     let made = d20.to_i64() + bonus >= need
-    d.record(Roll { kind, hero: who < d.heroes, d20, bonus, need, made, lucky: false, dice: [], force: 0, total: 0 })
+    d.record(Roll { kind, hero: who < d.heroes, d20, spare: 0, bonus, need, made, lucky: false, dice: [], force: 0, total: 0 })
     made
 }
 
-/// Junta en la mesa las tiradas de la acción que acaba de ocurrir.
+/// Gathers on the table the rolls of the action that just happened.
 fn Duel.table(mut d: Duel, who: u64, first: u64) {
     if d.rolls.len() > 0 { d.throws.push(Throw { who, first, rolls: d.rolls.clone() }) }
     d.rolls = []
@@ -164,14 +164,14 @@ fn Duel.friends(d: Duel) -> Vec<u64> {
     out
 }
 
-/// Primer personaje del grupo que espera órdenes.
+/// First party character waiting for orders.
 pub fn Duel.ready(d: Duel) -> Option<u64> {
     if d.end != End.Open { return .None }
     for i in 0..d.heroes { if d.alive(i) && d.all[i].bar >= FULL && !d.all[i].hold { return .Some(i) } }
     .None
 }
 
-/// Otro compañero con la barra llena: juntos pueden combinar.
+/// Another party member with a full bar: together they can combine.
 pub fn Duel.pal(d: Duel, who: u64) -> Option<u64> {
     for i in 0..d.heroes { if i != who && d.alive(i) && d.all[i].bar >= FULL { return .Some(i) } }
     .None
@@ -180,7 +180,7 @@ pub fn Duel.pal(d: Duel, who: u64) -> Option<u64> {
 fn Duel.calling(d: Duel, i: u64) -> bnd.hero.Calling { if d.all[i].hero is .Some(h) { h.calling } else { .Fighter } }
 fn Duel.is(d: Duel, i: u64, r: bnd.hero.Race) -> bool { if d.all[i].hero is .Some(h) { h.race == r } else { false } }
 
-/// Acciones posibles, en el orden del menú.
+/// Possible actions, in menu order.
 pub fn Duel.acts(d: Duel, who: u64) -> Vec<Act> {
     let out: Vec<Act> = [.Strike]
     if d.all[who].energy > 0 {
@@ -195,7 +195,7 @@ pub fn Duel.acts(d: Duel, who: u64) -> Vec<Act> {
     out
 }
 
-/// Verdadero si la acción necesita que se elija un enemigo.
+/// True if the action requires choosing an enemy.
 pub fn Duel.aims(d: Duel, who: u64, a: Act) -> bool {
     match a {
         .Strike => true,
@@ -205,7 +205,7 @@ pub fn Duel.aims(d: Duel, who: u64, a: Act) -> bool {
     }
 }
 
-/// Deja pasar `ms`. Se detiene en cuanto un enemigo actúa.
+/// Lets `ms` pass. Stops as soon as an enemy acts.
 pub fn Duel.pass(mut d: Duel, ms: u64) {
     if d.end != End.Open { return }
     let again = false
@@ -216,7 +216,7 @@ pub fn Duel.pass(mut d: Duel, ms: u64) {
             if i < d.heroes && was < FULL && d.all[i].bar >= FULL { d.all[i].guard = false; again = true }
         }
     }
-    // Alguien más está listo: quien cedió el turno puede volver a elegir.
+    // Someone else is ready: whoever yielded the turn can choose again.
     if again || d.friends().len() < 2 { for i in 0..d.heroes { d.all[i].hold = false } }
     for i in d.heroes..d.all.len() {
         if d.alive(i) && d.all[i].bar >= FULL {
@@ -234,7 +234,7 @@ fn Duel.note(mut d: Duel, sign: Sign, who: u64, whom: u64, amount: u64, name: st
     d.log.push(Event { sign, who, whom, amount, left, name: name.clone() })
 }
 
-/// Quita vida. El semiorco aguanta una vez con un punto.
+/// Removes health. The half-orc holds on once with one point.
 fn Duel.hurt(mut d: Duel, who: u64, whom: u64, amount: i64, crit: bool, name: str) -> u64 {
     let n = std.num.max(amount, 1).to_u64()
     let life = d.all[whom].life
@@ -252,7 +252,7 @@ fn Duel.heal(mut d: Duel, who: u64, whom: u64, amount: i64, name: str) {
     d.note(.Heal, who, whom, d.all[whom].life - was, name)
 }
 
-/// Un ataque con tirada: `n` dados de `die` más `force`. Con `sure` nunca falla. Devuelve el daño.
+/// An attack with a roll: `n` dice of `die` plus `force`. With `sure` it never misses. Returns the damage.
 fn Duel.swing(mut d: Duel, who: u64, whom: u64, n: u64, die: u64, force: i64, sure: bool, name: str) -> u64 {
     if !d.alive(whom) { return 0 }
     let dice = 1 + d.luck.pick(20)
@@ -260,7 +260,7 @@ fn Duel.swing(mut d: Duel, who: u64, whom: u64, n: u64, die: u64, force: i64, su
     if lucky { dice = 1 + d.luck.pick(20) }
     let shield: i64 = if d.all[whom].guard { 4 } else { 0 }
     let (bonus, need) = (d.all[who].aim, d.all[whom].armor + shield)
-    let row = Roll { kind: .Attack, hero: who < d.heroes, d20: dice, bonus, need, made: true, lucky, dice: [], force, total: 0 }
+    let row = Roll { kind: .Attack, hero: who < d.heroes, d20: dice, spare: 0, bonus, need, made: true, lucky, dice: [], force, total: 0 }
     if !sure && dice != 20 && (dice == 1 || dice.to_i64() + bonus < need) {
         row.made = false
         d.record(row)
@@ -275,7 +275,7 @@ fn Duel.swing(mut d: Duel, who: u64, whom: u64, n: u64, die: u64, force: i64, su
     d.hurt(who, whom, pain, crit, name)
 }
 
-/// Compañero con menos vida en proporción.
+/// Party member with the lowest proportional health.
 fn Duel.worst(d: Duel) -> u64 {
     let best: u64 = 0
     let rate: u64 = 1000000
@@ -286,7 +286,7 @@ fn Duel.worst(d: Duel) -> u64 {
     best
 }
 
-/// Cumple una orden. `whom` solo cuenta si la acción pide objetivo.
+/// Carries out an order. `whom` only counts if the action asks for a target.
 pub fn Duel.act(mut d: Duel, who: u64, a: Act, whom: u64) requires who < d.heroes && whom < d.all.len() {
     if d.end != End.Open || d.ready() != Option.Some(who) || !d.acts(who).contains(a) { return }
     let goal = whom
@@ -309,7 +309,7 @@ pub fn Duel.act(mut d: Duel, who: u64, a: Act, whom: u64) requires who < d.heroe
             let (die2, force2) = (d.all[p].die, d.all[p].force)
             d.all[p].bar = 0
             d.all[p].hold = false
-            // Los dos golpes entran a la vez, no fallan y suman un dado más.
+            // Both blows land at once, cannot miss and add one more die.
             if name == "TORMENTA GEMELA" { for i in d.foes() { let pain = d.roll(1, die) + d.roll(1, die2) + force; d.dealt(who, .Pain, force, pain); let _ = d.hurt(who, i, pain, false, name) } }
             else { let pain = d.roll(2, die) + d.roll(1, die2) + force + force2; d.dealt(who, .Pain, force + force2, pain); let _ = d.hurt(who, goal, pain, true, name) }
             d.tick(p)
@@ -327,7 +327,7 @@ pub fn Duel.act(mut d: Duel, who: u64, a: Act, whom: u64) requires who < d.heroe
     d.settle()
 }
 
-/// El veneno hace daño al final de cada turno, pero no remata.
+/// Poison deals damage at the end of each turn, but never finishes off.
 fn Duel.tick(mut d: Duel, who: u64) {
     d.all[who].turns += 1
     if d.all[who].venom > 0 && d.alive(who) {
@@ -375,7 +375,7 @@ fn Duel.cast(mut d: Duel, who: u64, whom: u64) {
     }
 }
 
-/// Turno de un enemigo.
+/// An enemy's turn.
 fn Duel.bite(mut d: Duel, who: u64) {
     d.all[who].bar = 0
     d.all[who].turns += 1
@@ -394,7 +394,7 @@ fn Duel.bite(mut d: Duel, who: u64) {
                 d.all[whom].venom = 3
                 d.note(.Poison, who, whom, 0, "VENENO")
             }
-            // El elfo no se paraliza, como en el SRD.
+            // Elves cannot be paralyzed, as in the SRD.
             if kind == bnd.crypt.Beast.Ghoul && !d.is(whom, .Elf) && !d.check(whom, .Save, stout, 10) {
                 d.all[whom].bar = 0
                 d.note(.Stun, who, whom, 0, "PARÁLISIS")
@@ -414,7 +414,7 @@ pub fn Duel.xp(d: Duel) -> u64 {
     n
 }
 
-/// Oro que llevaban encima.
+/// Gold they were carrying.
 pub fn Duel.gold(mut d: Duel) -> u64 {
     let n: u64 = 0
     for i in d.heroes..d.all.len() {

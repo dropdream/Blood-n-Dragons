@@ -1,11 +1,11 @@
-/// Escultor: une piezas definidas por su distancia en una superficie continua y la ilumina.
-/// Ejes: `x` a la derecha, `y` hacia abajo y `z` hacia quien mira.
+/// Sculptor: joins pieces defined by their distance into a continuous surface and lights it.
+/// Axes: `x` to the right, `y` down and `z` toward the viewer.
 namespace bnd.sculpt
 
 pub const PW: u64 = 130
 pub const PH: u64 = 200
 const TILE: u64 = 5
-/// Secciones por pieza torneada, ya repartidas a intervalos iguales.
+/// Sections per lathed piece, already spread at equal intervals.
 const CUTS: u64 = 16
 const NONE: u64 = 65535
 
@@ -19,7 +19,7 @@ fn V.unit(a: V) -> V { let n = std.num.max(a.len(), 0.000001); V { x: a.x / n, y
 fn V.cross(a: V, b: V) -> V { V { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
 pub fn V.toward(a: V, b: V, t: f64) -> V { a.plus(b, t).plus(a, -t) }
 
-/// Ejes propios de una parte del cuerpo.
+/// Local axes of a body part.
 @derive(Copy) pub struct Frame { o: V, x: V, y: V, z: V }
 
 pub fn Frame.world() -> Frame { Frame { o: v(0.0, 0.0, 0.0), x: v(1.0, 0.0, 0.0), y: v(0.0, 1.0, 0.0), z: v(0.0, 0.0, 1.0) } }
@@ -27,7 +27,7 @@ pub fn Frame.at(f: Frame, x: f64, y: f64, z: f64) -> V { f.o.plus(f.x, x).plus(f
 fn Frame.local(f: Frame, p: V) -> V { let d = p.plus(f.o, -1.0); V { x: d.dot(f.x), y: d.dot(f.y), z: d.dot(f.z) } }
 pub fn Frame.moved(f: Frame, o: V) -> Frame { Frame { o, ..f } }
 
-/// Gira hacia la izquierda de la imagen.
+/// Turns toward the left of the image.
 pub fn Frame.yaw(f: Frame, a: f64) -> Frame {
     let c = std.f64.cos(a)
     let s = std.f64.sin(a)
@@ -35,7 +35,7 @@ pub fn Frame.yaw(f: Frame, a: f64) -> Frame {
     Frame { x: zero.plus(f.x, c).plus(f.z, s), z: zero.plus(f.z, c).plus(f.x, -s), ..f }
 }
 
-/// Inclina la parte alta hacia `x`.
+/// Tilts the top toward `x`.
 pub fn Frame.roll(f: Frame, a: f64) -> Frame {
     let c = std.f64.cos(a)
     let s = std.f64.sin(a)
@@ -43,7 +43,7 @@ pub fn Frame.roll(f: Frame, a: f64) -> Frame {
     Frame { y: zero.plus(f.y, c).plus(f.x, -s), x: zero.plus(f.x, c).plus(f.y, s), ..f }
 }
 
-/// Inclina la parte alta hacia delante.
+/// Tilts the top forward.
 pub fn Frame.pitch(f: Frame, a: f64) -> Frame {
     let c = std.f64.cos(a)
     let s = std.f64.sin(a)
@@ -51,14 +51,14 @@ pub fn Frame.pitch(f: Frame, a: f64) -> Frame {
     Frame { y: zero.plus(f.y, c).plus(f.z, -s), z: zero.plus(f.z, c).plus(f.y, s), ..f }
 }
 
-/// Ejes con `y` de `a` a `b` y `x` lo más parecida a `side`.
+/// Axes with `y` from `a` to `b` and `x` as close as possible to `side`.
 pub fn span(a: V, b: V, side: V) -> Frame {
     let y = b.plus(a, -1.0).unit()
     let x = side.plus(y, -side.dot(y)).unit()
     Frame { o: a, x, y, z: x.cross(y) }
 }
 
-/// Dibujo propio de cada material.
+/// Own pattern of each material.
 @derive(Copy, Eq) pub enum Grain { Plain, Mail, Hair, Scales, Face, Eye, Fur, Hide, Horn }
 
 @derive(Copy) pub struct Stuff { tone: f64, ink: u32, grain: Grain, shine: f64 }
@@ -66,7 +66,7 @@ pub fn span(a: V, b: V, side: V) -> Frame {
 pub fn stuff(tone: f64) -> Stuff { Stuff { tone, ink: bnd.render.INK, grain: .Plain, shine: 0.0 } }
 pub fn dyed(ink: u32) -> Stuff { Stuff { tone: 1.1, ink, grain: .Plain, shine: 0.0 } }
 
-/// Corte de una pieza torneada a la altura `y`: semiejes y centro.
+/// Cross-section of a lathed piece at height `y`: semi-axes and center.
 @derive(Copy) pub struct Cut { y: f64, rx: f64, rz: f64, cx: f64, cz: f64 }
 
 pub fn cut(y: f64, rx: f64, rz: f64) -> Cut { Cut { y, rx, rz, cx: 0.0, cz: 0.0 } }
@@ -74,7 +74,7 @@ pub fn bent(y: f64, rx: f64, rz: f64, cx: f64, cz: f64) -> Cut { Cut { y, rx, rz
 
 @derive(Copy, Eq) enum Shape { Egg, Block, Loft }
 
-/// `a`, `b`, `c` son semiejes; en `Loft`, altura inicial, longitud y cuadratura.
+/// `a`, `b`, `c` are semi-axes; in `Loft`, start height, length and squareness.
 @derive(Copy) struct Piece {
     shape: Shape, f: Frame, a: f64, b: f64, c: f64, round: f64, first: u64
     folds: f64, depth: f64, phase: f64, rough: f64, run: f64
@@ -83,11 +83,11 @@ pub fn bent(y: f64, rx: f64, rz: f64, cx: f64, cz: f64) -> Cut { Cut { y, rx, rz
 
 pub struct Sculpt {
     pieces: Vec<Piece>, cuts: Vec<Cut>
-    /// Ajustes de la próxima pieza.
+    /// Settings for the next piece.
     group: u64, stuff: Stuff, k: f64, folds: f64, depth: f64, rough: f64, square: f64
-    /// Distancia recorrida al empezar la pieza: así las escamas casan de un tramo al siguiente.
+    /// Distance covered when the piece starts: this way the scales match from one segment to the next.
     run: f64
-    /// Cabeza, para pintar los rasgos: ejes y tamaño de su unidad.
+    /// Head, for painting the features: axes and size of its unit.
     head: Frame, unit: f64, race: bnd.hero.Race
 }
 
@@ -98,7 +98,7 @@ pub fn Sculpt.new(race: bnd.hero.Race) -> Sculpt {
     }
 }
 
-/// Empieza un grupo: sus piezas se funden con radio `k` y forman arista con las demás.
+/// Starts a group: its pieces blend with radius `k` and form an edge with the others.
 pub fn Sculpt.start(mut s: Sculpt, m: Stuff, k: f64) {
     s.group += 1
     s.stuff = m
@@ -118,11 +118,11 @@ fn Sculpt.add(mut s: Sculpt, shape: Shape, f: Frame, a: f64, b: f64, c: f64, rou
 }
 
 pub fn Sculpt.egg(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) { s.add(.Egg, f.moved(f.at(x, y, z)), a, b, c, 0.0, 0, false) }
-/// Quita un huevo al grupo actual.
+/// Carves an ellipsoid out of the current group.
 pub fn Sculpt.hollow(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) { s.add(.Egg, f.moved(f.at(x, y, z)), a, b, c, 0.0, 0, true) }
 pub fn Sculpt.block(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, round: f64) { s.add(.Block, f.moved(f.at(x, y, z)), a, b, c, round, 0, false) }
 
-/// Aumenta `g` veces, desde `o`, las piezas a partir de la número `from`.
+/// Enlarges `g` times, from `o`, the pieces from number `from` on.
 pub fn Sculpt.grow(mut s: Sculpt, from: u64, o: V, g: f64) {
     for i in from..s.pieces.len() {
         let q = s.pieces[i]
@@ -140,7 +140,7 @@ fn cubic(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
     b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
 }
 
-/// Pieza torneada: pasa por los cortes dados, de arriba abajo, con curva suave.
+/// Lathed piece: passes through the given cross-sections, top to bottom, with a smooth curve.
 pub fn Sculpt.loft(mut s: Sculpt, f: Frame, list: [Cut]) requires list.len() >= 2 {
     let first = s.cuts.len()
     let last = list.len() - 1
@@ -163,7 +163,7 @@ pub fn Sculpt.loft(mut s: Sculpt, f: Frame, list: [Cut]) requires list.len() >= 
     s.add(.Loft, f, y0, long, s.square, 0.0, first, false)
 }
 
-/// Tramo recto de `a` a `b` con extremos redondos; los semiejes van de `ra` a `rb` y `flat` aplana el fondo.
+/// Straight segment from `a` to `b` with rounded ends; the semi-axes go from `ra` to `rb` and `flat` flattens the depth.
 pub fn Sculpt.rod(mut s: Sculpt, a: V, b: V, side: V, ra: f64, rb: f64, flat: f64) {
     let f = span(a, b, side)
     let n = b.plus(a, -1.0).len()
@@ -172,7 +172,7 @@ pub fn Sculpt.rod(mut s: Sculpt, a: V, b: V, side: V, ra: f64, rb: f64, flat: f6
     ])
 }
 
-/// Tubo que pasa por `points` y va de `ra` a `rb`: cuernos, mechones, colas y cuerdas.
+/// Tube that passes through `points` and goes from `ra` to `rb`: horns, locks of hair, tails and ropes.
 pub fn Sculpt.vine(mut s: Sculpt, points: [V], side: V, ra: f64, rb: f64, flat: f64) {
     let n = points.len() - 1
     for i in 0..n {
@@ -217,13 +217,13 @@ fn Piece.gap(q: Piece, cuts: [Cut], w: V) -> f64 {
             let z = p.z - a.cz - (b.cz - a.cz) * k
             let ux = x * x / (rx * rx)
             let uz = z * z / (rz * rz)
-            // Entre elipse y superelipse de exponente 4, según la cuadratura.
+            // Between an ellipse and a superellipse of exponent 4, depending on the squareness.
             let round = std.f64.sqrt(ux + uz)
             let n = if q.c > 0.0 { round + (std.f64.sqrt(std.f64.sqrt(ux * ux + uz * uz)) - round) * q.c } else { round }
             let len = std.f64.sqrt(x * x + z * z)
             let grow: f64 = 1.0
             if q.depth > 0.0 {
-                // Los pliegues nacen arriba y se abren al caer; su ritmo es desigual.
+                // The folds start at the top and open as they fall; their rhythm is uneven.
                 let turn = std.f64.atan2(x, z)
                 let drop = (t / (CUTS - 1).to_f64())
                 grow = 1.0 + q.depth * std.num.min(drop * 1.6, 1.0) * (std.f64.sin(turn * q.folds + q.phase) * 0.7 + std.f64.sin(turn * (q.folds * 0.5 + 1.0) + q.phase * 2.3 + drop) * 0.5)
@@ -239,7 +239,7 @@ fn Piece.gap(q: Piece, cuts: [Cut], w: V) -> f64 {
     } else { d }
 }
 
-/// Caja de la pieza en pantalla y fondo: mínimos y máximos de `x`, `y`, `z`.
+/// Bounding box of the piece in screen and depth: minimums and maximums of `x`, `y`, `z`.
 fn Piece.bounds(q: Piece, cuts: [Cut]) -> (V, V) {
     let c = v(0.0, 0.0, 0.0)
     let h = v(q.a, q.b, q.c)
@@ -267,10 +267,10 @@ fn Piece.bounds(q: Piece, cuts: [Cut]) -> (V, V) {
     (m.plus(r, -1.0), m.plus(r, 1.0))
 }
 
-/// Encuadre: punto del modelo en el centro y aumento.
+/// Framing: model point at the center and zoom.
 @derive(Copy) pub struct Shot { x: f64, y: f64, zoom: f64, close: bool }
 
-/// Piezas que pueden tocar cada casilla de la imagen.
+/// Pieces that can touch each tile of the image.
 struct Grid { lists: Vec<Vec<u64>>, top: Vec<f64>, low: Vec<f64>, shot: Shot, w: u64, h: u64, cols: u64 }
 
 fn Grid.cell(g: Grid, p: V) -> u64 {
@@ -279,7 +279,7 @@ fn Grid.cell(g: Grid, p: V) -> u64 {
     y * g.cols + x
 }
 
-/// Distancia a la superficie más cercana y la pieza a la que pertenece.
+/// Distance to the nearest surface and the piece it belongs to.
 fn Sculpt.gap(s: Sculpt, g: Grid, cell: u64, p: V) -> (f64, u64) {
     let best: f64 = 1000.0
     let who = NONE
@@ -309,7 +309,7 @@ fn Sculpt.gap(s: Sculpt, g: Grid, cell: u64, p: V) -> (f64, u64) {
     if d < best { (d, mine) } else { (best, who) }
 }
 
-/// Deja el tono en cinco densidades con transiciones estrechas.
+/// Reduces the tone to five densities with narrow transitions.
 fn steps(t: f64) -> f64 {
     let x = std.num.clamp(t, 0.0, 1.0) * 4.0
     let i = std.f64.floor(x)
@@ -317,14 +317,14 @@ fn steps(t: f64) -> f64 {
     (i + f) / 4.0
 }
 
-/// Rasgos pintados sobre la cara, en unidades de cabeza.
+/// Features painted on the face, in head units.
 fn Sculpt.paint(s: Sculpt, w: V) -> f64 {
     let p = s.head.local(w)
     let x = std.f64.abs(p.x / s.unit)
     let y = p.y / s.unit
     if p.z < 0.0 { return 1.0 }
     if s.race == bnd.hero.Race.Dragonborn {
-        // Línea de la boca a lo largo del hocico.
+        // Mouth line along the snout.
         return if std.f64.abs(y - 19.5 + x * 0.22) < 0.75 && x < 17.0 { 0.0 } else { 1.0 }
     }
     let angry = match s.race { .HalfOrc | .Dwarf | .Tiefling => 0.26, _ => 0.06 }
@@ -350,7 +350,7 @@ fn Sculpt.eye(s: Sculpt, w: V, hot: bool) -> (f64, u32) {
 
 fn frac(x: f64) -> f64 { x - std.f64.floor(x) }
 
-/// Factor de tono del dibujo del material. `h` es el punto respecto a la cabeza; `x`, `y` son píxeles.
+/// Tone factor of the material's pattern. `h` is the point relative to the head; `x`, `y` are pixels.
 fn grain(q: Piece, w: V, h: V, x: u64, y: u64, close: bool) -> f64 {
     match q.stuff.grain {
         .Mail => {
@@ -373,7 +373,7 @@ fn grain(q: Piece, w: V, h: V, x: u64, y: u64, close: bool) -> f64 {
             0.45 + t * 1.1
         },
         .Hide => {
-            // Escamas solapadas que siguen la pieza; hacia `x` van las placas del vientre. `folds` es el radio y da su tamaño.
+            // Overlapping scales that follow the piece; toward `x` go the belly plates. `folds` is the radius and gives their size.
             let p = q.f.local(w)
             let r = std.num.max(q.folds, 1.0)
             let along = q.run + p.y / r
@@ -389,16 +389,16 @@ fn grain(q: Piece, w: V, h: V, x: u64, y: u64, close: bool) -> f64 {
             let edge = (v - row - 0.1 - u * u * 2.4) * r / 2.8
             if edge < 0.0 && edge > -1.1 { 0.3 } else if edge >= 0.0 && edge < 1.6 { 1.35 } else { 0.95 }
         },
-        // Anillos de crecimiento.
+        // Growth rings.
         .Horn => if frac((q.run + q.f.local(w).y) / 4.0) < 0.25 { 0.55 } else { 1.0 },
         _ => 1.0,
     }
 }
 
-/// Figura ya esculpida, punto a punto: fondo, normal, tono, color y pieza. Sin pieza, `NONE`.
+/// Already sculpted figure, dot by dot: depth, normal, tone, color and piece. With no piece, `NONE`.
 pub struct Plate { w: u64, h: u64, depth: Vec<f64>, normal: Vec<V>, tone: Vec<f64>, ink: Vec<u32>, owner: Vec<u64> }
 
-/// Esculpe e ilumina la figura en un lienzo de `w` por `h` con luz desde `light`.
+/// Sculpts and lights the figure on a `w` by `h` canvas with light from `light`.
 pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate requires w > 0 && h > 0 {
     let cols = (w + TILE - 1) / TILE
     let cells = cols * ((h + TILE - 1) / TILE)
@@ -429,7 +429,7 @@ pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate re
     let tone = Vec.filled<f64>(n, 0.0f64)
     let ink = Vec.filled<u32>(n, 0u32)
     let owner = Vec.filled<u64>(n, NONE)
-    // Medidas en unidades del modelo: `head` es media cabeza.
+    // Measurements in model units: `head` is half a head.
     let head = s.unit * 29.0
     let fine = 0.12 / shot.zoom
     for y in 0..h {
@@ -448,7 +448,7 @@ pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate re
                     let q = s.pieces[who]
                     let i = y * w + x
                     let e = 0.35 / shot.zoom
-                    // Gradiente con cuatro muestras en tetraedro.
+                    // Gradient with four samples in a tetrahedron.
                     let (a, _) = s.gap(g, c, v(p.x + e, p.y - e, p.z - e))
                     let (b, _) = s.gap(g, c, v(p.x - e, p.y - e, p.z + e))
                     let (k, _) = s.gap(g, c, v(p.x - e, p.y + e, p.z - e))
@@ -472,7 +472,7 @@ pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate re
                     let gloss = q.stuff.shine * std.f64.pow(sheen, 14.0)
                     let fill = std.num.max(m.dot(v(0.5, -0.2, 0.84)), 0.0)
                     let t = q.stuff.tone * (0.05 + 1.75 * lit + 0.08 * fill) * open * grain(q, p, s.head.local(p), x, y, shot.close) + gloss
-                    // De lejos la cara son dos planos: luz y sombra.
+                    // From afar the face is two planes: light and shadow.
                     if q.stuff.grain == Grain.Face && !shot.close { t = q.stuff.tone * (if lit > 0.33 { 1.05 } else { 0.45 }) * std.num.max(open, 0.85) }
                     let color = q.stuff.ink
                     if q.stuff.grain == Grain.Face && shot.close { t = t * s.paint(p) * (if s.race == bnd.hero.Race.Dragonborn { grain(Piece { stuff: Stuff { grain: .Scales, ..q.stuff }, ..q }, p, p, x, y, true) } else { 1.0 }) }
@@ -489,7 +489,7 @@ pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate re
     Plate { w, h, depth, normal, tone, ink, owner }
 }
 
-/// Dice si en el punto `i` algo más cercano tapa o cambia la pieza. Con `face`, los relieves propios no cuentan.
+/// Tells whether at point `i` something closer covers or changes the piece. With `face`, the piece's own reliefs do not count.
 pub fn Plate.line(b: Plate, s: Sculpt, i: u64, jump: f64, face: bool) -> bool {
     let (x, y) = (i % b.w, i / b.w)
     let mine = s.pieces[b.owner[i]].group
@@ -507,12 +507,12 @@ pub fn Plate.line(b: Plate, s: Sculpt, i: u64, jump: f64, face: bool) -> bool {
     false
 }
 
-/// Esculpe, ilumina y trama la figura con la esquina en `x0`, `y0`.
+/// Sculpts, lights and dithers the figure with the corner at `x0`, `y0`.
 pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
     requires x0 + PW <= bnd.render.W && y0 + PH <= bnd.render.H
 {
     let b = s.model(PW, PH, shot, v(-0.55, -0.62, 0.56).unit())
-    // Contornos: negro donde algo más cercano tapa o cambia la pieza; luz en el borde derecho.
+    // Outlines: black where something closer covers or changes the piece; light on the right edge.
     let head = s.unit * 29.0
     let jump = head * 0.20
     for y in 0..PH {
@@ -523,7 +523,7 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
                 let face = !shot.close && s.pieces[b.owner[i]].stuff.grain == Grain.Face
                 let line = b.line(s, i, jump, face)
                 let edge = x + 1 < PW && (b.owner[i + 1] == NONE || b.depth[i] - b.depth[i + 1] > head * 0.55)
-                // Una figura pequeña necesita manchas claras: sin trazos interiores ni negros.
+                // A small figure needs light patches: no inner strokes or blacks.
                 if shot.zoom < 0.5 { t = if line && b.tone[i] < 0.5 { 0.0 } else { 0.22 + b.tone[i] * 1.5 } }
                 else if line { t = 0.0 }
                 else if edge && y % 9 != 4 { t = 1.0 }
@@ -533,7 +533,7 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
         }
     }
     if !shot.close && shot.zoom > 0.5 {
-        // De lejos, cada rasgo son unos pocos píxeles enteros.
+        // From afar, each feature is a few whole pixels.
         let marks: Vec<(f64, f64, i64, bool)> = if s.race == bnd.hero.Race.Dragonborn { [(-10.0, -3.0, 2, true), (10.0, -3.0, 2, true), (0.0, 20.0, 5, false)] } else if s.unit < 0.43 { [(-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] } else { [(-9.0, -9.0, 3, false), (9.0, -9.0, 3, false), (-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] }
         for m in marks {
             let deep = if s.race == bnd.hero.Race.Dragonborn && m.1 > 0.0 { 38.0 } else { 19.0 }

@@ -1,27 +1,27 @@
-/// Pueblo dibujado. El escenario se pinta una vez; en cada imagen solo se copian la ventana y las figuras.
+/// Drawn town. The scenery is painted once; in each frame only the window and the figures are copied.
 namespace bnd.stage
 
 const HEAD: u64 = 110
 
-/// Giros y pasos de una figura: `SW` por `SH` puntos cada dibujo.
+/// Turns and steps of a figure: `SW` by `SH` dots per drawing.
 struct Cast { frames: Vec<Vec<u32>>, w: u64, h: u64, foot: u64 }
 
-/// El pueblo desde uno de los cuatro lados. Vacío hasta que hace falta.
+/// The town from one of the four sides. Empty until needed.
 struct View { px: Vec<u32>, depth: Vec<f64> }
 
 pub struct Stage {
     w: u64, h: u64
     views: Vec<View>
-    /// Cada vecino, en sus ocho giros.
+    /// Each neighbor, in its eight turns.
     people: Vec<Cast>
-    /// El jugador: por giro, quieto y dos pasos.
+    /// The player: per turn, still and two steps.
     hero: Cast
 }
 
 fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
 fn mat(k: bnd.mesh.Kind, tone: f64) -> bnd.mesh.Mat { bnd.mesh.mat(k, tone) }
 
-/// Cada giro ocupa tres dibujos: quieto y dos pasos. `walks`: 0 no anda, 1 solo por calles rectas, 2 en todas direcciones.
+/// Each turn takes three drawings: still and two steps. `walks`: 0 does not walk, 1 only along straight streets, 2 in all directions.
 fn cast(h: bnd.hero.Hero, walks: u64) -> Cast {
     let out: Vec<Vec<u32>> = []
     for i in 0u64..8 {
@@ -33,12 +33,12 @@ fn cast(h: bnd.hero.Hero, walks: u64) -> Cast {
     Cast { frames: move out, w: bnd.portrait.SW, h: bnd.portrait.SH, foot: 3 }
 }
 
-/// Carreta de dos ruedas, con sus varas hacia delante. Solo mira a lo largo de las calles.
+/// Two-wheeled cart, with its shafts forward. It only faces along the streets.
 fn cart() -> Cast {
     let out: Vec<Vec<u32>> = []
     let (w, h): (u64, u64) = (0, 0)
     for i in 0u64..8 {
-        // Modelada hacia `y` creciente, que es el giro 7.
+        // Modeled toward increasing `y`, which is turn 7.
         let c = bnd.mesh.Canvas.new(3, 30, ((i + 1) / 2) % 4)
         c.at = p(1.0, 1.0, 0.0)
         c.group = 1
@@ -62,11 +62,11 @@ fn cart() -> Cast {
         h = c.h
         for _ in 0u64..3 { out.push(px.clone()) }
     }
-    // Los pies, en el centro de la casilla del medio.
+    // The feet, at the center of the middle tile.
     Cast { frames: move out, w, h, foot: h - 54 }
 }
 
-/// Copa o mata: cuerpo redondo de hojas.
+/// Treetop or bush: round body of leaves.
 fn blob(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, r: f64, flat: f64, tone: f64) {
     let list: Vec<(f64, f64)> = []
     for i in 0u64..9 {
@@ -97,7 +97,7 @@ fn tree(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, kind: u64) {
             }
         },
         .Levant => {
-            // Tronco algo inclinado y hojas que caen en arco.
+            // Slightly leaning trunk and leaves that fall in an arc.
             let top = p(0.5 + 0.2 * k, 0.5, 2.6 * k)
             for i in 0u64..6 {
                 let t = i.to_f64() / 6.0
@@ -118,7 +118,7 @@ fn tree(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, kind: u64) {
             c.raise(0.2, 0.0, 1.2, 1.0, 2.4 * k)
         },
         .China => {
-            // Pino de ramas en bandejas.
+            // Pine with tiered branches.
             c.turned(p(0.5, 0.5, 0.0), [(0.15, 0.0), (0.09, 1.2), (0.06, 2.6 * k)], 8, mat(.Plain, 0.7))
             let pads: Vec<(f64, f64, f64, f64)> = [(0.15, 0.7, 1.3, 0.62), (0.95, 0.4, 1.75, 0.6), (0.35, 0.35, 2.2, 0.55), (0.55, 0.55, 2.75, 0.5)]
             for a in pads { blob(mut c, a.0, a.1, a.2 * k, a.3 * k, 0.36, 1.25) }
@@ -126,7 +126,7 @@ fn tree(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, kind: u64) {
     }
 }
 
-/// Pozo de la plaza, con el tejadillo de cada cultura.
+/// Well of the square, with each culture's little roof.
 fn well(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture) {
     c.turned(p(0.5, 0.5, 0.0), [(0.62, 0.0), (0.58, 0.55)], 16, mat(if culture == bnd.world.Culture.Levant { .Mud } else { .Stone }, 1.1))
     c.turned(p(0.5, 0.5, 0.55), [(0.62, 0.0), (0.42, 0.02)], 16, mat(.Plain, 1.2))
@@ -194,9 +194,9 @@ fn prop(mut c: bnd.mesh.Canvas, t: bnd.town.Town, q: bnd.town.Prop) {
 
 fn fuzz(x: f64, y: f64, k: f64) -> f64 { bnd.sim.noise(23, bnd.sim.Vec3 { x: x + 50.0, y: y + 50.0, z: k }) }
 
-/// Gris del suelo en un punto.
+/// Gray of the ground at a point.
 fn soil(t: bnd.town.Town, x: f64, y: f64) -> f64 {
-    // Los bordes de las calles son irregulares.
+    // The edges of the streets are irregular.
     let m = bnd.town.N.to_f64() - 0.01
     let a = std.num.clamp(x + (fuzz(x * 1.7, y * 1.7, 1.0) - 0.5) * 0.9, 0.0, m).to_u64()
     let b = std.num.clamp(y + (fuzz(x * 1.7, y * 1.7, 2.0) - 0.5) * 0.9, 0.0, m).to_u64()
@@ -225,7 +225,7 @@ fn view(t: bnd.town.Town, spin: u64) -> View {
     View { px: c.finish(), depth: c.depth.clone() }
 }
 
-/// Escenario con las figuras listas y ninguna vista dibujada.
+/// Scenery with the figures ready and no view drawn.
 pub fn Stage.new(t: bnd.town.Town, hero: bnd.hero.Hero) -> Stage {
     let people: Vec<Cast> = []
     for n in t.people { people.push(if n.role == bnd.town.Role.Cart { cart() } else { cast(n.hero, if n.roams { 1 } else { 0 }) }) }
@@ -236,7 +236,7 @@ pub fn Stage.new(t: bnd.town.Town, hero: bnd.hero.Hero) -> Stage {
 
 pub fn Stage.ready(s: Stage, spin: u64) -> bool { s.views[spin].px.len() > 0 }
 
-/// Dibuja el pueblo desde ese lado, si aún no lo estaba.
+/// Draws the town from that side, if it was not drawn yet.
 pub fn Stage.prepare(mut s: Stage, t: bnd.town.Town, spin: u64) {
     if !s.ready(spin) { s.views[spin] = view(t, spin) }
 }
@@ -245,12 +245,12 @@ fn spot(x: f64, y: f64) -> (i64, i64) {
     ((bnd.town.N.to_f64() * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64())
 }
 
-/// Copia una figura con los pies en la casilla `x`, `y`. Lo que tapa un edificio queda como una silueta en trama.
+/// Copies a figure with its feet on tile `x`, `y`. What a building covers remains as a dithered silhouette.
 fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64) {
     let (fx, fy) = spot(x, y)
     let near = x + y + 0.45
     let (w, h, foot) = (cast.w.to_i64(), cast.h.to_i64(), cast.foot.to_i64())
-    // Sombra a los pies.
+    // Shadow at the feet.
     for dy in -3i64..4 { for dx in -8i64..9 {
         if dx * dx + dy * dy * 6 < 60 && (dx + dy) % 2 == 0 { bnd.render.put(mut px, fx + dx - ox, fy + dy - oy, bnd.render.NIGHT) }
     } }
@@ -269,9 +269,9 @@ fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f
     }
 }
 
-/// Dibuja la parte visible con el jugador en el centro. `step`: 0 quieto, 1 o 2 andando. `x`, `y` y `face` no cuentan el giro de la cámara.
+/// Draws the visible part with the player at the center. `step`: 0 still, 1 or 2 walking. `x`, `y` and `face` do not count the camera turn.
 pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64, x: f64, y: f64, face: u64, step: u64) {
-    // Alto de la figura: distancia de los pies a su primer punto.
+    // Figure height: distance from the feet to its first dot.
     let still = s.hero.frames[face * 3]
     let first: u64 = 0
     while first < still.len() && still[first] == 0 { first += 1 }
@@ -288,7 +288,7 @@ pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64
             px[j * bnd.render.W + i] = if a >= 0 && b >= 0 && a < s.w.to_i64() && b < s.h.to_i64() { s.views[spin].px[b.to_u64() * s.w + a.to_u64()] } else { bnd.render.NIGHT }
         }
     }
-    // De atrás adelante, para que las figuras se tapen bien. La última entrada es el jugador.
+    // Back to front, so the figures cover each other properly. The last entry is the player.
     let list: Vec<(f64, f64, u64, u64)> = []
     for i in 0..t.people.len() {
         let (wx, wy, foot) = t.people[i].place(now)
@@ -303,7 +303,7 @@ pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64
     for k in list {
         if k.2 == t.people.len() { s.figure(mut px, spin, s.hero, k.3, k.0, k.1, ox, oy) } else { s.figure(mut px, spin, s.people[k.2], k.3, k.0, k.1, ox, oy) }
     }
-    // Flecha sobre el jugador, del color de su punto en el plano.
+    // Arrow above the player, in the color of their dot on the map.
     let high: i64 = 150 - tall - 6
     for j in 0i64..6 { for i in j - 5..6 - j { bnd.render.put(mut px, 240 + i, high + j, if j == 0 || i == j - 5 || i == 5 - j { bnd.render.NIGHT } else { bnd.render.GREEN }) } }
 }

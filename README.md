@@ -2,82 +2,83 @@
 
 # Blood&Dragons
 
-> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Pre-alpha: world generation, the world map, the character creator, a walkable starting town, a first dungeon with time-bar combat, menus and saved games work on Windows 11; quests, sound and multiplayer do not exist yet. Windows builds are on the [releases page](https://github.com/dropdream/Blood-n-Dragons/releases). To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
+**English** · [Español](README.es.md)
 
-RPG de fantasía por turnos con mundo procedural, escrito en [Blood](https://blood-lang.org). Cada partida nace de una semilla, comienza en un pueblo pequeño y deja que el grupo decida a qué dedicarse.
+A turn-based fantasy RPG with a procedurally generated world, written from scratch in [Blood](https://blood-lang.org). Every game grows from a seed, starts in a small town and lets the party decide what to do with its life.
 
-El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pasear por el primer pueblo y explorar su primera mazmorra. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
+The project is in **pre-alpha**: you can create a world and a character, walk around the first town and explore its first dungeon. Windows builds are on the [releases page](https://github.com/dropdream/Blood-n-Dragons/releases). This document separates what already exists from what is planned.
 
-## Estado actual
+## Current state
 
-![Menú inicial](docs/menu.png)
+![Start menu](docs/en/menu.png)
 
-![El pueblo inicial en las cuatro culturas](docs/pueblos.png)
+![The starting town in each of the four cultures](docs/pueblos.png)
 
-![Conversación en un gremio](docs/gremio.png)
+![Talking in a guild](docs/en/guild.png)
 
-![La cripta vieja a la luz de la antorcha](docs/cripta.png)
+![The narrator describes a room of the crypt and offers options](docs/en/crypt.png)
 
-![Combate con barra de tiempo](docs/combate.png)
+![The roll that decides whether it works](docs/en/check.png)
 
-![Los dados de una acción, sobre la mesa](docs/dados.png)
+![Combat with a time bar](docs/en/combat.png)
 
-![Mapa del mundo con una nación seleccionada](docs/mundo.png)
+![The dice of an action, on the table](docs/en/dice.png)
 
-![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
+![World map](docs/en/map.png)
 
-![Las doce clases, con distintas razas](docs/personajes.png)
+![The twelve classes, with different races](docs/personajes.png)
 
-Existe:
+What exists:
 
-- Creación de mundos: se eligen la semilla, los continentes (de 1 a 8) y el rango de naciones (hasta 24).
-- Un planeta con climas, montañas, ríos y fronteras, que se puede girar y acercar.
-- Naciones con gobierno, gobernante, señoríos, provincias o distritos, y asentamientos de seis tamaños.
-- Creador de personaje con nueve razas, doce clases, rasgos, ropa inicial, atributos y retrato.
-- Pueblo inicial isométrico con cuatro arquitecturas posibles: europea clásica, nórdica, de Oriente Medio y china antigua. Se anda, se habla con la gente y se visitan edificios, con miniatura, plano y una cámara que gira. Por las calles pasean vecinos, grupos y una carreta.
-- Una cripta a las afueras, distinta en cada mundo: nueve salas a oscuras, monstruos que persiguen, cofres y un jefe. Se baja a solas o con otro aventurero.
-- Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
-- Sedes de los tres gremios con tablón de misiones y mesón de recepción, de momento solo para consultar.
-- Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
+- World creation: choose the seed, the continents (1 to 8) and the range of nations (up to 24).
+- A planet with climates, mountains, rivers and borders that you can rotate and zoom.
+- Nations with a government, a ruler, lordships, provinces or districts, and settlements of six sizes.
+- A character creator with nine races, twelve classes, features, starting clothes, abilities and a portrait.
+- An isometric starting town with four possible architectures: classic European, Nordic, Middle Eastern and ancient Chinese. Walk, talk to people and visit buildings, with a minimap, a full plan and a rotating camera. Neighbours, groups and a cart move through the streets.
+- A crypt on the outskirts, different in every world: nine dark rooms, chests, traps and a boss with a story. A narrator tells each scene, the party chooses and the dice decide. Go alone or with another adventurer.
+- Time-bar combat with dice rolling on a table, one skill per class and combined attacks; experience, levels and optional permanent death.
+- Halls for the three guilds, with a mission board and a front desk, for now only to look at.
+- Start menu, up to eight saved games, credits, and options for window, keys and language (Spanish and English).
 
-Todavía **no** hay misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
+There are **no** quests to accept, other towns to visit, sound or multiplayer yet.
 
-## Qué se busca
+## Goals
 
-- **Mundo procedural.** El jugador elige la cantidad de continentes y el rango de naciones. El mundo incluirá asentamientos, desde aldeas hasta metrópolis, además de mazmorras y aventuras.
-- **Libertad de personaje.** Nueve razas y doce clases, con ventajas e inconvenientes. Ninguna combinación estará prohibida: el juego avisará si es difícil, pero no la bloqueará.
-- **Tres gremios**, con rangos propios y reputación en cada nación. Todos podrán explorar mazmorras por su cuenta:
-  - **Aventureros:** limpian de monstruos las afueras, buscan tesoros y recolectan recursos.
-  - **Mercenarios:** escoltan comerciantes y defienden pueblos y ciudades.
-  - **Comerciantes:** recolectan materiales, venden en los mercados y amplían sus tiendas.
-- **Reinos y repúblicas.** Los reinos tendrán rey o reina y nobleza alta, media y baja. Las repúblicas podrán ser senatoriales o ministeriales.
-- **Tres religiones principales:** la Iglesia del Alba Redentora, el Sendero de Nahar y la Vía del Río Quieto.
-- **Combate con barra de tiempo.** Cada personaje actúa cuando se llena la suya, y varios que estén listos a la vez pueden lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
-- **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
-- **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
-- **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
+- **Procedural world.** The player chooses how many continents and nations there are. The world will hold settlements from hamlets to metropolises, plus dungeons and adventures.
+- **Free characters.** Nine races and twelve classes, with strengths and drawbacks. No combination is forbidden: the game warns you if it is hard, but never blocks it.
+- **Three guilds**, with their own ranks and a reputation in each nation. Members of any guild can explore dungeons on their own:
+  - **Adventurers:** clear monsters from the outskirts, hunt for treasure and gather resources.
+  - **Mercenaries:** escort merchants and defend towns and cities.
+  - **Merchants:** gather materials, sell in the markets and expand their shops.
+- **Kingdoms and republics.** Kingdoms have a king or queen and high, middle and low nobility. Republics can be senatorial or ministerial.
+- **Three main religions**, original to the game.
+- **Time-bar combat.** Each character acts when their bar fills, and several who are ready at once can launch combined attacks. Final Fantasy and Chrono Trigger are the inspiration.
+- **Narrated adventures.** As at a tabletop game, a narrator describes, the party chooses and the dice decide. The plan is for anyone to add events, missions and consequences with plain text files.
+- **Isometric camera** and optional permanent death, chosen when creating the game.
+- **1 to 6 players.** Local first; later, multiplayer without a dedicated server, where one player's PC hosts and saves the game.
+- **Near-monochrome dithering:** light dots on black, with a few colours of fixed meaning.
 
-El diseño completo está en [DISENO.md](DISENO.md).
+The full design, with a summary of [decisions and pending work](DISENO.md#14-decisiones-y-pendientes), is in [DISENO.md](DISENO.md) (in Spanish).
 
-## Hoja de ruta
+## Roadmap
 
-1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y más mazmorras.
-3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero. Faltan las misiones.
-5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
-6. **Mundo vivo:** política, religión, reputación y conflictos.
-7. **Multijugador:** red local y, después, internet.
+1. **Feasibility:** window, dithered planet, keyboard and saving. Done.
+2. **World:** continents, nations, settlements and a navigable map. Done, except roads, resources and more dungeons.
+3. **Character and starting town:** creator, movement, dialogue and saving. Done, except walkable interiors.
+4. **First complete game:** a dungeon, combat, loot and adventurer missions. The missions are missing.
+5. **Mercenaries and merchants:** escorts, defences, market and shops.
+6. **Living world:** politics, religion, reputation and conflicts.
+7. **Multiplayer:** local network first, then the internet.
 
-## Compilar en Windows
+## Building on Windows
 
-Requisitos:
+Requirements:
 
-- [Blood](https://blood-lang.org) **0.0.30**. El lenguaje está en pre-alpha y cambia de forma incompatible entre versiones, por lo que conviene usar exactamente esta.
+- [Blood](https://blood-lang.org) **0.0.30**. The language is in pre-alpha and breaks compatibility between versions, so use exactly this one.
 - LLVM.
-- Visual Studio Build Tools, con las herramientas de C++ y el SDK de Windows.
+- Visual Studio Build Tools, with the C++ tools and the Windows SDK.
 
-Desde la raíz del proyecto, en PowerShell:
+From the root of the project, in PowerShell:
 
 ```powershell
 blood test
@@ -85,23 +86,24 @@ blood build bnd.main -o bnd.exe
 .\bnd.exe
 ```
 
-Por defecto se compila para el procesador de ese PC. Para repartir el ejecutable, define antes `$env:BLOOD_CPU = "generic"`.
+By default it is compiled for the processor of that PC. To share the executable, set `$env:BLOOD_CPU = "generic"` first.
 
-El soporte de Blood para Windows es experimental. Por ahora, el proyecto solo se ha probado en Windows 11.
+Blood's Windows support is experimental. So far the project has only been tested on Windows 11.
 
-## Colaborar
+## Contributing
 
-Las ideas, los informes de errores y los cambios de código son bienvenidos.
+Ideas, bug reports and code changes are welcome.
 
-1. Lee [DISENO.md](DISENO.md) para conocer la visión y las decisiones tomadas.
-2. Para cambios grandes, abre primero una incidencia y coméntalos antes de programar.
-3. Haz un fork, trabaja en una rama y comprueba que `blood test` pasa antes de abrir el pull request.
-4. Si añades un recurso de terceros, anota su autoría, licencia y enlace en [CREDITOS.md](CREDITOS.md) y en `credits.blood`. Nada entra al juego sin su línea en ese archivo.
+1. Read [DISENO.md](DISENO.md) for the vision, the decisions made and what is pending. Questions in English are fine.
+2. Write code, comments and tests in English. Every in-game text needs a Spanish and an English version.
+3. For large changes, open an issue and discuss them before writing code.
+4. Fork the repository, work on a branch and check that `blood test` passes before opening the pull request.
+5. If you add a third-party resource, record its author, licence and link in [CREDITOS.md](CREDITOS.md) and in `credits.blood`. Nothing enters the game without its line there.
 
-Quien colabore aparecerá en [CREDITOS.md](CREDITOS.md) y en la ventana de créditos del juego.
+Contributors will be listed in [CREDITOS.md](CREDITOS.md) and in the in-game credits.
 
-## Licencia
+## Licence
 
-El código se publica con licencia [MIT](LICENSE). Los recursos de terceros conservan la suya, indicada en [CREDITOS.md](CREDITOS.md).
+The code is released under the [MIT](LICENSE) licence. Third-party resources keep their own, listed in [CREDITOS.md](CREDITOS.md).
 
-Blood-n-Dragons es un proyecto independiente. No está afiliado a Wizards of the Coast ni a Dungeons & Dragons, ni cuenta con su respaldo o patrocinio.
+Blood-n-Dragons is an independent project. It is not affiliated with, endorsed or sponsored by Wizards of the Coast or Dungeons & Dragons.

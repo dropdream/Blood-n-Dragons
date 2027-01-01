@@ -1,6 +1,6 @@
 namespace bnd
 
-/// Ventana del sistema. La implementación está en `platform/`.
+/// System window. The implementation is in `platform/`.
 extern service Window {
     fn open(w: i32, h: i32, scale: i32, full: i32) -> i32 = "bnd_open"
     fn mode(scale: i32, full: i32) = "bnd_mode"
@@ -12,7 +12,7 @@ extern service Window {
 
 const MAX_SEED: u64 = 999999999
 
-/// Mundo abierto junto con lo que se calcula una sola vez a partir de él.
+/// Open world along with what is computed only once from it.
 struct Session { world: bnd.world.World, shades: Vec<f64> }
 
 fn Session.new(setup: bnd.world.Setup) -> Session {
@@ -21,7 +21,7 @@ fn Session.new(setup: bnd.world.Setup) -> Session {
     Session { world, shades }
 }
 
-/// Lleva la vista al pueblo inicial.
+/// Moves the view to the starting town.
 fn go_home(mut s: bnd.saves.Save, w: bnd.world.World) {
     let t = w.settlements[w.start]
     s.camera = bnd.render.Camera.facing(w.land.dirs[t.cell], s.camera.zoom)
@@ -38,7 +38,7 @@ fn begin(w: bnd.world.World) -> bnd.saves.Save {
     s
 }
 
-/// Cambia la fila `row` de la pantalla de creación, siempre dentro de los límites.
+/// Changes row `row` of the creation screen, always within bounds.
 pub fn adjust(s: bnd.world.Setup, row: u64, up: bool) -> bnd.world.Setup {
     let out: bnd.world.Setup = s
     let value: u64 = if row == 0 { s.seed } else if row == 1 { s.continents } else if row == 2 { s.min_nations } else { s.max_nations }
@@ -51,7 +51,7 @@ pub fn adjust(s: bnd.world.Setup, row: u64, up: bool) -> bnd.world.Setup {
     out
 }
 
-/// Siguiente o anterior en una lista circular.
+/// Next or previous in a circular list.
 fn turn(at: u64, n: u64, forward: bool) -> u64 requires n > 0 { (at + (if forward { 1 } else { n - 1 })) % n }
 
 pub fn next_race(h: bnd.hero.Hero, forward: bool) -> bnd.hero.Race {
@@ -66,28 +66,28 @@ pub fn next_calling(h: bnd.hero.Hero, forward: bool) -> bnd.hero.Calling {
     h.calling
 }
 
-/// Sube o baja un atributo si los límites y los puntos lo permiten.
+/// Raises or lowers an attribute if the limits and points allow it.
 pub fn nudge(mut h: bnd.hero.Hero, row: u64, up: bool) {
     let v: u64 = h.base[row]
     if up && v < 15 && h.spent() - bnd.hero.price(v) + bnd.hero.price(v + 1) <= bnd.hero.POINTS { h.base[row] = v + 1 }
     if !up && v > 8 { h.base[row] = v - 1 }
 }
 
-/// Pone o quita uno de los dos +1 del semielfo.
+/// Adds or removes one of the half-elf's two +1.
 pub fn toggle_extra(mut h: bnd.hero.Hero, row: u64) {
     if h.race != bnd.hero.Race.HalfElf || row == bnd.hero.CHA { return }
     if h.extra.contains(row) { h.extra.retain() { x => x != row } }
     else if h.extra.len() < 2 { h.extra.push(row) }
 }
 
-/// Paso del creador: raza, clase, aspecto, atributos, nombre y ficha. `feature` es la fila del aspecto.
+/// Creator step: race, class, appearance, attributes, name and sheet. `feature` is the appearance row.
 struct Builder { hero: bnd.hero.Hero, step: u64, row: u64, feature: u64, close: bool }
 
 fn Builder.new() -> Builder { Builder { hero: bnd.hero.Hero.new(), step: 0, row: 0, feature: 0, close: false } }
 
 @derive(Copy, Eq) enum Outcome { Stay, Back, Done }
 
-/// Aplica una tecla al creador.
+/// Applies a key press to the creator.
 fn Builder.press(mut b: Builder, key: i32, now: u64) -> Outcome {
     if key == 27 {
         if b.step == 0 { return .Back }

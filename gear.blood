@@ -1,4 +1,4 @@
-/// Lo que lleva cada clase, siempre apoyado en la mano o en el cuerpo.
+/// What each class carries, always resting on the hand or the body.
 namespace bnd.gear
 
 pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) {
@@ -11,7 +11,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
     let gold = bnd.sculpt.dyed(bnd.render.GOLD)
     let green = bnd.sculpt.dyed(bnd.render.GREEN)
     let h = b.head * 0.5 + 11.0
-    // Ejes de cada puño: `y` baja por el mango.
+    // Axes of each fist: `y` runs down the handle.
     let grip = bnd.sculpt.Frame.world().moved(b.hand[1].plus(b.f.z, h * 0.06).plus(b.f.y, h * 0.06))
     let other = bnd.sculpt.Frame.world().moved(b.hand[0].plus(b.f.z, h * 0.06).plus(b.f.y, h * 0.06))
     let r = h * 0.05
@@ -20,7 +20,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             let f = grip.roll(0.26)
             s.start(wood, 0.0)
             s.rod(f.at(0.0, h * 1.30, 0.0), f.at(0.0, -h * 2.0, 0.0), f.x, r * 1.1, r * 1.1, 1.0)
-            // Dos hojas en media luna, finas y con filo.
+            // Two half-moon blades, thin and sharp-edged.
             for side in [-1.0f64, 1.0f64] {
                 s.start(steel, 0.0)
                 let g = f.moved(f.at(side * h * 0.30, -h * 1.66, 0.0))
@@ -43,7 +43,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             s.start(gold, 0.0)
             s.egg(f, 0.0, h * 0.34, 0.0, h * 0.085, h * 0.085, h * 0.085)
             if k == bnd.hero.Calling.Paladin {
-                // Escudo de lágrima con canto, umbo y cruz.
+                // Teardrop shield with rim, boss and cross.
                 let g = other.moved(other.at(-h * 0.06, -h * 0.10, h * 0.24)).yaw(0.35).roll(-0.08)
                 s.start(hide, 0.0)
                 s.square = 0.4
@@ -64,7 +64,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             s.vine(list, f.z, r * 1.1, r * 0.9, 1.0)
             s.start(bone, 0.0)
             s.rod(list[0], list[8], f.x, 0.45, 0.45, 1.0)
-            // Carcaj a la espalda con astiles emplumados.
+            // Quiver on the back with fletched shafts.
             let q = b.f.roll(-0.42)
             let o = b.f.at(-b.wide * 0.36, b.neck + b.head * 0.10, -b.wide * 0.27)
             let c = q.moved(o)
@@ -79,7 +79,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             }
         },
         .Bard => {
-            // Laúd sostenido por el mástil, con la caja contra la cadera.
+            // Lute held by the neck, with the body against the hip.
             let f = grip.moved(grip.at(0.0, 0.0, h * 0.10)).roll(0.24)
             s.start(bnd.sculpt.stuff(0.85), h * 0.04)
             s.loft(f, [bnd.sculpt.cut(h * 0.28, h * 0.07, h * 0.06), bnd.sculpt.cut(h * 0.55, h * 0.22, h * 0.14), bnd.sculpt.cut(h * 0.95, h * 0.36, h * 0.17), bnd.sculpt.cut(h * 1.22, h * 0.24, h * 0.14)])
@@ -96,14 +96,14 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             let f = grip.roll(0.55)
             s.start(wood, 0.0)
             s.rod(f.at(0.0, h * 0.45, 0.0), f.at(0.0, -h * 1.30, 0.0), f.x, r, r, 1.0)
-            // Maza de aletas.
+            // Flanged mace.
             s.start(steel, h * 0.02)
             s.egg(f, 0.0, -h * 1.45, 0.0, h * 0.15, h * 0.19, h * 0.15)
             for i in 0u64..4 {
                 let g = f.moved(f.at(0.0, -h * 1.45, 0.0)).yaw(i.to_f64() * 0.785)
                 s.loft(g, [bnd.sculpt.cut(-h * 0.24, h * 0.06, h * 0.025), bnd.sculpt.cut(-h * 0.08, h * 0.24, h * 0.03), bnd.sculpt.cut(h * 0.08, h * 0.22, h * 0.03), bnd.sculpt.cut(h * 0.22, h * 0.07, h * 0.03)])
             }
-            // Símbolo sagrado colgado del cuello.
+            // Holy symbol hanging from the neck.
             let c = b.f.at(0.0, b.neck + b.head * 0.95, b.wide * 0.30 + b.head * 0.08)
             s.start(steel, 0.0)
             s.rod(b.f.at(-b.head * 0.30, b.neck + b.head * 0.12, b.wide * 0.16), c, b.f.x, 0.5, 0.5, 1.0)
@@ -112,7 +112,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             s.egg(b.f.moved(c), 0.0, h * 0.06, 0.0, h * 0.13, h * 0.16, h * 0.04)
         },
         .Druid => {
-            // Cayado nudoso que llega al suelo y se abre en ramas.
+            // Gnarled staff that reaches the ground and splits into branches.
             let top = grip.at(h * 0.16, -h * 1.45, 0.0)
             let ground = b.f.at(0.0, b.tall, 0.0).y
             let foot = bnd.sculpt.v(grip.o.x - h * 0.10, ground, grip.o.z)
@@ -126,7 +126,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             }
         },
         .Monk => {
-            // Vendas en los antebrazos y cuentas pequeñas.
+            // Wraps on the forearms and small beads.
             for i in 0u64..2 {
                 s.start(bone, 0.0)
                 let p = bnd.sculpt.span(b.elbow[i], b.hand[i], b.f.x)
@@ -156,7 +156,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             }
         },
         .Warlock => {
-            // Grimorio abierto de cuyo centro mira un ojo.
+            // Open grimoire with an eye looking out from its center.
             let f = grip.moved(grip.at(h * 0.10, -h * 0.10, h * 0.12)).pitch(-0.55)
             for side in [-1.0f64, 1.0f64] {
                 let g = f.yaw(side * 0.35)
@@ -175,7 +175,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             s.egg(grip.moved(e), 0.0, 0.0, h * 0.12, h * 0.035, h * 0.10, h * 0.09)
         },
         .Sorcerer => {
-            // Llama que nace en la palma y se retuerce.
+            // Flame that rises from the palm and twists.
             s.start(blue, h * 0.08)
             s.egg(grip, 0.0, -h * 0.16, h * 0.05, h * 0.20, h * 0.17, h * 0.17)
             s.vine([grip.at(0.0, -h * 0.15, 0.0), grip.at(h * 0.14, -h * 0.55, 0.0), grip.at(-h * 0.02, -h * 0.90, 0.0), grip.at(h * 0.12, -h * 1.32, 0.0)], grip.x, h * 0.20, h * 0.01, 0.8)
@@ -191,7 +191,7 @@ pub fn carry(mut s: bnd.sculpt.Sculpt, k: bnd.hero.Calling, b: bnd.figure.Body) 
             let top = grip.at(h * 0.20, -h * 1.50, 0.0)
             s.start(wood, h * 0.03)
             s.vine([top, grip.o, foot], grip.x, r, r, 1.0)
-            // Garras de madera que sujetan el orbe.
+            // Wooden claws holding the orb.
             let o = grip.at(h * 0.25, -h * 1.90, 0.0)
             for side in [-1.0f64, 1.0f64] { s.vine([top, bnd.sculpt.v(o.x + side * h * 0.27, o.y + h * 0.08, o.z), bnd.sculpt.v(o.x + side * h * 0.17, o.y - h * 0.24, o.z)], grip.x, r, r * 0.4, 1.0) }
             s.start(bnd.sculpt.Stuff { shine: 0.0, ..blue }, 0.0)
