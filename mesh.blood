@@ -1,0 +1,330 @@
+/// Lienzo isométrico: triángulos con profundidad, materiales dibujados por cálculo, sombras y contornos.
+/// Una casilla mide un metro. `x` baja hacia la derecha, `y` baja hacia la izquierda y `z` sube.
+namespace bnd.mesh
+
+pub const TX: f64 = 16.0
+pub const TY: f64 = 8.0
+pub const TZ: f64 = 20.0
+/// Lo que acerca a la cámara un metro de altura.
+pub const LIFT: f64 = 0.8
+/// Celdas de altura por casilla, para las sombras.
+const FINE: u64 = 4
+
+@derive(Copy) pub struct P { x: f64, y: f64, z: f64 }
+
+pub fn p(x: f64, y: f64, z: f64) -> P { P { x, y, z } }
+fn P.sub(a: P, b: P) -> P { P { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn P.mix(a: P, b: P, t: f64) -> P { P { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t } }
+fn P.len(a: P) -> f64 { std.f64.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) }
+pub fn P.depth(a: P) -> f64 { a.x + a.y + a.z * LIFT }
+
+@derive(Copy, Eq) pub enum Kind {
+    Plain, Plaster, Timber, Stone, Brick, Log, Stave, Thatch, Tile, Shingle, Turf, Tube, Mud, Wood, Lattice, Window
+    Cloth, Ember, Leaf, Bracket, RoundArch, PointArch, Rose, Banner, Crenel, Frond
+}
+
+/// Material. `w` y `h` son las medidas de la cara; `open` evita que un tejado se dé sombra a sí mismo.
+@derive(Copy) pub struct Mat { kind: Kind, tone: f64, ink: u32, w: f64, h: f64, open: bool, mark: u64 }
+
+pub fn mat(kind: Kind, tone: f64) -> Mat { Mat { kind, tone, ink: bnd.render.INK, w: 1.0, h: 1.0, open: false, mark: 0 } }
+
+fn hash(i: i64, j: i64) -> f64 { bnd.sim.lattice(91, i, j, 3) }
+fn cell(x: f64) -> i64 { std.f64.floor(x).to_i64() }
+fn frac(x: f64) -> f64 { x - std.f64.floor(x) }
+fn joint(x: f64, size: f64, thick: f64) -> bool { frac(x / size) * size < thick }
+fn fuzz(u: f64, v: f64, k: f64) -> f64 { bnd.sim.noise(17, bnd.sim.Vec3 { x: u + 300.0, y: v + 300.0, z: k }) }
+
+/// Hiladas de piezas alternas: tono propio de cada pieza y junta oscura.
+fn courses(u: f64, v: f64, wide: f64, high: f64, gap: f64, dark: f64, low: f64, vary: f64) -> f64 {
+    let row = cell(v / high)
+    let x = u + (if row % 2 == 0 { 0.0 } else { wide * 0.5 })
+    if joint(v, high, 0.055) || joint(x, wide, gap) { dark } else { low + vary * hash(cell(x / wide), row) }
+}
+
+/// Emblema del cartel, en coordenadas de -1 a 1: 1 estrella, 2 espada, 3 moneda, 4 jarra, 5 yunque, 6 escudo, 7 alba, 8 estrella de ocho puntas, 9 río.
+fn emblem(mark: u64, x: f64, y: f64) -> bool {
+    let ax = std.f64.abs(x)
+    let ay = std.f64.abs(y)
+    match mark {
+        1 => ax * ay < 0.045 && ax < 0.75 && ay < 0.75,
+        2 => ax < 0.14 && ay < 0.8 || ax < 0.5 && std.f64.abs(y + 0.35) < 0.12,
+        3 => { let r = std.f64.sqrt(x * x + y * y); r < 0.68 && (r > 0.40 || ax < 0.14) },
+        4 => ax < 0.38 && ay < 0.55 || x > 0.3 && x < 0.68 && ay < 0.32 && !(x < 0.52 && ay < 0.14),
+        6 => { let side = if y > 0.0 { 0.55 } else { 0.55 - y * y * 0.9 }; y < 0.6 && y > -0.75 && ax < side && !(ax < side - 0.16 && y < 0.44 && y > -0.56) || ax < 0.08 && y < 0.5 && y > -0.6 },
+        7 => { let r = std.f64.sqrt(x * x + (y + 0.3) * (y + 0.3)); y > -0.3 && (r < 0.38 || r > 0.5 && r < 0.85 && std.f64.abs(std.f64.sin(std.f64.atan2(y + 0.3, x) * 5.0)) > 0.75) || y < -0.38 && y > -0.52 && ax < 0.8 },
+        8 => { let (u, v) = (std.f64.abs(x + y) * 0.7071, std.f64.abs(x - y) * 0.7071); let inner = std.num.max(ax, ay) < 0.36 || std.num.max(u, v) < 0.36; (std.num.max(ax, ay) < 0.55 || std.num.max(u, v) < 0.55) && !inner },
+        9 => std.f64.abs(frac(y * 1.6 + 0.16 * std.f64.sin(x * 6.0)) - 0.5) < 0.17 && ax < 0.75 && ay < 0.7,
+        _ => y > 0.1 && y < 0.5 && ax < 0.7 || ax < 0.22 && ay < 0.5 || y < -0.3 && y > -0.6 && ax < 0.5,
+    }
+}
+
+/// Tono del material en el punto `u`, `v` de su cara. Negativo: hueco. El segundo valor dice si usa su color.
+fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
+    let t: f64 = match m.kind {
+        .Plain => 1.0,
+        .Plaster => if v < 0.12 { 0.6 } else { 0.90 + 0.2 * (fuzz(u * 2.0, v * 2.0, 1.0) - 0.5) },
+        .Timber => {
+            let n = std.num.max(std.f64.round(m.w / 1.15), 1.0)
+            let step = (m.w - 0.13) / n
+            let k = cell(u / step)
+            let fu = frac(u / step)
+            let fv = v / m.h
+            let brace = k % 2 == 0 && std.f64.abs(fu - fv) < 0.09 || k % 2 == 1 && std.f64.abs(1.0 - fu - fv) < 0.09
+            if v < 0.13 || v > m.h - 0.13 || joint(u, step, 0.13) || brace { 0.12 } else { 0.97 }
+        },
+        .Stone => courses(u, v, 0.62, 0.34, 0.07, 0.24, 0.55, 0.42),
+        .Brick => courses(u, v, 0.5, 0.2, 0.06, 0.34, 0.56, 0.14),
+        .Log => { let f = frac(v / 0.3); if f < 0.18 { 0.08 } else { 0.34 + 0.42 * std.f64.sin(f * 3.14) + 0.12 * (fuzz(u * 1.5, std.f64.floor(v / 0.3), 2.0) - 0.5) } },
+        .Stave => if joint(u, 0.3, 0.07) { 0.08 } else { 0.48 + 0.2 * hash(cell(u / 0.3), 5) },
+        .Thatch => if joint(v, 0.85, 0.07) { 0.3 } else { 0.42 + 0.75 * fuzz(u * 8.0, v * 1.6, 3.0) },
+        .Tile => { let row = cell(v / 0.3); let x = u + (if row % 2 == 0 { 0.0 } else { 0.16 }); let f = frac(x / 0.32) - 0.5; let e = frac(v / 0.3) + f * f * 1.2; if e > 0.95 { 0.14 } else { 0.56 + 0.24 * hash(cell(x / 0.32), row) } },
+        .Shingle => courses(u, v, 0.26, 0.28, 0.06, 0.12, 0.42, 0.26),
+        .Turf => 0.12 + 0.75 * fuzz(u * 6.0, v * 6.0, 4.0) * (0.7 + 0.6 * fuzz(u * 1.3, v * 1.3, 9.0)),
+        .Tube => { let f = frac(u / 0.32); if joint(v, 0.62, 0.05) { 0.2 } else { 0.10 + 0.72 * std.f64.sin(f * 3.14) } },
+        .Mud => 0.92 + 0.3 * (fuzz(u * 1.1, v * 1.1, 5.0) - 0.5) - (if v < 0.2 { 0.2 } else { 0.0 }),
+        .Wood => if u < 0.09 || u > m.w - 0.09 || v > m.h - 0.09 { 1.0 } else if joint(u, 0.24, 0.07) || std.f64.abs(v - m.h * 0.7) < 0.04 { 0.06 } else { 0.42 },
+        .Lattice => if u < 0.08 || u > m.w - 0.08 || v < 0.08 || v > m.h - 0.08 { 0.10 } else if joint(u, 0.19, 0.065) || joint(v, 0.16, 0.055) { 0.85 } else { 0.05 },
+        .Window => if u < 0.07 || u > m.w - 0.07 || v < 0.07 || v > m.h - 0.07 { 0.85 } else if std.f64.abs(u - m.w * 0.5) < 0.04 || std.f64.abs(v - m.h * 0.5) < 0.035 { 0.7 } else { 0.03 },
+        .Cloth => if cell(u / 0.45) % 2 == 0 { 1.3 } else { 0.35 },
+        .Ember => return (if fuzz(u * 7.0, v * 7.0, 8.0) > 0.38 { 1.3 } else { 0.2 }, true),
+        .Leaf => {
+            // Racimos de hojas con huecos, que rompen el contorno.
+            let q = bnd.sim.noise(29, bnd.sim.Vec3 { x: w.x * 5.5 + 90.0, y: w.y * 5.5 + 90.0, z: w.z * 6.5 + 90.0 })
+            if q < 0.27 { return (-1.0, false) }
+            if q < 0.44 { 0.14 } else if q < 0.56 { 0.62 } else { 1.15 }
+        },
+        .Bracket => { let f = frac(u / 0.5); let y = v / m.h; if std.f64.abs(f - 0.5) < 0.12 + 0.30 * y { 0.9 } else { 0.08 } },
+        .RoundArch | .PointArch => {
+            let r = m.w * 0.5
+            let x = std.f64.abs(u - r)
+            let top = if m.kind == Kind.RoundArch { m.h - r + std.f64.sqrt(std.num.max(r * r - x * x, 0.0)) }
+                else { m.h - m.w * 0.72 + std.f64.sqrt(std.num.max(m.w * m.w * 0.82 - (x + r * 0.62) * (x + r * 0.62), 0.0)) * 0.95 }
+            if v > top { return (-1.0, false) }
+            if x > r - 0.10 || v > top - 0.12 { 1.15 }
+            else if m.mark == 1 { 0.03 }
+            else if joint(u - r + 5.0, 0.25, 0.06) || x < 0.04 { 0.05 } else { 0.40 }
+        },
+        .Rose => {
+            let x = u / m.w * 2.0 - 1.0
+            let y = v / m.h * 2.0 - 1.0
+            let r = std.f64.sqrt(x * x + y * y)
+            if r > 1.0 { return (-1.0, false) }
+            if r > 0.8 || r < 0.2 || std.f64.abs(std.f64.sin(std.f64.atan2(y, x) * 4.0)) < 0.35 { 1.0 } else { 0.03 }
+        },
+        .Banner => {
+            let x = u / m.w * 2.0 - 1.0
+            let y = v / m.h * 2.0 - 1.0
+            if m.mark < 4 && y < -0.72 + 0.28 * std.f64.abs(x) { return (-1.0, false) }
+            if emblem(m.mark, x * 1.05, (y - 0.06) * m.h / m.w) { return (if m.ink == bnd.render.INK { 0.0 } else { 0.02 }, true) }
+            return (1.15, true)
+        },
+        .Crenel => if v > m.h * 0.45 && joint(u, 0.5, 0.25) { return (-1.0, false) } else { 0.95 },
+        .Frond => { let x = std.f64.abs(u / m.w * 2.0 - 1.0); if x > 1.0 - v / m.h * 0.8 || joint(v, 0.16, 0.05) && x > 0.2 { return (-1.0, false) } else { 0.75 } },
+    }
+    (t * m.tone, false)
+}
+
+@derive(Copy) struct Vert { p: P, u: f64, v: f64 }
+
+pub struct Canvas {
+    w: u64, h: u64
+    /// Píxel del punto (0, 0, 0).
+    ox: f64, oy: f64
+    tone: Vec<f64>, ink: Vec<u32>, depth: Vec<f64>, part: Vec<u32>
+    /// Objeto que se está dibujando: entre dos distintos se traza un contorno.
+    group: u32
+    /// Casillas por lado y altura de lo que proyecta sombra.
+    n: u64, tall: Vec<f64>
+    /// Origen de la obra actual. `swap` la gira para que la fachada mire a la derecha.
+    at: P, swap: bool
+    /// Cuartos de vuelta de la cámara. Después de `place`, todo está en coordenadas de la cámara.
+    spin: u64
+}
+
+/// Gira un punto de un terreno de lado `n` `q` cuartos de vuelta.
+pub fn turn(x: f64, y: f64, n: f64, q: u64) -> (f64, f64) {
+    match q % 4 { 0 => (x, y), 1 => (y, n - x), 2 => (n - x, n - y), _ => (n - y, x) }
+}
+
+/// Lienzo para un terreno cuadrado de `n` casillas, con `head` píxeles libres por arriba.
+pub fn Canvas.new(n: u64, head: u64, spin: u64) -> Canvas {
+    let w = n * 32
+    let h = n * 16 + head
+    Canvas {
+        w, h, ox: n.to_f64() * TX, oy: head.to_f64(), n, group: 0, at: p(0.0, 0.0, 0.0), swap: false, spin
+        tone: Vec.filled<f64>(w * h, 0.0f64), ink: Vec.filled<u32>(w * h, bnd.render.INK), depth: Vec.filled<f64>(w * h, -100.0f64)
+        part: Vec.filled<u32>(w * h, 0u32), tall: Vec.filled<f64>(n * n * FINE * FINE, 0.0f64)
+    }
+}
+
+pub fn Canvas.spot(c: Canvas, a: P) -> (f64, f64) { (c.ox + (a.x - a.y) * TX, c.oy + (a.x + a.y) * TY - a.z * TZ) }
+
+/// Punto de la obra actual en el terreno.
+pub fn Canvas.place(c: Canvas, a: P) -> P {
+    let (x, y) = if c.swap { (c.at.x + a.y, c.at.y + a.x) } else { (c.at.x + a.x, c.at.y + a.y) }
+    let (u, v) = turn(x, y, c.n.to_f64(), c.spin)
+    p(u, v, c.at.z + a.z)
+}
+
+/// Apunta que el rectángulo de la obra llega hasta la altura `z`.
+pub fn Canvas.raise(mut c: Canvas, ax: f64, ay: f64, bx: f64, by: f64, z: f64) {
+    let a = c.place(p(ax, ay, z))
+    let b = c.place(p(bx, by, z))
+    let (x0, y0, x1, y1) = (std.num.min(a.x, b.x), std.num.min(a.y, b.y), std.num.max(a.x, b.x), std.num.max(a.y, b.y))
+    let m = (c.n * FINE - 1).to_f64()
+    let k = FINE.to_f64()
+    for y in std.num.clamp(y0 * k, 0.0, m).to_u64()..=std.num.clamp(y1 * k - 0.01, 0.0, m).to_u64() {
+        for x in std.num.clamp(x0 * k, 0.0, m).to_u64()..=std.num.clamp(x1 * k - 0.01, 0.0, m).to_u64() {
+            let i = y * c.n * FINE + x
+            c.tall[i] = std.num.max(c.tall[i], z)
+        }
+    }
+}
+
+/// Dirección hacia el sol: llega desde la izquierda de la imagen.
+const SX: f64 = -0.44
+const SY: f64 = 0.56
+const SZ: f64 = 0.70
+
+/// Verdadero si algo tapa el sol en ese punto.
+fn Canvas.shade(c: Canvas, x: f64, y: f64, z: f64) -> bool {
+    let k = FINE.to_f64()
+    let m = (c.n * FINE).to_f64()
+    let t: f64 = 0.25
+    while t < 9.0 {
+        let gx = (x + SX * t) * k
+        let gy = (y + SY * t) * k
+        if gx < 0.0 || gy < 0.0 || gx >= m || gy >= m { return false }
+        if c.tall[gy.to_u64() * c.n * FINE + gx.to_u64()] > z + SZ * t { return true }
+        t += 0.22
+    }
+    false
+}
+
+fn Canvas.tri(mut c: Canvas, a: Vert, b: Vert, d: Vert, m: Mat) {
+    let (ax, ay) = c.spot(a.p)
+    let (bx, by) = c.spot(b.p)
+    let (dx, dy) = c.spot(d.p)
+    let area = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay)
+    if std.f64.abs(area) < 0.01 { return }
+    let x0 = std.num.max(std.num.min(ax, std.num.min(bx, dx)), 0.0).to_u64()
+    let x1 = std.num.min(std.num.max(std.num.max(ax, std.num.max(bx, dx)), 0.0).to_u64(), c.w - 1)
+    let y0 = std.num.max(std.num.min(ay, std.num.min(by, dy)), 0.0).to_u64()
+    let y1 = std.num.min(std.num.max(std.num.max(ay, std.num.max(by, dy)), 0.0).to_u64(), c.h - 1)
+    // Normal hacia la cámara.
+    let e = b.p.sub(a.p)
+    let f = d.p.sub(a.p)
+    let n = P { x: e.y * f.z - e.z * f.y, y: e.z * f.x - e.x * f.z, z: e.x * f.y - e.y * f.x }
+    let size = std.num.max(n.len(), 0.000001)
+    let flip = if n.depth() < 0.0 { -1.0 / size } else { 1.0 / size }
+    let nx = n.x * flip
+    let ny = n.y * flip
+    let nz = n.z * flip
+    let sun = std.num.max(nx * SX + ny * SY + nz * SZ, 0.0)
+    let (da, db, dd) = (a.p.depth(), b.p.depth(), d.p.depth())
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let qx = x.to_f64() + 0.5
+            let qy = y.to_f64() + 0.5
+            let kb = ((qx - ax) * (dy - ay) - (dx - ax) * (qy - ay)) / area
+            let kd = ((bx - ax) * (qy - ay) - (qx - ax) * (by - ay)) / area
+            let ka = 1.0 - kb - kd
+            if ka >= -0.0005 && kb >= -0.0005 && kd >= -0.0005 {
+                let i = y * c.w + x
+                let depth = ka * da + kb * db + kd * dd
+                if depth > c.depth[i] {
+                    let w = P { x: ka * a.p.x + kb * b.p.x + kd * d.p.x, y: ka * a.p.y + kb * b.p.y + kd * d.p.y, z: ka * a.p.z + kb * b.p.z + kd * d.p.z }
+                    let (t, own) = m.look(ka * a.u + kb * b.u + kd * d.u, ka * a.v + kb * b.v + kd * d.v, w)
+                    if t >= 0.0 {
+                        let lit = if sun > 0.0 && !m.open && c.shade(w.x + nx * 0.2, w.y + ny * 0.2, w.z) { sun * 0.15 } else { sun }
+                        c.tone[i] = if own { t } else { t * (0.30 + 0.90 * lit + 0.16 * std.num.max(nx, 0.0)) }
+                        c.ink[i] = if own { m.ink } else { bnd.render.INK }
+                        c.depth[i] = depth
+                        c.part[i] = c.group
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Cuadrilátero `a`, `b`, `d`, `e` en orden; `u` crece de `a` a `b` y `v` de `a` a `e`.
+pub fn Canvas.patch(mut c: Canvas, a: P, b: P, d: P, e: P, u0: f64, u1: f64, v0: f64, v1: f64, m: Mat) {
+    let va = Vert { p: c.place(a), u: u0, v: v0 }
+    let vd = Vert { p: c.place(d), u: u1, v: v1 }
+    c.tri(va, Vert { p: c.place(b), u: u1, v: v0 }, vd, m)
+    c.tri(va, vd, Vert { p: c.place(e), u: u0, v: v1 }, m)
+}
+
+/// Cara plana desde la esquina `o`, con lados `a` y `b`.
+pub fn Canvas.face(mut c: Canvas, o: P, a: P, b: P, m: Mat) {
+    let w = a.sub(o).len()
+    let h = b.sub(o).len()
+    c.patch(o, a, P { x: a.x + b.x - o.x, y: a.y + b.y - o.y, z: a.z + b.z - o.z }, b, 0.0, w, 0.0, h, Mat { w, h, ..m })
+}
+
+/// Cuerpo de revolución: `list` da radio y altura de abajo arriba.
+pub fn Canvas.turned(mut c: Canvas, o: P, list: [(f64, f64)], sides: u64, m: Mat) {
+    let n = sides.to_f64()
+    for i in 0..sides {
+        let (s0, c0) = std.f64.sin_cos(i.to_f64() / n * 6.28319)
+        let (s1, c1) = std.f64.sin_cos((i + 1).to_f64() / n * 6.28319)
+        let v: f64 = 0.0
+        for j in 1..list.len() {
+            let (r0, z0) = list[j - 1]
+            let (r1, z1) = list[j]
+            let next = v + std.f64.sqrt((r1 - r0) * (r1 - r0) + (z1 - z0) * (z1 - z0))
+            let far = std.num.max(r0, r1) * 6.28319 / n
+            let u = i.to_f64() * far
+            c.patch(
+                p(o.x + c0 * r0, o.y + s0 * r0, o.z + z0), p(o.x + c1 * r0, o.y + s1 * r0, o.z + z0)
+                p(o.x + c1 * r1, o.y + s1 * r1, o.z + z1), p(o.x + c0 * r1, o.y + s0 * r1, o.z + z1)
+                u, u + far, v, next, m
+            )
+            v = next
+        }
+    }
+}
+
+/// Pinta el suelo donde no hay obra, con las sombras ya conocidas: `tone` da el gris de cada punto del terreno.
+pub fn Canvas.ground(mut c: Canvas, tone: (f64, f64) -> f64) {
+    let m = c.n.to_f64()
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let d = (x.to_f64() + 0.5 - c.ox) / TX
+            let s = (y.to_f64() + 0.5 - c.oy) / TY
+            let gx = (s + d) * 0.5
+            let gy = (s - d) * 0.5
+            let i = y * c.w + x
+            if gx >= 0.0 && gy >= 0.0 && gx < m && gy < m && c.depth[i] < -50.0 {
+                let (wx, wy) = turn(gx, gy, m, 4 - c.spin)
+                c.tone[i] = tone(wx, wy) * (if c.shade(gx, gy, 0.0) { 0.35 } else { 1.0 })
+                c.depth[i] = gx + gy
+            }
+        }
+    }
+}
+
+/// Traza contornos y trama el lienzo.
+pub fn Canvas.finish(c: Canvas) -> Vec<u32> {
+    let out = Vec.filled<u32>(c.w * c.h, bnd.render.NIGHT)
+    for y in 1..c.h - 1 {
+        for x in 1..c.w - 1 {
+            let i = y * c.w + x
+            if c.depth[i] > -50.0 {
+                let t = c.tone[i]
+                let here = c.depth[i]
+                let line = false
+                for j in [i - 1, i + 1, i - c.w, i + c.w] {
+                    if c.depth[j] - here > 0.55 || c.part[j] > c.part[i] && c.depth[j] >= here - 0.12 { line = true }
+                }
+                // Borde derecho de cada objeto: una luz fina lo separa del fondo.
+                if line { t = 0.0 }
+                else if c.part[i] > 0 && here - c.depth[i + 1] > 1.3 && y % 7 != 3 { t = 1.0 }
+                let level = bnd.render.BAYER[(y % 4) * 4 + x % 4].to_f64()
+                if t > (level + 0.5) / 16.0 { out[i] = c.ink[i] }
+            }
+        }
+    }
+    out
+}

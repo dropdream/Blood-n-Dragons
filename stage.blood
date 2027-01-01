@@ -1,0 +1,309 @@
+/// Pueblo dibujado. El escenario se pinta una vez; en cada imagen solo se copian la ventana y las figuras.
+namespace bnd.stage
+
+const HEAD: u64 = 110
+
+/// Giros y pasos de una figura: `SW` por `SH` puntos cada dibujo.
+struct Cast { frames: Vec<Vec<u32>>, w: u64, h: u64, foot: u64 }
+
+/// El pueblo desde uno de los cuatro lados. Vacío hasta que hace falta.
+struct View { px: Vec<u32>, depth: Vec<f64> }
+
+pub struct Stage {
+    w: u64, h: u64
+    views: Vec<View>
+    /// Cada vecino, en sus ocho giros.
+    people: Vec<Cast>
+    /// El jugador: por giro, quieto y dos pasos.
+    hero: Cast
+}
+
+fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
+fn mat(k: bnd.mesh.Kind, tone: f64) -> bnd.mesh.Mat { bnd.mesh.mat(k, tone) }
+
+/// Cada giro ocupa tres dibujos: quieto y dos pasos. `walks`: 0 no anda, 1 solo por calles rectas, 2 en todas direcciones.
+fn cast(h: bnd.hero.Hero, walks: u64) -> Cast {
+    let out: Vec<Vec<u32>> = []
+    for i in 0u64..8 {
+        let turn = -0.785398 * i.to_f64()
+        out.push(bnd.portrait.sprite(h, turn, 0.0))
+        if walks == 2 || walks == 1 && i % 2 == 1 { out.push(bnd.portrait.sprite(h, turn, 1.0)); out.push(bnd.portrait.sprite(h, turn, -1.0)) }
+        else { for _ in 0u64..2 { out.push(out[i * 3].clone()) } }
+    }
+    Cast { frames: move out, w: bnd.portrait.SW, h: bnd.portrait.SH, foot: 3 }
+}
+
+/// Carreta de dos ruedas, con sus varas hacia delante. Solo mira a lo largo de las calles.
+fn cart() -> Cast {
+    let out: Vec<Vec<u32>> = []
+    let (w, h): (u64, u64) = (0, 0)
+    for i in 0u64..8 {
+        // Modelada hacia `y` creciente, que es el giro 7.
+        let c = bnd.mesh.Canvas.new(3, 30, ((i + 1) / 2) % 4)
+        c.at = p(1.0, 1.0, 0.0)
+        c.group = 1
+        bnd.arch.block(mut c, 0.12, -0.25, 0.42, 0.88, 0.95, 0.5, mat(.Stave, 1.9), mat(.Stave, 1.6))
+        for x in [0.1f64, 0.84f64] { bnd.arch.block(mut c, x, -0.25, 0.5, x + 0.06, 0.95, 0.78, mat(.Stave, 2.2), mat(.Plain, 1.8)) }
+        for x in [0.16f64, 0.78f64] { bnd.arch.solid(mut c, x, 0.95, 0.44, x + 0.06, 1.7, 0.5, 1.0) }
+        c.group += 1
+        for s in [(0.28f64, 0.05f64), (0.6, 0.15), (0.42, 0.6)] { c.turned(p(s.0, s.1, 0.5), [(0.2, 0.0), (0.24, 0.2), (0.1, 0.42), (0.0, 0.46)], 10, mat(.Plain, 1.5)) }
+        for x in [0.02f64, 0.94f64] {
+            c.group += 1
+            for k in 0u64..12 {
+                let (s0, c0) = std.f64.sin_cos(k.to_f64() / 12.0 * 6.28319)
+                let (s1, c1) = std.f64.sin_cos((k + 1).to_f64() / 12.0 * 6.28319)
+                c.patch(p(x, 0.35 + c0 * 0.38, 0.38 + s0 * 0.38), p(x, 0.35 + c1 * 0.38, 0.38 + s1 * 0.38), p(x, 0.35 + c1 * 0.27, 0.38 + s1 * 0.27), p(x, 0.35 + c0 * 0.27, 0.38 + s0 * 0.27), 0.0, 1.0, 0.0, 1.0, mat(.Plain, 1.6))
+                if k % 3 == 0 { c.patch(p(x, 0.35, 0.34), p(x, 0.35 + c0 * 0.3, 0.34 + s0 * 0.3), p(x, 0.35 + c0 * 0.3, 0.42 + s0 * 0.3), p(x, 0.35, 0.42), 0.0, 1.0, 0.0, 1.0, mat(.Plain, 1.4)) }
+            }
+        }
+        let px = c.finish()
+        for k in 0..px.len() { if c.depth[k] < -50.0 { px[k] = 0 } }
+        w = c.w
+        h = c.h
+        for _ in 0u64..3 { out.push(px.clone()) }
+    }
+    // Los pies, en el centro de la casilla del medio.
+    Cast { frames: move out, w, h, foot: h - 54 }
+}
+
+/// Copa o mata: cuerpo redondo de hojas.
+fn blob(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, r: f64, flat: f64, tone: f64) {
+    let list: Vec<(f64, f64)> = []
+    for i in 0u64..9 {
+        let a = (i.to_f64() / 8.0 - 0.5) * 3.1416
+        list.push((r * std.f64.cos(a), r * flat * std.f64.sin(a)))
+    }
+    c.turned(p(x, y, z), list, 14, mat(.Leaf, tone))
+    c.raise(x - r * 0.7, y - r * 0.7, x + r * 0.7, y + r * 0.7, z + r * flat * 0.7)
+}
+
+fn tree(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, kind: u64) {
+    let k = 0.85 + kind.to_f64() * 0.12
+    let bark = mat(.Stave, 1.0)
+    match culture {
+        .Classic => {
+            c.turned(p(0.5, 0.5, 0.0), [(0.17, 0.0), (0.11, 0.5), (0.10, 1.4 * k)], 8, bark)
+            blob(mut c, 0.5, 0.5, 1.9 * k, 0.85 * k, 0.95, 1.1)
+            blob(mut c, 0.15, 0.75, 1.6 * k, 0.5 * k, 0.9, 1.15)
+            blob(mut c, 0.85, 0.3, 2.35 * k, 0.5 * k, 0.9, 1.1)
+        },
+        .North => {
+            c.turned(p(0.5, 0.5, 0.0), [(0.13, 0.0), (0.10, 0.6)], 8, bark)
+            for i in 0u64..4 {
+                let z = 0.45 + i.to_f64() * 0.72 * k
+                let r = (0.92 - i.to_f64() * 0.19) * k
+                c.turned(p(0.5, 0.5, z), [(r, 0.0), (r * 0.55, 0.5 * k), (0.0, 1.25 * k)], 12, mat(.Leaf, 1.05))
+                c.raise(0.5 - r * 0.6, 0.5 - r * 0.6, 0.5 + r * 0.6, 0.5 + r * 0.6, z + 0.5)
+            }
+        },
+        .Levant => {
+            // Tronco algo inclinado y hojas que caen en arco.
+            let top = p(0.5 + 0.2 * k, 0.5, 2.6 * k)
+            for i in 0u64..6 {
+                let t = i.to_f64() / 6.0
+                c.turned(p(0.5 + 0.2 * k * t * t, 0.5, 2.6 * k * t), [(0.14 - t * 0.04, 0.0), (0.10 - t * 0.02, 0.44 * k)], 8, mat(.Plain, 0.75))
+            }
+            for i in 0u64..9 {
+                let (s, q) = std.f64.sin_cos(i.to_f64() / 9.0 * 6.28319 + 0.3)
+                let last = top
+                for j in 1u64..5 {
+                    let t = j.to_f64() / 4.0
+                    let next = p(top.x + q * t * 1.15, top.y + s * t * 1.15, top.z + 0.42 * t - 0.95 * t * t)
+                    let wide = 0.20 * (1.1 - t) + 0.02
+                    c.patch(p(last.x - s * wide, last.y + q * wide, last.z - 0.06), last, next, p(next.x - s * wide, next.y + q * wide, next.z - 0.06), 0.0, 1.0, 0.0, 1.0, mat(.Plain, 1.1))
+                    c.patch(last, p(last.x + s * wide, last.y - q * wide, last.z - 0.06), p(next.x + s * wide, next.y - q * wide, next.z - 0.06), next, 0.0, 1.0, 0.0, 1.0, mat(.Plain, 0.55))
+                    last = next
+                }
+            }
+            c.raise(0.2, 0.0, 1.2, 1.0, 2.4 * k)
+        },
+        .China => {
+            // Pino de ramas en bandejas.
+            c.turned(p(0.5, 0.5, 0.0), [(0.15, 0.0), (0.09, 1.2), (0.06, 2.6 * k)], 8, mat(.Plain, 0.7))
+            let pads: Vec<(f64, f64, f64, f64)> = [(0.15, 0.7, 1.3, 0.62), (0.95, 0.4, 1.75, 0.6), (0.35, 0.35, 2.2, 0.55), (0.55, 0.55, 2.75, 0.5)]
+            for a in pads { blob(mut c, a.0, a.1, a.2 * k, a.3 * k, 0.36, 1.25) }
+        },
+    }
+}
+
+/// Pozo de la plaza, con el tejadillo de cada cultura.
+fn well(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture) {
+    c.turned(p(0.5, 0.5, 0.0), [(0.62, 0.0), (0.58, 0.55)], 16, mat(if culture == bnd.world.Culture.Levant { .Mud } else { .Stone }, 1.1))
+    c.turned(p(0.5, 0.5, 0.55), [(0.62, 0.0), (0.42, 0.02)], 16, mat(.Plain, 1.2))
+    c.turned(p(0.5, 0.5, 0.54), [(0.44, 0.0), (0.0, 0.0)], 16, mat(.Plain, 0.02))
+    c.raise(0.0, 0.0, 1.0, 1.0, 0.6)
+    c.group += 1
+    for x in [-0.05f64, 0.97f64] { bnd.arch.solid(mut c, x, 0.45, 0.0, x + 0.09, 0.55, 1.7, 0.9) }
+    c.group += 1
+    match culture {
+        .Classic => bnd.arch.roof(mut c, -0.25, -0.1, 1.25, 1.1, 1.6, 0.75, bnd.arch.GABLE, false, mat(.Shingle, 1.1), mat(.Stave, 1.1)),
+        .North => bnd.arch.roof(mut c, -0.25, -0.1, 1.25, 1.1, 1.6, 0.9, bnd.arch.GABLE, false, mat(.Turf, 1.2), mat(.Stave, 1.1)),
+        .Levant => bnd.arch.dome(mut c, 0.5, 0.5, 1.6, 0.6, 0.3),
+        .China => bnd.arch.sweep(mut c, -0.4, -0.3, 1.4, 1.3, 1.6, 0.7, 1.0, 0.8, 0.22, mat(.Brick, 1.0)),
+    }
+}
+
+fn prop(mut c: bnd.mesh.Canvas, t: bnd.town.Town, q: bnd.town.Prop) {
+    c.at = p(q.x.to_f64(), q.y.to_f64(), 0.0)
+    c.swap = t.swap
+    c.group += 1
+    match q.thing {
+        .Tree => tree(mut c, t.culture, q.kind),
+        .Well => well(mut c, t.culture),
+        .Stall => {
+            for x in [0.1f64, 1.82f64] { for y in [0.1f64, 0.85f64] { bnd.arch.solid(mut c, x, y, 0.0, x + 0.08, y + 0.08, if y > 0.5 { 1.55 } else { 1.95 }, 0.9) } }
+            bnd.arch.block(mut c, 0.15, 0.45, 0.0, 1.85, 0.95, 0.72, mat(.Stave, 1.1), mat(.Plain, 0.5))
+            for i in 0u64..5 {
+                let x = 0.34 + i.to_f64() * 0.32
+                if q.kind == 0 { c.turned(p(x, 0.7, 0.72), [(0.12, 0.0), (0.13, 0.1), (0.0, 0.2)], 8, mat(.Plain, 1.3)) }
+                else if q.kind == 1 { bnd.arch.solid(mut c, x - 0.1, 0.58, 0.72, x + 0.1, 0.82, 0.86, 0.8 + 0.3 * (i % 2).to_f64()) }
+                else { c.turned(p(x, 0.7, 0.72), [(0.08, 0.0), (0.12, 0.12), (0.05, 0.24), (0.07, 0.3)], 8, mat(.Plain, 1.1)) }
+            }
+            c.group += 1
+            c.face(p(-0.1, 1.15, 1.5), p(2.1, 1.15, 1.5), p(-0.1, 0.0, 2.0), bnd.mesh.Mat { open: true, ..mat(.Cloth, 0.95) })
+            c.face(p(-0.1, 1.15, 1.32), p(2.1, 1.15, 1.32), p(-0.1, 1.15, 1.5), bnd.mesh.Mat { open: true, ..mat(.Cloth, 0.95) })
+            c.raise(0.0, 0.1, 2.0, 1.0, 1.6)
+        },
+        .Board => {
+            for x in [-0.15f64, 1.05f64] { bnd.arch.solid(mut c, x, 0.45, 0.0, x + 0.1, 0.55, 1.7, 0.9) }
+            c.face(p(-0.1, 0.56, 0.65), p(1.1, 0.56, 0.65), p(-0.1, 0.56, 1.5), mat(.Stave, 0.8))
+            for a in [(0.0f64, 1.0f64), (0.4, 0.8), (0.75, 1.05)] { c.face(p(a.0, 0.59, a.1), p(a.0 + 0.26, 0.59, a.1), p(a.0, 0.59, a.1 + 0.33), mat(.Plain, 1.7)) }
+            c.group += 1
+            bnd.arch.roof(mut c, -0.3, 0.2, 1.3, 0.85, 1.6, 0.4, bnd.arch.GABLE, false, mat(.Shingle, 1.1), mat(.Plain, 0.8))
+        },
+        .Barrel => {
+            c.turned(p(0.35, 0.35, 0.0), [(0.22, 0.0), (0.28, 0.3), (0.22, 0.62), (0.0, 0.62)], 12, mat(.Stave, 1.3))
+            if q.kind == 1 { c.group += 1; bnd.arch.block(mut c, 0.5, 0.55, 0.0, 0.98, 0.98, 0.45, mat(.Wood, 1.1), mat(.Plain, 0.8)) }
+            c.raise(0.1, 0.1, 0.7, 0.7, 0.6)
+        },
+        .Hay => { c.turned(p(0.5, 0.5, 0.0), [(0.62, 0.0), (0.66, 0.35), (0.45, 0.85), (0.0, 1.2)], 14, mat(.Thatch, 1.25)); c.raise(0.1, 0.1, 0.9, 0.9, 0.8) },
+        .Flag => {
+            bnd.arch.solid(mut c, 0.1, 0.45, 0.0, 0.2, 0.55, 2.9, 1.1)
+            bnd.arch.solid(mut c, 0.1, 0.47, 2.75, 1.1, 0.53, 2.82, 1.1)
+            c.group += 1
+            for y in [0.56f64, 0.44f64] { c.face(p(0.22, y, 1.1), p(1.08, y, 1.1), p(0.22, y, 2.74), bnd.mesh.Mat { mark: q.kind, open: true, ..mat(.Banner, 1.3) }) }
+        },
+        .Lamp => {
+            bnd.arch.solid(mut c, 0.45, 0.45, 0.0, 0.55, 0.55, 1.75, 0.8)
+            c.group += 1
+            c.turned(p(0.5, 0.5, 1.7), [(0.10, 0.0), (0.17, 0.08), (0.17, 0.32)], 8, mat(.Plain, 2.5))
+            c.turned(p(0.5, 0.5, 2.0), [(0.25, 0.0), (0.0, 0.25)], 8, mat(.Plain, 0.5))
+        },
+    }
+}
+
+fn fuzz(x: f64, y: f64, k: f64) -> f64 { bnd.sim.noise(23, bnd.sim.Vec3 { x: x + 50.0, y: y + 50.0, z: k }) }
+
+/// Gris del suelo en un punto.
+fn soil(t: bnd.town.Town, x: f64, y: f64) -> f64 {
+    // Los bordes de las calles son irregulares.
+    let m = bnd.town.N.to_f64() - 0.01
+    let a = std.num.clamp(x + (fuzz(x * 1.7, y * 1.7, 1.0) - 0.5) * 0.9, 0.0, m).to_u64()
+    let b = std.num.clamp(y + (fuzz(x * 1.7, y * 1.7, 2.0) - 0.5) * 0.9, 0.0, m).to_u64()
+    let dry = if t.culture == bnd.world.Culture.Levant { 0.16 } else { 0.0 }
+    let base: f64 = match t.soil[b * bnd.town.N + a] {
+        .Grass => { let n = fuzz(x * 6.0, y * 6.0, 3.0); 0.05 + dry + 0.07 * fuzz(x * 0.8, y * 0.8, 4.0) + (if n > 0.72 { 0.26 } else { 0.0 }) },
+        .Road => 0.22 + dry * 0.6 + 0.14 * fuzz(x * 3.0, y * 3.0, 5.0),
+        .Plaza => {
+            let big = t.culture == bnd.world.Culture.Levant || t.culture == bnd.world.Culture.China
+            let s = if big { 1.0 } else { 0.5 }
+            let row = std.f64.floor(y / s)
+            let u = x / s + (if row.to_i64() % 2 == 0 { 0.0 } else { 0.5 })
+            let (fu, fv) = (u - std.f64.floor(u), y / s - row)
+            if fu < 0.07 / s || fv < 0.07 / s { 0.10 } else { 0.30 + 0.16 * bnd.sim.lattice(5, u.to_i64(), row.to_i64(), 1) }
+        },
+        .Field => { let v = (if t.swap { x } else { y }) * 2.0; let f = v - std.f64.floor(v); if f < 0.4 { 0.06 } else { 0.14 + 0.5 * fuzz(x * 6.0, y * 6.0, 6.0) } },
+    }
+    base
+}
+
+fn view(t: bnd.town.Town, spin: u64) -> View {
+    let c = bnd.mesh.Canvas.new(bnd.town.N, HEAD, spin)
+    for h in t.houses { bnd.arch.raise(mut c, t.culture, h.kind, h.x, h.y, h.w, h.d, t.swap, h.variant) }
+    for q in t.props { prop(mut c, t, q) }
+    c.ground({ x, y => soil(t, x, y) })
+    View { px: c.finish(), depth: c.depth.clone() }
+}
+
+/// Escenario con las figuras listas y ninguna vista dibujada.
+pub fn Stage.new(t: bnd.town.Town, hero: bnd.hero.Hero) -> Stage {
+    let people: Vec<Cast> = []
+    for n in t.people { people.push(if n.role == bnd.town.Role.Cart { cart() } else { cast(n.hero, if n.roams { 1 } else { 0 }) }) }
+    let views: Vec<View> = []
+    for _ in 0u64..4 { views.push(View { px: [], depth: [] }) }
+    Stage { w: bnd.town.N * 32, h: bnd.town.N * 16 + HEAD, views: move views, people: move people, hero: cast(hero, 2) }
+}
+
+pub fn Stage.ready(s: Stage, spin: u64) -> bool { s.views[spin].px.len() > 0 }
+
+/// Dibuja el pueblo desde ese lado, si aún no lo estaba.
+pub fn Stage.prepare(mut s: Stage, t: bnd.town.Town, spin: u64) {
+    if !s.ready(spin) { s.views[spin] = view(t, spin) }
+}
+
+fn spot(x: f64, y: f64) -> (i64, i64) {
+    ((bnd.town.N.to_f64() * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64())
+}
+
+/// Copia una figura con los pies en la casilla `x`, `y`. Lo que tapa un edificio queda como una silueta en trama.
+fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64) {
+    let (fx, fy) = spot(x, y)
+    let near = x + y + 0.45
+    let (w, h, foot) = (cast.w.to_i64(), cast.h.to_i64(), cast.foot.to_i64())
+    // Sombra a los pies.
+    for dy in -3i64..4 { for dx in -8i64..9 {
+        if dx * dx + dy * dy * 6 < 60 && (dx + dy) % 2 == 0 { bnd.render.put(mut px, fx + dx - ox, fy + dy - oy, bnd.render.NIGHT) }
+    } }
+    for j in 0i64..h {
+        for i in 0i64..w {
+            let v = cast.frames[frame][(j * w + i).to_u64()]
+            let wx = fx - w / 2 + i
+            let wy = fy - h + foot + j
+            if v != 0 && wx >= 0 && wy >= 0 && wx < s.w.to_i64() && wy < s.h.to_i64() {
+                let high = std.num.max((fy - wy).to_f64(), 0.0) / bnd.mesh.TZ
+                let hidden = s.views[spin].depth[wy.to_u64() * s.w + wx.to_u64()] > near + high * bnd.mesh.LIFT
+                if !hidden { bnd.render.put(mut px, wx - ox, wy - oy, v) }
+                else if (wx + wy) % 2 == 0 { bnd.render.put(mut px, wx - ox, wy - oy, if v == bnd.render.NIGHT { v } else { bnd.render.GREY }) }
+            }
+        }
+    }
+}
+
+/// Dibuja la parte visible con el jugador en el centro. `step`: 0 quieto, 1 o 2 andando. `x`, `y` y `face` no cuentan el giro de la cámara.
+pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64, x: f64, y: f64, face: u64, step: u64) {
+    // Alto de la figura: distancia de los pies a su primer punto.
+    let still = s.hero.frames[face * 3]
+    let first: u64 = 0
+    while first < still.len() && still[first] == 0 { first += 1 }
+    let tall = bnd.portrait.SH.to_i64() - 3 - (first / bnd.portrait.SW).to_i64()
+    let n = bnd.town.N.to_f64()
+    let (ax, ay) = bnd.mesh.turn(x + 0.5, y + 0.5, n, spin)
+    let (cx, cy) = spot(ax, ay)
+    let ox = cx - bnd.render.W.to_i64() / 2
+    let oy = cy - 150
+    for j in 0..bnd.render.H {
+        for i in 0..bnd.render.W {
+            let a = i.to_i64() + ox
+            let b = j.to_i64() + oy
+            px[j * bnd.render.W + i] = if a >= 0 && b >= 0 && a < s.w.to_i64() && b < s.h.to_i64() { s.views[spin].px[b.to_u64() * s.w + a.to_u64()] } else { bnd.render.NIGHT }
+        }
+    }
+    // De atrás adelante, para que las figuras se tapen bien. La última entrada es el jugador.
+    let list: Vec<(f64, f64, u64, u64)> = []
+    for i in 0..t.people.len() {
+        let (wx, wy, foot) = t.people[i].place(now)
+        let (vx, vy) = bnd.mesh.turn(wx + 0.5, wy + 0.5, n, spin)
+        list.push((vx, vy, i, ((t.people[i].face + spin * 2) % 8) * 3 + foot))
+    }
+    list.push((ax, ay, t.people.len(), ((face + spin * 2) % 8) * 3 + step))
+    for i in 1..list.len() {
+        let j = i
+        while j > 0 && list[j - 1].0 + list[j - 1].1 > list[j].0 + list[j].1 { let k = list[j]; list[j] = list[j - 1]; list[j - 1] = k; j -= 1 }
+    }
+    for k in list {
+        if k.2 == t.people.len() { s.figure(mut px, spin, s.hero, k.3, k.0, k.1, ox, oy) } else { s.figure(mut px, spin, s.people[k.2], k.3, k.0, k.1, ox, oy) }
+    }
+    // Flecha sobre el jugador, del color de su punto en el plano.
+    let high: i64 = 150 - tall - 6
+    for j in 0i64..6 { for i in j - 5..6 - j { bnd.render.put(mut px, 240 + i, high + j, if j == 0 || i == j - 5 || i == 5 - j { bnd.render.NIGHT } else { bnd.render.GREEN }) } }
+}

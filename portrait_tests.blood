@@ -28,4 +28,5 @@ fn sweep(part: u64, of: u64, close: bool) -> bool {
 test "cada raza y clase cabe entera (1 de 3)" { assert sweep(0, 3, false) }
 test "cada raza y clase cabe entera (2 de 3)" { assert sweep(1, 3, false) }
 test "cada raza y clase cabe entera (3 de 3)" { assert sweep(2, 3, false) }
-test "cada raza y cada clase se dibujan de cerca" { assert sweep(0, 4, true) }
+test "cada raza y cada clase se dibujan de cerca (1 de 2)" { assert sweep(0, 8, true) }
+test "cada raza y cada clase se dibujan de cerca (2 de 2)" { assert sweep(4, 8, true) }

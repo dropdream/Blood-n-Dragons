@@ -8,6 +8,8 @@ La ventana de créditos del juego muestra lo mismo que este archivo; su texto es
 |---|---|---|---|
 | Blood 0.0.30 | anomalyco | MIT | https://github.com/anomalyco/blood |
 
+El logotipo se dibujó con VectorCraft 0.27.0. El programa no se distribuye con el juego.
+
 ## Tipografía
 
 | Recurso | Autoría | Licencia | Enlace |

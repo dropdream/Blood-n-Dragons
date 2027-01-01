@@ -1,12 +1,20 @@
-# Blood-n-Dragons
+![Blood&Dragons](arte/logo.png)
 
-> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Early development: world generation, the world map, the character creator, menus and saved games work on Windows 11; combat, towns, sound and multiplayer do not exist yet. To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
+# Blood&Dragons
+
+> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Pre-alpha: world generation, the world map, the character creator, a walkable starting town, menus and saved games work on Windows 11; combat, dungeons, sound and multiplayer do not exist yet. Windows builds are on the [releases page](https://github.com/dropdream/Blood-n-Dragons/releases). To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
 
 RPG de fantasía por turnos con mundo procedural, escrito en [Blood](https://blood-lang.org). Cada partida nace de una semilla, comienza en un pueblo pequeño y deja que el grupo decida a qué dedicarse.
 
-El proyecto está en **desarrollo temprano** y todavía no es jugable. Este documento distingue entre lo que se busca y lo que ya existe.
+El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje y pasear por el primer pueblo, pero todavía no hay aventuras. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
 
 ## Estado actual
+
+![Menú inicial](docs/menu.png)
+
+![El pueblo inicial en las cuatro culturas](docs/pueblos.png)
+
+![Conversación en un gremio](docs/gremio.png)
 
 ![Mapa del mundo con una nación seleccionada](docs/mundo.png)
 
@@ -20,9 +28,11 @@ Existe:
 - Un planeta con climas, montañas, ríos y fronteras, que se puede girar y acercar.
 - Naciones con gobierno, gobernante, señoríos, provincias o distritos, y asentamientos de seis tamaños.
 - Creador de personaje con nueve razas, doce clases, rasgos, ropa inicial, atributos y retrato.
+- Pueblo inicial isométrico con cuatro arquitecturas posibles: europea clásica, nórdica, de Oriente Medio y china antigua. Se anda, se habla con la gente y se visitan edificios, con miniatura, plano y una cámara que gira. Por las calles pasean vecinos, grupos y una carreta.
+- Sedes de los tres gremios con tablón de misiones y mesón de recepción, de momento solo para consultar.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay combate, pueblos visitables, sonido ni multijugador.
+Todavía **no** hay combate, mazmorras, misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -44,8 +54,8 @@ El diseño completo está en [DISENO.md](DISENO.md).
 ## Hoja de ruta
 
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan religiones, caminos, recursos y mazmorras.
-3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Creador y menú, hechos; falta el pueblo.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y mazmorras.
+3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
@@ -66,6 +76,8 @@ blood test
 blood build bnd.main -o bnd.exe
 .\bnd.exe
 ```
+
+Por defecto se compila para el procesador de ese PC. Para repartir el ejecutable, define antes `$env:BLOOD_CPU = "generic"`.
 
 El soporte de Blood para Windows es experimental. Por ahora, el proyecto solo se ha probado en Windows 11.
 

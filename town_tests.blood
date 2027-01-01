@@ -1,0 +1,109 @@
+namespace bnd.town
+
+fn world(seed: u64) -> bnd.world.World { bnd.world.World.new(bnd.world.Setup { seed, continents: 1, min_nations: 1, max_nations: 1 }) }
+
+/// Casillas a las que se llega andando desde la entrada.
+fn reach(t: Town) -> Vec<bool> {
+    let seen = Vec.filled<bool>(N * N, false)
+    let queue: Vec<(u64, u64)> = [t.gate]
+    seen[at(t.gate.0, t.gate.1)] = true
+    let i: u64 = 0
+    while i < queue.len() {
+        let (x, y) = queue[i]
+        i += 1
+        for d in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+            if t.walk(x, y, d.0, d.1) is .Some(q) && !seen[at(q.0, q.1)] { seen[at(q.0, q.1)] = true; queue.push(q) }
+        }
+    }
+    seen
+}
+
+test "se llega a todas las puertas y a todos los vecinos, en las cuatro culturas" {
+    let met = Vec.filled<bool>(4, false)
+    for seed in 1u64..25 {
+        let w = world(seed)
+        let t = Town.new(w)
+        for i in 0u64..4 { if bnd.world.cultures()[i] == t.culture { met[i] = true } }
+        assert t.free(t.gate.0, t.gate.1)
+        let seen = reach(t)
+        let doors = Vec.filled<bool>(t.houses.len(), false)
+        let near = Vec.filled<bool>(t.people.len(), false)
+        for y in 0..N {
+            for x in 0..N {
+                if seen[at(x, y)] {
+                    if t.door(x, y) is .Some(i) { doors[i] = true }
+                    for i in 0..t.people.len() {
+                        let p = t.people[i]
+                        if x + 1 >= p.x && x <= p.x + 1 && y + 1 >= p.y && y <= p.y + 1 { near[i] = true }
+                    }
+                }
+            }
+        }
+        for d in doors { assert d }
+        for n in near { assert n }
+        // Trabajo para los tres gremios y los servicios básicos.
+        for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants, bnd.arch.Kind.Inn, bnd.arch.Kind.Temple, bnd.arch.Kind.Smith, bnd.arch.Kind.Shop, bnd.arch.Kind.Hall, bnd.arch.Kind.Watch] {
+            let n: u64 = 0
+            for h in t.houses { if h.kind == k { n += 1 } }
+            assert n == 1
+        }
+    }
+    for m in met { assert m }
+}
+
+test "las flechas mueven según la pantalla" {
+    assert heading(0, -1) == (-1, -1)
+    assert heading(1, 0) == (1, -1)
+    assert heading(1, -1) == (0, -1)
+    assert heading(-1, -1) == (-1, 0)
+    assert facing(1, 1) == 0
+    assert facing(1, -1) == 2
+    assert facing(-1, -1) == 4
+}
+
+test "una posición guardada imposible vuelve a la entrada" {
+    let t = Town.new(world(1))
+    let home = Spot { x: t.gate.0, y: t.gate.1, face: 4 }
+    assert t.arrive(.None) == home
+    assert t.arrive(.Some(Spot { x: 900, y: 2, face: 0 })) == home
+    assert t.arrive(.Some(Spot { x: t.houses[0].x, y: t.houses[0].y, face: 0 })) == home
+}
+
+test "los paseantes andan por las calles sin pisarse ni pisar al jugador" {
+    for seed in [1u64, 3, 9, 13] {
+        let t = Town.new(world(seed))
+        let first = t.people.clone()
+        let (px, py) = (19u64, 30u64)
+        let moved = Vec.filled<bool>(t.people.len(), false)
+        let now: u64 = 5000
+        for _ in 0u64..3000 {
+            let _ = t.stroll(now, px, py)
+            now += 60
+            for i in 0..t.people.len() {
+                let n = t.people[i]
+                if n.x != first[i].x || n.y != first[i].y { moved[i] = true }
+                assert n.roams || !moved[i]
+                assert !n.roams || paved(t.soil[at(n.x, n.y)])
+                assert (n.x, n.y) != (px, py)
+                assert t.solid[at(n.x, n.y)]
+                for j in 0..i { assert (n.x, n.y) != (t.people[j].x, t.people[j].y) }
+            }
+        }
+        for i in 0..t.people.len() { assert moved[i] == t.people[i].roams }
+        // Nadie deja casillas ocupadas a su paso.
+        let fresh: u64 = 0
+        let now_solid: u64 = 0
+        let start = Town.new(world(seed))
+        for k in 0..N * N { if start.solid[k] { fresh += 1 }; if t.solid[k] { now_solid += 1 } }
+        assert fresh == now_solid
+    }
+}
+
+test "cuatro giros devuelven la cámara a su sitio" {
+    let (x, y) = (7.5f64, 30.5f64)
+    for q in 0u64..4 {
+        let (a, b) = bnd.mesh.turn(x, y, 38.0, q)
+        let (c, d) = bnd.mesh.turn(a, b, 38.0, 4 - q)
+        assert c == x && d == y
+    }
+}

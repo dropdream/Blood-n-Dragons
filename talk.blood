@@ -1,0 +1,319 @@
+/// Conversaciones: lo que dice cada vecino y lo que ofrece cada edificio, en los dos idiomas.
+namespace bnd.talk
+
+@derive(Copy, Eq, Show) pub enum Topic { Board, Desk, About, Chat, Leave }
+
+/// Misión general del tablón. Paga en monedas de oro.
+pub struct Mission { text: str, pay: u64 }
+
+pub struct Talk {
+    title: str
+    who: str
+    pages: Vec<str>
+    page: u64
+    topics: Vec<Topic>
+    row: u64
+    /// Tablón abierto.
+    board: bool
+    missions: Vec<Mission>
+    kind: bnd.arch.Kind
+    /// Retrato de quien habla, de `FW` por `FH`. Lo pone `portrait`, que es lento.
+    face: Vec<u32>
+    /// Textos de respuesta: mesón o asunto principal, y oficio.
+    desk: Vec<str>
+    about: Vec<str>
+}
+
+const FW: u64 = 104
+const FH: u64 = 112
+const TOP: i64 = 142
+
+fn pick(l: bnd.lang.Lang, es: str, en: str) -> str { if l == bnd.lang.Lang.En { en.clone() } else { es.clone() } }
+
+pub fn house_name(k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
+    match k {
+        .House => pick(l, "CASA", "HOUSE"), .Hall => pick(l, "CASA DEL CONSEJO", "COUNCIL HOUSE"), .Inn => pick(l, "POSADA", "INN")
+        .Temple => pick(l, "TEMPLO", "TEMPLE"), .Smith => pick(l, "HERRERÍA", "SMITHY"), .Shop => pick(l, "TIENDA", "SHOP"), .Watch => pick(l, "CASA DE LA GUARDIA", "GUARDHOUSE")
+        .Adventurers => pick(l, "GREMIO DE AVENTUREROS", "ADVENTURERS' GUILD"), .Mercenaries => pick(l, "GREMIO DE MERCENARIOS", "MERCENARIES' GUILD")
+        .Merchants => pick(l, "GREMIO DE COMERCIANTES", "MERCHANTS' GUILD")
+    }
+}
+
+pub fn role_name(r: bnd.town.Role, l: bnd.lang.Lang) -> str {
+    match r {
+        .Guard => pick(l, "GUARDIA", "GUARD"), .Seller => pick(l, "VENDEDOR", "STALLKEEPER"), .Farmer => pick(l, "CAMPESINO", "FARMER")
+        .Child => pick(l, "CHIQUILLO", "CHILD"), .Elder => pick(l, "ANCIANO", "ELDER"), .Traveler => pick(l, "VIAJERO", "TRAVELER")
+        .Keeper => pick(l, "ENCARGADO", "KEEPER"), .Villager => pick(l, "VECINDARIO", "TOWNSFOLK"), .Carter | .Cart => pick(l, "TRANSPORTE", "CARTER")
+    }
+}
+
+pub fn topic_name(t: Topic, k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
+    match t {
+        .Board => pick(l, "TABLÓN DE MISIONES", "MISSION BOARD"), .Desk => pick(l, "MESÓN DE RECEPCIÓN", "FRONT DESK")
+        .About => pick(l, "SOBRE EL GREMIO", "ABOUT THE GUILD"), .Leave => pick(l, "SALIR", "LEAVE")
+        .Chat => match k {
+            .Inn => pick(l, "RUMORES", "RUMORS"), .Hall => pick(l, "EL PUEBLO", "THE TOWN"), .Temple => pick(l, "LA FE", "THE FAITH"), _ => pick(l, "CHARLAR", "CHAT")
+        },
+    }
+}
+
+pub fn guild(k: bnd.arch.Kind) -> bool { k == bnd.arch.Kind.Adventurers || k == bnd.arch.Kind.Mercenaries || k == bnd.arch.Kind.Merchants }
+
+/// Verdadero si la raza o la clase encajan con el gremio, según las afinidades acordadas.
+pub fn suits(h: bnd.hero.Hero, k: bnd.arch.Kind) -> bool {
+    match k {
+        .Merchants => match h.race { .Human | .Dwarf => true, _ => match h.calling { .Bard | .Rogue => true, _ => false } },
+        .Adventurers => match h.race { .Elf | .Halfling | .Gnome => true, _ => match h.calling { .Ranger | .Druid | .Wizard | .Rogue => true, _ => false } },
+        .Mercenaries => match h.race { .HalfOrc | .Dragonborn | .Dwarf => true, _ => match h.calling { .Fighter | .Barbarian | .Paladin => true, _ => false } },
+        _ => false,
+    }
+}
+
+/// Cuatro misiones distintas del tablón, con su paga. Salen de la semilla del mundo.
+pub fn missions(w: bnd.world.World, k: bnd.arch.Kind, l: bnd.lang.Lang) -> Vec<Mission> {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 17 + (match k { .Adventurers => 1, .Mercenaries => 2, _ => 3 })))
+    // Texto y paga mínima.
+    let all: Vec<(str, str, u64)> = match k {
+        .Adventurers => [
+            ("Limpiar de lobos el bosque cercano", "Clear the wolves from the nearby woods", 8), ("Recoger hierbas curativas para el templo", "Gather healing herbs for the temple", 5)
+            ("Ratas gigantes en el sótano de la posada", "Giant rats in the inn's cellar", 6), ("Encontrar a un pastor perdido", "Find a lost shepherd", 7)
+            ("Explorar la entrada de la cripta vieja", "Scout the entrance of the old crypt", 12), ("Traer setas de la cueva del arroyo", "Bring mushrooms from the creek cave", 5)
+        ],
+        .Mercenaries => [
+            ("Escoltar una carreta hasta la aldea vecina", "Escort a cart to the next hamlet", 9), ("Guardia nocturna en la puerta sur", "Night watch at the south gate", 5)
+            ("Ahuyentar a los bandidos del puente", "Drive the bandits off the bridge", 12), ("Adiestrar a la milicia del pueblo", "Drill the town militia", 6)
+            ("Proteger la cosecha de los goblins", "Guard the harvest from goblins", 10), ("Acompañar al recaudador", "Accompany the tax collector", 7)
+        ],
+        _ => [
+            ("Llevar sal y telas a la aldea vecina", "Carry salt and cloth to the next hamlet", 8), ("Comprar lana a buen precio", "Buy wool at a good price", 5)
+            ("Conseguir hierro para la herrería", "Get iron for the smithy", 9), ("Cobrar una deuda sin armar jaleo", "Collect a debt without a fuss", 7)
+            ("Vender el excedente de grano", "Sell the surplus grain", 6), ("Atender un puesto el día de mercado", "Run a stall on market day", 5)
+        ],
+    }
+    let out: Vec<Mission> = []
+    let first = r.pick(6)
+    for i in 0u64..4 {
+        let m = all[(first + i * 5) % 6]
+        out.push(Mission { text: pick(l, m.0, m.1), pay: m.2 + r.pick(4) })
+    }
+    out
+}
+
+pub fn portrait(h: bnd.hero.Hero) -> Vec<u32> {
+    let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, bnd.render.NIGHT)
+    bnd.portrait.draw(mut px, h, 0, 0, true)
+    let out: Vec<u32> = []
+    for y in 0..FH { for x in 0..FW { out.push(px[(y + 42) * bnd.render.W + x + 13]) } }
+    out
+}
+
+fn blank(title: str, who: str) -> Talk {
+    Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, missions: [], kind: .House, face: [], desk: [], about: [] }
+}
+
+/// Conversación con alguien de la calle.
+pub fn street(w: bnd.world.World, n: bnd.town.Person, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
+    let t = blank(n.hero.name, role_name(n.role, l))
+    let town = w.settlements[w.start].name
+    let nation = w.nations[w.settlements[w.start].nation]
+    let lines: Vec<str> = match n.role {
+        .Guard => [
+            pick(l, "Alto. Ah, eres tú, ${hero.name}. Pasa, pero no busques problemas.", "Halt. Oh, it's you, ${hero.name}. Go ahead, but don't look for trouble.")
+            pick(l, "Más allá de estos campos hay una cripta vieja. De día está tranquila. De noche, mejor no acercarse.", "There is an old crypt beyond these fields. It is quiet by day. At night, stay away.")
+        ],
+        .Seller => [
+            pick(l, "¡Fruta, telas, cacharros! Lo mejor de ${nation.name}, y casi sin gusanos.", "Fruit, cloth, pots! The best of ${nation.name}, and hardly any worms.")
+            pick(l, "El mercado de verdad está en las ciudades. Aquí vendemos lo que da la tierra.", "The real market is in the cities. Here we sell what the land gives.")
+        ],
+        .Farmer => [
+            pick(l, "La tierra está dura este año. Y algo me pisotea los surcos por la noche.", "The soil is hard this year. And something tramples my furrows at night.")
+            pick(l, "Si te sobra tiempo, mira el tablón del gremio de mercenarios. Pedimos ayuda allí.", "If you have time to spare, check the mercenaries' board. We asked for help there.")
+        ],
+        .Child => [
+            pick(l, "¿Eso pesa mucho? Yo de mayor voy a cazar un dragón. O dos.", "Is that heavy? When I grow up I'm going to hunt a dragon. Or two.")
+        ],
+        .Elder => [
+            pick(l, "He visto pasar a tres gobernantes, y ${nation.ruler} es quien menos ruido hace.", "I have seen three rulers come and go, and ${nation.ruler} makes the least noise.")
+            pick(l, "$town es pequeño, pero tiene tres gremios. Habla con todos antes de elegir: ninguno te cerrará la puerta.", "$town is small, but it has three guilds. Talk to them all before you choose: none will shut its door on you.")
+        ],
+        .Villager => match (n.x * 7 + n.y * 3 + n.hero.name.len()) % 4 {
+            0 => [pick(l, "Voy a la plaza. Si no llego pronto, se acaba el pan bueno.", "I'm off to the square. If I'm late, the good bread runs out.")],
+            1 => [pick(l, "Dicen que la guardia ha visto luces en la cripta vieja. Yo no he visto nada, y así pienso seguir.", "They say the guard saw lights at the old crypt. I've seen nothing, and I mean to keep it that way.")],
+            2 => [pick(l, "Bonito día para pasear por $town. Se acaba rápido, eso sí.", "A lovely day to stroll around $town. It doesn't take long, mind you.")],
+            _ => [pick(l, "¿Ya has pasado por los gremios? Pregunta en los mesones, que hablar no cuesta.", "Have you been to the guilds yet? Ask at their desks, talk is free.")],
+        },
+        .Carter | .Cart => [pick(l, "Cuidado con las ruedas. Llevo harina, y si se cae la pagas tú.", "Mind the wheels. I'm hauling flour, and if it spills, you pay.")],
+        _ => [
+            pick(l, "Vengo de ${w.settlements[nation.towns[0]].name}, la capital. Muchos días de camino y un solo asalto. Buen viaje.", "I come from ${w.settlements[nation.towns[0]].name}, the capital. Many days on the road and only one robbery. A good trip.")
+            pick(l, "En las ciudades, los gremios ya no te conocen de nada. La reputación se gana nación por nación.", "In the cities the guilds don't know you at all. Reputation is earned nation by nation.")
+        ],
+    }
+    t.pages = move lines
+    t
+}
+
+fn greeting(k: bnd.arch.Kind, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> str {
+    let fit = suits(hero, k)
+    match k {
+        .Adventurers => if fit { pick(l, "Te damos la bienvenida. Con tus dotes, los tesoros no se te van a esconder mucho tiempo.", "Welcome to the guild. With your gifts, treasure won't stay hidden for long.") }
+            else { pick(l, "Te damos la bienvenida. Aquí importan las ganas: el resto se aprende a golpes.", "Welcome to the guild. What matters here is drive: the rest you learn the hard way.") },
+        .Mercenaries => if fit { pick(l, "Buenos brazos y buena planta. Por alguien así, los clientes pagan más.", "Strong arms and a good stance. Clients pay more for someone like you.") }
+            else { pick(l, "No pareces de los nuestros, pero el acero no pregunta. Si cumples, cobras.", "You don't look like one of us, but steel asks no questions. Do the job, get paid.") },
+        .Merchants => if fit { pick(l, "Tienes ojo para los tratos, se nota. Pasa, pasa: hablemos de dinero.", "You have an eye for a deal, I can tell. Come in, come in: let's talk money.") }
+            else { pick(l, "Todo el mundo puede comerciar. Unos tardan un poco más en dejar de perder dinero.", "Anyone can trade. Some just take a little longer to stop losing money.") },
+        .Inn => pick(l, "Siéntate donde quieras. Hay sopa caliente y noticias frías.", "Sit wherever you like. We have hot soup and cold news."),
+        .Temple => pick(l, "La paz sea contigo. Esta casa está abierta a quien llegue herido o cansado.", "Peace be with you. This house is open to all who come hurt or weary."),
+        .Smith => pick(l, "Habla alto, que el yunque no calla. ¿Qué se ha roto?", "Speak up, the anvil never shuts up. What's broken?"),
+        .Shop => pick(l, "Cuerda, antorchas, aceite... Todo lo que se olvida hasta que hace falta.", "Rope, torches, oil... Everything you forget until you need it."),
+        .Hall => pick(l, "Aquí se decide lo poco que nos dejan decidir. ¿En qué puedo ayudarte?", "This is where we decide what little we are allowed to. How can I help?"),
+        .Watch => pick(l, "Casa de la guardia. Aquí la gente es tranquila y así queremos que siga. ¿Qué ocurre?", "Guardhouse. Folk are quiet here and we mean to keep it so. What is it?"),
+        .House => pick(l, "¿Te has perdido? No pasa nada, aquí la puerta nunca está cerrada.", "Are you lost? Never mind, our door is never locked."),
+    }
+}
+
+/// Conversación dentro de un edificio.
+pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> Talk {
+    let k = h.kind
+    let t = blank(house_name(k, l), h.keeper.hero.name)
+    let s = w.settlements[w.start]
+    let nation = w.nations[s.nation]
+    t.kind = k
+    t.pages = [greeting(k, hero, l)]
+    if guild(k) {
+        t.topics = [.Board, .Desk, .About, .Leave]
+        t.missions = missions(w, k, l)
+        t.desk = match k {
+            .Merchants => [pick(l, "En este mesón se compran y venden géneros, y se firman los contratos importantes.", "At this desk we buy and sell goods, and sign the contracts that matter.")]
+            _ => [pick(l, "En este mesón se entregan las misiones especiales y se compra lo que traigas de ellas.", "At this desk we hand out special missions and buy what you bring back.")]
+        }
+        t.desk.push(pick(l, "Con buena reputación llegan peticiones de ciudades, naciones y ejércitos. También de particulares, que te citarán en su casa para contártelo en privado.", "A good reputation brings requests from cities, nations and armies. Private clients too: they will ask you to their home to explain it in private."))
+        t.desk.push(pick(l, "Todavía no tienes reputación aquí. Empieza por el tablón.", "You have no reputation here yet. Start with the board."))
+        t.about = match k {
+            .Adventurers => [
+                pick(l, "Limpiamos de monstruos las afueras, buscamos tesoros y recogemos recursos. El rango va de la F a la A.", "We clear monsters from the outskirts, hunt treasure and gather resources. Ranks go from F to A.")
+                pick(l, "Un grupo entero del gremio tiene misiones propias, encargos de nobles y una guarida donde guardar su botín.", "A full guild party gets its own missions, commissions from nobles and a lair to keep its loot.")
+            ],
+            .Mercenaries => [
+                pick(l, "Escoltas, defensas y guerra. Se empieza siendo Roca y, si sigues vivo, se llega a Adamantio.", "Escorts, defense and war. You start as Rock and, if you stay alive, you reach Adamantium.")
+                pick(l, "Si todo el grupo es del gremio, las defensas pagan la mitad más, y los ejércitos te abren la puerta.", "If the whole party belongs to the guild, defense pays half as much again, and armies open their doors.")
+            ],
+            _ => [
+                pick(l, "Compramos, llevamos y vendemos. De Buhonero a Príncipe mercante hay muchas bodegas.", "We buy, carry and sell. From Peddler to Merchant Prince there are many warehouses.")
+                pick(l, "Si todo el grupo es del gremio, las misiones pagan la mitad más, y podrás abrir tiendas con empleados.", "If the whole party belongs to the guild, missions pay half as much again, and you may open shops with staff.")
+            ],
+        }
+        return t
+    }
+    t.topics = [.Chat, .Leave]
+    t.desk = match k {
+        .Inn => [
+            pick(l, "Dicen que en la cripta vieja se oye picar piedra. Los muertos no pican piedra, ¿verdad?", "They say you can hear digging in the old crypt. The dead don't dig, do they?")
+            pick(l, "En ${w.settlements[nation.towns[0]].name} hay gente que paga en oro por lo que aquí no vale ni una jarra.", "In ${w.settlements[nation.towns[0]].name} people pay gold for things that wouldn't buy you a pint here.")
+        ],
+        .Hall => [
+            pick(l, "${s.name} tiene ${bnd.render.count(s.people, l)} habitantes. Pertenecemos a ${nation.domains[s.domain].name}, en ${nation.name}.", "${s.name} has ${bnd.render.count(s.people, l)} people. We belong to ${nation.domains[s.domain].name}, in ${nation.name}.")
+            pick(l, "${nation.domains[s.domain].holder} responde por nosotros ante ${nation.ruler}. Cuando se acuerda.", "${nation.domains[s.domain].holder} answers for us to ${nation.ruler}. When they remember.")
+        ],
+        .Watch => [
+            pick(l, "Somos pocos: una persona en la entrada y otra aquí. Las patrullas, los cuarteles y las torres son cosa de las ciudades.", "There are few of us: one at the entrance and one here. Patrols, barracks and towers are for the cities.")
+            pick(l, "Si ves algo raro cerca de la cripta, avisa. Si te ataca, avisa corriendo.", "If you see anything odd near the crypt, tell us. If it attacks you, tell us while running.")
+        ],
+        .Temple => [match nation.faith {
+            .Dawn => pick(l, "Somos la Iglesia del Alba Redentora. Nadie cae tan hondo que no pueda levantarse otra mañana.", "We are the Church of the Redeeming Dawn. No one falls so low that they cannot rise another morning.")
+            .Nahar => pick(l, "Seguimos el Sendero de Nahar: un solo creador, disciplina y una mano tendida a quien menos tiene.", "We follow the Path of Nahar: one creator, discipline, and a hand held out to those who have least.")
+            .River => pick(l, "Esta es la Vía del Río Quieto. Lo que empujas se te escapa; lo que dejas correr te lleva.", "This is the Way of the Still River. What you push slips away; what you let flow carries you.")
+        }, pick(l, "Cada pueblo reza a su manera. Nosotros curamos primero y preguntamos después.", "Every town prays in its own way. We heal first and ask questions later.")],
+        .Smith => [pick(l, "Me falta hierro del bueno. Si el gremio de comerciantes trae más, hablaremos de armas de verdad.", "I'm short on good iron. If the merchants' guild brings more, we'll talk about real weapons.")],
+        .Shop => [pick(l, "Si vas a la cripta, lleva dos antorchas. La segunda es para cuando se te caiga la primera.", "If you go to the crypt, take two torches. The second is for when you drop the first.")],
+        _ => [
+            pick(l, "Mi familia lleva aquí toda la vida. Lo único que cambia es quién cobra los impuestos.", "My family has always lived here. The only thing that changes is who collects the taxes.")
+            pick(l, "Cuando la gente confía en alguien, lo llama a su casa para pedirle favores. Tú, de momento, solo pasas a saludar.", "When people trust someone, they call them home to ask for favors. You, for now, are just saying hello.")
+        ],
+    }
+    t
+}
+
+/// Aplica una tecla. Devuelve verdadero si la conversación termina.
+pub fn Talk.press(mut t: Talk, key: i32) -> bool {
+    if t.board { if key == 13 || key == 27 || key == 32 { t.board = false }; return false }
+    if key == 27 { return true }
+    let last = t.page + 1 >= t.pages.len()
+    if last && t.topics.len() > 0 && (key == 38 || key == 40) {
+        let n = t.topics.len()
+        t.row = (t.row + (if key == 40 { 1 } else { n - 1 })) % n
+    }
+    if key != 13 && key != 32 { return false }
+    if !last { t.page += 1; return false }
+    if t.topics.len() == 0 { return true }
+    match t.topics[t.row] {
+        .Leave => return true,
+        .Board => t.board = true,
+        .About => { t.pages = t.about.clone(); t.page = 0 },
+        _ => { t.pages = t.desk.clone(); t.page = 0 },
+    }
+    false
+}
+
+/// Parte el texto en renglones de `max` letras como mucho.
+pub fn wrap(s: str, max: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let row = ""
+    for word in s.split(" ") {
+        let size = (bnd.render.width(row) / 6).to_u64()
+        let more = (bnd.render.width(word) / 6).to_u64()
+        if size > 0 && size + 1 + more > max { out.push(row.clone()); row = word.clone() }
+        else if size > 0 { row = "$row $word" }
+        else { row = word.clone() }
+    }
+    out.push(move row)
+    out
+}
+
+fn frame(mut px: [u32], x0: i64, y0: i64, x1: i64, y1: i64) {
+    bnd.render.fill(mut px, x0, y0, x1, y1, bnd.render.NIGHT)
+    for k in [0i64, 2] {
+        let c = if k == 0 { bnd.render.INK } else { bnd.render.DIM }
+        bnd.render.fill(mut px, x0 + 2 + k, y0 + 2 + k, x1 - 2 - k, y0 + 3 + k, c)
+        bnd.render.fill(mut px, x0 + 2 + k, y1 - 3 - k, x1 - 2 - k, y1 - 2 - k, c)
+        bnd.render.fill(mut px, x0 + 2 + k, y0 + 2 + k, x0 + 3 + k, y1 - 2 - k, c)
+        bnd.render.fill(mut px, x1 - 3 - k, y0 + 2 + k, x1 - 2 - k, y1 - 2 - k, c)
+    }
+}
+
+/// Dibuja la conversación sobre el pueblo.
+pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
+    let w = bnd.render.W.to_i64()
+    if t.board {
+        frame(mut px, 50, 30, 430, 238)
+        bnd.render.text(mut px, topic_name(.Board, .Inn, l), 68, 46, bnd.render.INK)
+        bnd.render.text(mut px, t.title, 68, 60, bnd.render.DIM)
+        for i in 0..t.missions.len() {
+            let y = 84 + i.to_i64() * 26
+            bnd.render.text(mut px, t.missions[i].text, 68, y, bnd.render.INK)
+            bnd.render.text(mut px, "${t.missions[i].pay} ${pick(l, "monedas de oro", "gold coins")}", 80, y + 11, bnd.render.GOLD)
+        }
+        bnd.render.text(mut px, pick(l, "TODAVÍA NO SE PUEDEN ACEPTAR", "THEY CANNOT BE ACCEPTED YET"), 68, 198, bnd.render.DIM)
+        bnd.render.text(mut px, pick(l, "ENTRAR: CERRAR", "ENTER: CLOSE"), 68, 214, bnd.render.GREY)
+        return
+    }
+    frame(mut px, 0, TOP, w, bnd.render.H.to_i64())
+    if t.face.len() == FW * FH { for y in 0..FH { for x in 0..FW { px[(y + 150) * bnd.render.W + x + 10] = t.face[y * FW + x] } } }
+    bnd.render.text(mut px, t.title, 128, TOP + 14, bnd.render.INK)
+    bnd.render.text(mut px, t.who, 128, TOP + 26, bnd.render.DIM)
+    let y = TOP + 44
+    let rows = wrap(t.pages[t.page], 55)
+    for i in 0..rows.len() { bnd.render.text(mut px, rows[i], 128, y + i.to_i64() * 12, bnd.render.INK) }
+    let last = t.page + 1 >= t.pages.len()
+    if last && t.topics.len() > 0 {
+        let top = TOP - 14 - t.topics.len().to_i64() * 13
+        frame(mut px, 318, top - 10, w, TOP)
+        for i in 0..t.topics.len() {
+            let hot = i == t.row
+            let ty = top + i.to_i64() * 13
+            bnd.render.text(mut px, topic_name(t.topics[i], t.kind, l), 342, ty, if hot { bnd.render.RED } else { bnd.render.INK })
+            if hot { bnd.render.disc(mut px, 333.0, ty.to_f64() + 3.0, 0.0, 2.3, bnd.render.RED) }
+        }
+    }
+    let hint = if !last { pick(l, "ENTRAR: SEGUIR", "ENTER: NEXT") } else if t.topics.len() > 0 { pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: SALIR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: LEAVE") } else { pick(l, "ENTRAR: DESPEDIRSE", "ENTER: SAY GOODBYE") }
+    bnd.render.text(mut px, hint, 128, 253, bnd.render.DIM)
+}

@@ -1,0 +1,260 @@
+/// El pueblo en marcha: andar, hablar, entrar y mirar el plano.
+namespace bnd
+
+/// Paso en curso. La posición guardada ya es la de llegada; el dibujo va detrás.
+@derive(Copy) struct Walk { on: bool, x: f64, y: f64, start: u64, len: u64, foot: u64 }
+
+fn Walk.still() -> Walk { Walk { on: false, x: 0.0, y: 0.0, start: 0, len: 1, foot: 0 } }
+
+/// Milisegundos que tarda un paso recto.
+const PACE: f64 = 165.0
+/// Duración de la presentación si no se pulsa nada.
+const INTRO: u64 = 6000
+
+/// Flechas pulsadas: derecha y abajo son positivas. También sirven W, A, S y D.
+fn arrows() -> (i64, i64) needs { Window } { (down(39, 68) - down(37, 65), down(40, 83) - down(38, 87)) }
+
+fn down(a: i32, b: i32) -> i64 needs { Window } { if Window.held(a) + Window.held(b) > 0 { 1 } else { 0 } }
+
+fn splash(mut px: [u32]) {
+    bnd.render.sky(mut px, 7)
+    // El logotipo lleva su propio fondo, sin estrellas entre las letras.
+    bnd.render.fill(mut px, 30, 50, 450, 190, bnd.render.NIGHT)
+    bnd.logo.draw(mut px, true, 40, 56)
+    for line in [("a Indie Game by DropDream", 212i64, bnd.render.INK), ("Look the repo on Github", 226i64, bnd.render.GREY), ("github.com/dropdream/Blood-n-Dragons", 244i64, bnd.render.DIM)] {
+        bnd.render.text(mut px, line.0, 240 - bnd.render.width(line.0) / 2, line.1, line.2)
+    }
+}
+
+/// Entra en el pueblo inicial. Falso si no hay mundo o personaje.
+fn App.visit(mut a: App) -> bool {
+    if a.save.hero.is_none() { return false }
+    if a.town.is_none() {
+        if a.game is .Some(g) {
+            let t = bnd.town.Town.new(g.world)
+            a.save.spot = .Some(t.arrive(a.save.spot))
+            a.town = .Some(move t)
+            a.stage = .None
+        } else { return false }
+    }
+    a.talk = .None
+    a.walk = Walk.still()
+    a.go(.Town, 0)
+    if a.stage.is_none() { a.task = .Arrive }
+    true
+}
+
+/// Avanza el tiempo. Verdadero si hay que volver a dibujar.
+fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
+    let before = a.clock
+    a.clock = now
+    if a.mode == Mode.Splash {
+        if a.walk.start == 0 { a.walk.start = now }
+        if now > a.walk.start + INTRO { a.go(.Main, 0); return true }
+        return false
+    }
+    if a.mode != Mode.Town || a.talk.is_some() || a.task != Task.None { return false }
+    let moved = a.walk.on
+    if now >= a.beat + 30 {
+        // Los paseantes se mueven a unas treinta imágenes por segundo.
+        a.beat = now
+        if a.town.clone() is .Some(old) && a.save.spot is .Some(s) {
+            let t = old
+            if t.stroll(now, s.x, s.y) { moved = true }
+            a.town = .Some(move t)
+        }
+    }
+    if a.walk.on && now < a.walk.start + a.walk.len { return now != before }
+    a.walk.on = false
+    if right != 0 || down != 0 { return a.stride(now, right, down) || moved }
+    moved
+}
+
+fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
+    let .Some(s) = a.save.spot else { return false }
+    // De la pantalla al terreno, según el lado desde el que se mira.
+    let (sx, sy) = bnd.town.heading(right, down)
+    let (dx, dy) = match a.spin { 0 => (sx, sy), 1 => (-sy, sx), 2 => (-sx, -sy), _ => (sy, -sx) }
+    let face = bnd.town.facing(dx, dy)
+    let next: Option<(u64, u64)> = .None
+    let out = false
+    if a.town is .Some(t) {
+        next = t.walk(s.x, s.y, dx, dy)
+        out = bnd.town.leaves(s.x, s.y, dx, dy)
+    }
+    if out { a.go(.Map, 0); return true }
+    let turned = s.face != face
+    a.save.spot = .Some(bnd.town.Spot { face, ..s })
+    if next is .Some(q) {
+        let slant = q.0 != s.x && q.1 != s.y
+        a.save.spot = .Some(bnd.town.Spot { x: q.0, y: q.1, face })
+        a.walk = Walk { on: true, x: s.x.to_f64(), y: s.y.to_f64(), start: now, len: (PACE * (if slant { 1.414 } else { 1.0 })).to_u64(), foot: 1 - a.walk.foot }
+        a.unsaved = true
+        a.note = ""
+        return true
+    }
+    turned
+}
+
+/// Lo que hay delante: un vecino o una puerta. El primer valor dice si es una puerta.
+fn App.ahead(a: App) -> Option<(bool, u64)> {
+    let .Some(s) = a.save.spot else { return .None }
+    if a.town is .Some(t) {
+        if t.near(s.x, s.y, s.face) is .Some(i) { return .Some((false, i)) }
+        if t.door(s.x, s.y) is .Some(i) { return .Some((true, i)) }
+    }
+    .None
+}
+
+fn App.meet(mut a: App) {
+    let .Some(found) = a.ahead() else { return }
+    let .Some(s) = a.save.spot else { return }
+    let .Some(hero) = a.save.hero.clone() else { return }
+    let (door, i) = found
+    if a.game is .Some(g) {
+        if a.town is .Some(old) {
+            let t = old.clone()
+            let talk = if door { bnd.talk.indoors(g.world, t.houses[i], hero, a.options.lang) } else { bnd.talk.street(g.world, t.people[i], hero, a.options.lang) }
+            talk.face = bnd.talk.portrait(if door { t.houses[i].keeper.hero.clone() } else { t.people[i].hero.clone() })
+            a.talk = .Some(move talk)
+            if !door {
+                // Quien habla se vuelve hacia el jugador.
+                let n = t.people[i]
+                t.people[i].face = bnd.town.facing(s.x.to_i64() - n.x.to_i64(), s.y.to_i64() - n.y.to_i64())
+                a.town = .Some(move t)
+            }
+        }
+    }
+}
+
+/// Gira la cámara `q` cuartos de vuelta.
+fn App.orbit(mut a: App, q: u64) {
+    a.spin = (a.spin + q) % 4
+    if a.stage is .Some(s) && !s.ready(a.spin) { a.task = .Arrive }
+}
+
+fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
+    if a.talk.is_some() {
+        let .Some(t) = a.talk.clone() else { return }
+        let end = t.press(key)
+        a.talk = if end { .None } else { .Some(move t) }
+        return
+    }
+    a.note = ""
+    let action: u64 = bnd.options.ACTIONS
+    for i in 0..bnd.options.ACTIONS { if a.options.keys[i] == key.to_u64() { action = i } }
+    if key == 27 { a.go(.Main, 0) }
+    else if key == 13 { a.meet() }
+    else if action == 3 { a.go(.Card, 0) }
+    else if action == 4 { a.keep() }
+    else if action == 7 { a.go(.Map, 0) }
+    else if action == 8 { a.go(.Plan, 0) }
+    else if action > 8 && action < bnd.options.ACTIONS { a.orbit(if action == 9 { 1 } else { 3 }) }
+    else if key == 32 { a.meet() }
+}
+
+/// Color de un edificio en el plano: los gremios llevan el de su estandarte.
+fn tint(k: bnd.arch.Kind) -> u32 {
+    match k { .Mercenaries => bnd.render.RED, .Merchants => bnd.render.GOLD, .Adventurers | .Watch => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
+}
+
+/// Plano con la misma orientación que el pueblo. Cada casilla mide `k` puntos de alto y el doble de ancho; `cx` es el eje.
+fn plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, cx: i64, y0: i64, k: f64) {
+    let n = bnd.town.N.to_f64()
+    let half = (n * k).to_i64()
+    for j in 0i64..half {
+        for i in -half..half {
+            let u = (j.to_f64() + 0.5) / (k * 0.5)
+            let v = (i.to_f64() + 0.5) / k
+            let (vx, vy) = ((u + v) * 0.5, (u - v) * 0.5)
+            let (x, y) = bnd.mesh.turn(vx, vy, n, 4 - spin)
+            if x >= 0.0 && y >= 0.0 && x < n && y < n {
+                let (gx, gy) = (x.to_u64(), y.to_u64())
+                let even = (i + j) % 2 == 0
+                let color = match t.soil[gy * bnd.town.N + gx] {
+                    .Grass => if i % 4 == 0 && j % 2 == 0 { bnd.render.DIM } else { bnd.render.NIGHT },
+                    .Field => if j % 2 == 0 { bnd.render.DIM } else { bnd.render.NIGHT },
+                    _ => if even { bnd.render.GREY } else { bnd.render.DIM },
+                }
+                for h in t.houses {
+                    let (w, d) = if t.swap { (h.d, h.w) } else { (h.w, h.d) }
+                    if gx >= h.x && gy >= h.y && gx < h.x + w && gy < h.y + d { color = tint(h.kind) }
+                }
+                bnd.render.put(mut px, cx + i, y0 + j, color)
+            }
+        }
+    }
+    let (vx, vy) = bnd.mesh.turn(s.x.to_f64() + 0.5, s.y.to_f64() + 0.5, n, spin)
+    let (sx, sy) = ((vx - vy) * k, (vx + vy) * k * 0.5)
+    bnd.render.disc(mut px, cx.to_f64() + sx, y0.to_f64() + sy, 0.0, 3.4, bnd.render.NIGHT)
+    bnd.render.disc(mut px, cx.to_f64() + sx, y0.to_f64() + sy, 0.0, 2.3, bnd.render.GREEN)
+}
+
+fn App.show_town(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    let .Some(s) = a.save.spot else { return }
+    if a.game is .Some(g) && a.town is .Some(t) {
+        let name = g.world.settlements[g.world.start].name
+        if a.mode == Mode.Plan { full_plan(mut px, t, a.spin, s, name, a.options); return }
+        if a.stage is .Some(stage) && stage.ready(a.spin) {
+            let part: f64 = if a.walk.on { std.num.min((a.clock - a.walk.start).to_f64() / a.walk.len.to_f64(), 1.0) } else { 1.0 }
+            let (x, y): (f64, f64) = if a.walk.on { (a.walk.x + (s.x.to_f64() - a.walk.x) * part, a.walk.y + (s.y.to_f64() - a.walk.y) * part) } else { (s.x.to_f64(), s.y.to_f64()) }
+            stage.show(mut px, t, a.spin, a.clock, x, y, s.face, if a.walk.on && part > 0.15 && part < 0.85 { 1 + a.walk.foot } else { 0 })
+        } else {
+            bnd.render.sky(mut px, 7)
+            bnd.render.text(mut px, name, 240 - bnd.render.width(name) / 2, 120, bnd.render.INK)
+            bnd.render.text(mut px, l.t("LLEGANDO AL PUEBLO..."), 240 - bnd.render.width(l.t("LLEGANDO AL PUEBLO...")) / 2, 138, bnd.render.GREY)
+            return
+        }
+        if a.talk is .Some(talk) { talk.show(mut px, l); return }
+        // Miniatura arriba a la izquierda.
+        bnd.render.fill(mut px, 4, 4, 88, 60, bnd.render.NIGHT)
+        plan(mut px, t, a.spin, s, 46, 7, 1.0)
+        bnd.render.text(mut px, name, 8, 48, bnd.render.INK)
+        bnd.render.fill(mut px, 84, 44, 12 + bnd.render.width(name), 60, bnd.render.NIGHT)
+        bnd.render.text(mut px, name, 8, 48, bnd.render.INK)
+        let note = l.t(a.note)
+        if note.len() > 0 {
+            bnd.render.fill(mut px, 468 - bnd.render.width(note), 6, 476, 22, bnd.render.NIGHT)
+            bnd.render.text(mut px, note, 472 - bnd.render.width(note), 11, bnd.render.RED)
+        }
+        if a.ahead() is .Some(found) && !a.walk.on {
+            let what = if found.0 { bnd.talk.house_name(t.houses[found.1].kind, l) } else { "${l.t("HABLAR CON")} ${t.people[found.1].hero.name}" }
+            let tip = "${l.t("ENTRAR")}: $what"
+            let wide = bnd.render.width(tip)
+            bnd.render.fill(mut px, 232 - wide / 2, 226, 248 + wide / 2, 243, bnd.render.NIGHT)
+            bnd.render.text(mut px, tip, 240 - wide / 2, 231, bnd.render.INK)
+        }
+        bnd.render.fill(mut px, 0, 254, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
+        let k = a.options.keys
+        bnd.render.text(mut px, "${l.t("FLECHAS: ANDAR")}   ${bnd.options.key_name(k[8], l)}: ${l.t("PLANO")}   ${bnd.options.key_name(k[7], l)}: ${l.t("MAPA")}   ${bnd.options.key_name(k[9], l)}/${bnd.options.key_name(k[10], l)}: ${l.t("GIRAR")}   ${bnd.options.key_name(k[3], l)}: ${l.t("FICHA")}   ${bnd.options.key_name(k[4], l)}: ${l.t("GUARDAR")}", 8, 259, bnd.render.GREY)
+    }
+}
+
+fn full_plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, name: str, o: bnd.options.Options) {
+    let l = o.lang
+    bnd.render.fill(mut px, 0, 0, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
+    bnd.render.text(mut px, l.t("PLANO DEL PUEBLO"), 14, 12, bnd.render.DIM)
+    bnd.render.text(mut px, name, 14, 25, bnd.render.INK)
+    plan(mut px, t, spin, s, 236, 34, 5.5)
+    // Cada edificio público lleva un número; la lista está debajo del plano, a los lados.
+    let n: u64 = 0
+    for h in t.houses {
+        if h.kind != bnd.arch.Kind.House {
+            n += 1
+            let (w, d) = if t.swap { (h.d, h.w) } else { (h.w, h.d) }
+            let x = h.x.to_f64() + w.to_f64() * 0.5
+            let y = h.y.to_f64() + d.to_f64() * 0.5
+            let (x, y) = bnd.mesh.turn(x, y, bnd.town.N.to_f64(), spin)
+            let (px0, py0) = (236 + ((x - y) * 5.5).to_i64(), 34 + ((x + y) * 2.75).to_i64())
+            bnd.render.fill(mut px, px0 - 5, py0 - 5, px0 + 6, py0 + 6, bnd.render.NIGHT)
+            bnd.render.text(mut px, "$n", px0 - 2, py0 - 3, tint(h.kind))
+            let label = "$n ${bnd.talk.house_name(h.kind, l)}"
+            let (lx, ly): (i64, i64) = if n <= 5 { (14, 196 + n.to_i64() * 12) } else { (466 - bnd.render.width(label), 208 + (n.to_i64() - 5) * 12) }
+            bnd.render.fill(mut px, lx - 2, ly - 2, lx + bnd.render.width(label) + 2, ly + 9, bnd.render.NIGHT)
+            bnd.render.text(mut px, label, lx, ly, tint(h.kind))
+        }
+    }
+    bnd.render.disc(mut px, 420.0, 15.0, 0.0, 2.3, bnd.render.GREEN)
+    bnd.render.text(mut px, l.t("TÚ"), 428, 12, bnd.render.INK)
+}

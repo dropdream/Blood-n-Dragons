@@ -10,7 +10,10 @@ fn start(mut a: App) needs { std.sys.Fs } {
     a.work()
     assert a.mode == Mode.Build
     keys(mut a, [13, 13, 13, 13, 65536 + 65, 13, 13])
-    assert a.mode == Mode.Map
+    // La partida empieza en el pueblo.
+    assert a.mode == Mode.Town
+    assert a.task == Task.Arrive
+    a.task = .None
 }
 
 test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
@@ -32,7 +35,8 @@ test "del menú a una partida nueva, guardar, volver a abrirla y borrarla" {
         keys(mut b, [13])
         assert b.task == Task.Open(1)
         b.work()
-        assert b.mode == Mode.Map
+        assert b.mode == Mode.Town
+        b.task = .None
         assert b.save == a.save
         // Borrar pide la tecla dos veces.
         keys(mut b, [27, 40, 40, 13, 46])
@@ -86,6 +90,9 @@ test "las opciones se cambian y se conservan" {
         assert !a.capture
         assert a.options.keys[0] == 66
         assert bnd.options.load() == a.options
+        // Un archivo con las siete teclas de antes gana las dos nuevas.
+        std.sys.write_text("opciones.json", "{\"lang\":\"En\",\"scale\":3,\"full\":true,\"keys\":[66,65,73,80,71,90,88]}")?
+        assert bnd.options.load() == a.options
         std.sys.write_text("opciones.json", "{}")?
         assert bnd.options.load() == bnd.options.Options.standard()
     }
@@ -99,12 +106,81 @@ test "todas las pantallas se dibujan en los dos idiomas" {
         let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
         for lang in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
             a.options.lang = lang
-            for m in [Mode.Main, Mode.New, Mode.Saves, Mode.Options, Mode.Window, Mode.Sound, Mode.Lang, Mode.Keys, Mode.Credits, Mode.Setup, Mode.Map, Mode.Card] {
+            for m in [Mode.Main, Mode.New, Mode.Saves, Mode.Options, Mode.Window, Mode.Sound, Mode.Lang, Mode.Keys, Mode.Credits, Mode.Setup, Mode.Map, Mode.Card, Mode.Town, Mode.Plan, Mode.Splash] {
                 a.go(m, 0)
                 a.show(mut px)
             }
             a.go(.Build, 0)
             for step in 0u64..6 { a.build.step = step; a.show(mut px) }
         }
+    }
+}
+
+test "andar por el pueblo, salir al mapa y volver" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        let .Some(from) = a.save.spot else { assert false; return }
+        // Hacia arriba en la pantalla: una casilla en diagonal.
+        assert a.tick(1000, 0, -1)
+        let .Some(to) = a.save.spot else { assert false; return }
+        assert to.x + to.y + 2 == from.x + from.y
+        // Hasta que no termina el paso no empieza otro.
+        let _ = a.tick(1050, 0, -1)
+        assert a.save.spot == Option.Some(to)
+        let _ = a.tick(1400, 0, 1)
+        assert a.save.spot == Option.Some(bnd.town.Spot { face: 0, ..from })
+        // Hacia abajo se acaba el pueblo.
+        let now: u64 = 2000
+        while a.mode == Mode.Town && now < 20000 { let _ = a.tick(now, 0, 1); now += 300 }
+        assert a.mode == Mode.Map
+        keys(mut a, [13])
+        assert a.mode == Mode.Town
+        keys(mut a, [27])
+        assert a.mode == Mode.Main
+        keys(mut a, [13])
+        assert a.mode == Mode.Town
+        keys(mut a, [76])
+        assert a.mode == Mode.Plan
+        keys(mut a, [27])
+        // Con la cámara al otro lado, la flecha de arriba lleva al lado contrario.
+        keys(mut a, [81, 81])
+        assert a.spin == 2
+        let .Some(s) = a.save.spot else { assert false; return }
+        a.task = .None
+        let _ = a.tick(now + 1000, 0, -1)
+        assert a.mode == Mode.Map || a.save.spot == Option.Some(bnd.town.Spot { x: s.x + 1, y: s.y + 1, face: 0 })
+        a.go(.Town, 0)
+        keys(mut a, [77])
+        assert a.mode == Mode.Map
+    }
+}
+
+test "el escenario del pueblo se dibuja y se puede hablar en él" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        a.task = .Arrive
+        a.work()
+        assert a.stage.is_some()
+        // Otra vista se dibuja la primera vez que hace falta.
+        keys(mut a, [69])
+        assert a.task == Task.Arrive
+        a.work()
+        a.task = .None
+        keys(mut a, [81])
+        assert a.task == Task.None
+        // El guardia espera junto a la entrada.
+        if a.town is .Some(t) {
+            let n = t.people[0]
+            a.save.spot = .Some(bnd.town.Spot { x: n.x, y: n.y + 1, face: 3 })
+        }
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        a.show(mut px)
+        keys(mut a, [13])
+        assert a.talk.is_some()
+        a.show(mut px)
+        keys(mut a, [13, 13])
+        assert a.talk.is_none()
     }
 }

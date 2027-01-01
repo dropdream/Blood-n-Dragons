@@ -1,0 +1,47 @@
+namespace bnd.talk
+
+/// Recorre todas las respuestas y comprueba que el texto cabe en el cuadro.
+fn fits(t: Talk) -> bool {
+    for list in [t.pages.clone(), t.desk.clone(), t.about.clone()] {
+        for s in list {
+            let rows = wrap(s, 55)
+            if rows.len() > 5 { return false }
+            for r in rows { if bnd.render.width(r) > 55 * 6 { return false } }
+        }
+    }
+    true
+}
+
+test "las conversaciones caben y los gremios tienen tablón y mesón" {
+    let w = bnd.world.World.new(bnd.world.Setup { seed: 9, continents: 1, min_nations: 1, max_nations: 1 })
+    let town = bnd.town.Town.new(w)
+    let hero = bnd.hero.Hero { name: "MAXIMILIANA SOLR", ..bnd.hero.Hero.new() }
+    for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+        for n in town.people { assert fits(street(w, n, hero, l)) }
+        for h in town.houses {
+            let t = indoors(w, h, hero, l)
+            assert fits(t)
+            if guild(h.kind) {
+                assert t.topics == [Topic.Board, Topic.Desk, Topic.About, Topic.Leave]
+                assert t.missions.len() == 4
+                for i in 0u64..4 { for j in 0..i { assert t.missions[i].text != t.missions[j].text } }
+                // Abrir el tablón, cerrarlo y pasar las páginas del mesón.
+                assert !t.press(13)
+                assert t.board
+                assert !t.press(27)
+                assert !t.board
+                assert !t.press(40)
+                assert !t.press(13)
+                assert t.page == 0 && t.pages == t.desk
+                assert t.press(27)
+            }
+        }
+    }
+}
+
+test "las afinidades orientan, no prohíben" {
+    let h = bnd.hero.Hero.new()
+    assert suits(h, .Mercenaries)
+    assert suits(h, .Merchants)
+    assert !suits(h, .Adventurers)
+}

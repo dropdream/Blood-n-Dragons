@@ -1,0 +1,616 @@
+/// Obras del pueblo. Cada una se modela con la fachada hacia `y` creciente y la esquina del fondo en el origen.
+/// Referencias: casas de entramado inglesas, iglesias de madera noruegas, casas de adobe persas y salas de la dinastía Song.
+namespace bnd.arch
+
+@derive(Copy, Eq, Show) pub enum Kind { House, Hall, Inn, Temple, Smith, Shop, Adventurers, Mercenaries, Merchants, Watch }
+
+const INK: u32 = bnd.render.INK
+fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
+fn mat(k: bnd.mesh.Kind, tone: f64) -> bnd.mesh.Mat { bnd.mesh.mat(k, tone) }
+
+/// Caja: cuatro costados y tapa.
+fn block(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, side: bnd.mesh.Mat, top: bnd.mesh.Mat) {
+    c.face(p(x0, y1, z0), p(x1, y1, z0), p(x0, y1, z1), side)
+    c.face(p(x1, y1, z0), p(x1, y0, z0), p(x1, y1, z1), side)
+    c.face(p(x1, y0, z0), p(x0, y0, z0), p(x1, y0, z1), side)
+    c.face(p(x0, y0, z0), p(x0, y1, z0), p(x0, y0, z1), side)
+    c.face(p(x0, y1, z1), p(x1, y1, z1), p(x0, y0, z1), bnd.mesh.Mat { open: true, ..top })
+    c.raise(x0, y0, x1, y1, z1)
+}
+
+fn solid(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, tone: f64) {
+    block(mut c, x0, y0, z0, x1, y1, z1, mat(.Plain, tone), mat(.Plain, tone))
+}
+
+/// Forma de un tejado. `hip`: fracción de la altura con faldón lateral; `inset`: lo que entra la cumbrera;
+/// `sag`: curva cóncava (negativa, abombada); `lift`: punta levantada de las esquinas.
+@derive(Copy) struct Roof { hip: f64, inset: f64, sag: f64, lift: f64, thick: f64 }
+
+const GABLE: Roof = Roof { hip: 0.0, inset: 0.0, sag: 0.0, lift: 0.0, thick: 0.10 }
+
+/// Medidas de un tejado concreto: centro, base, semianchos y altura.
+@derive(Copy) struct Slope { cx: f64, cy: f64, z: f64, hw: f64, hd: f64, high: f64, turn: bool, r: Roof }
+
+fn Slope.at(g: Slope, a: f64, b: f64, h: f64) -> bnd.mesh.P { if g.turn { p(g.cx + b, g.cy + a, g.z + h) } else { p(g.cx + a, g.cy + b, g.z + h) } }
+/// Semiancho de la cumbrera a la fracción `t` de la vertiente.
+fn Slope.half(g: Slope, t: f64) -> f64 { if g.r.hip > 0.0 && t < g.r.hip { g.hw - g.r.inset * t / g.r.hip } else { g.hw - g.r.inset } }
+/// Altura a la fracción `t`; `s` va de -1 a 1 a lo largo del alero.
+fn Slope.up(g: Slope, s: f64, t: f64) -> f64 {
+    let s2 = s * s
+    g.high * (t * (1.0 - g.r.sag) + t * t * g.r.sag) + g.r.lift * s2 * s2 * s2 * (1.0 - t) * (1.0 - t)
+}
+
+/// Tejado a partir del rectángulo de los aleros. La cumbrera sigue a `x`, o a `y` si `turn`.
+fn roof(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, high: f64, r: Roof, turn: bool, skin: bnd.mesh.Mat, gable: bnd.mesh.Mat) {
+    let cx = (x0 + x1) * 0.5
+    let cy = (y0 + y1) * 0.5
+    let hw = (if turn { y1 - y0 } else { x1 - x0 }) * 0.5
+    let hd = (if turn { x1 - x0 } else { y1 - y0 }) * 0.5
+    let g = Slope { cx, cy, z, hw, hd, high, turn, r }
+    let m = bnd.mesh.Mat { open: true, ..skin }
+    let long = std.f64.sqrt(hd * hd + high * high)
+    let n = if r.lift > 0.0 { 10u64 } else { 1u64 }
+    let k = if r.sag != 0.0 || r.hip > 0.0 { 8u64 } else { 1u64 }
+    for side in [-1.0f64, 1.0f64] {
+        for i in 0..n {
+            let a = i.to_f64() / n.to_f64() * 2.0 - 1.0
+            let b = (i + 1).to_f64() / n.to_f64() * 2.0 - 1.0
+            for j in 0..k {
+                let t = j.to_f64() / k.to_f64()
+                let q = (j + 1).to_f64() / k.to_f64()
+                c.patch(g.at(a * g.half(t), side * hd * (1.0 - t), g.up(a, t)), g.at(b * g.half(t), side * hd * (1.0 - t), g.up(b, t))
+                    g.at(b * g.half(q), side * hd * (1.0 - q), g.up(b, q)), g.at(a * g.half(q), side * hd * (1.0 - q), g.up(a, q))
+                    a * hw, b * hw, t * long, q * long, m)
+                if q <= r.hip + 0.01 {
+                    c.patch(g.at(side * g.half(t), a * hd * (1.0 - t), g.up(a, t)), g.at(side * g.half(t), b * hd * (1.0 - t), g.up(b, t))
+                        g.at(side * g.half(q), b * hd * (1.0 - q), g.up(b, q)), g.at(side * g.half(q), a * hd * (1.0 - q), g.up(a, q))
+                        a * hd, b * hd, t * long, q * long, m)
+                }
+            }
+            // Canto del alero.
+            let edge = bnd.mesh.Mat { open: true, ..mat(.Plain, 0.9 * skin.tone) }
+            c.patch(g.at(a * hw, side * hd, g.up(a, 0.0) - r.thick), g.at(b * hw, side * hd, g.up(b, 0.0) - r.thick), g.at(b * hw, side * hd, g.up(b, 0.0)), g.at(a * hw, side * hd, g.up(a, 0.0)), 0.0, 1.0, 0.0, 1.0, edge)
+            if r.hip > 0.0 { c.patch(g.at(side * hw, a * hd, g.up(a, 0.0) - r.thick), g.at(side * hw, b * hd, g.up(b, 0.0) - r.thick), g.at(side * hw, b * hd, g.up(b, 0.0)), g.at(side * hw, a * hd, g.up(a, 0.0)), 0.0, 1.0, 0.0, 1.0, edge) }
+        }
+        // Piñón, algo metido bajo el vuelo del tejado.
+        let e = g.half(1.0) - 0.14
+        let base = std.num.max(r.hip, 0.0)
+        for j in 0..k {
+            let t = j.to_f64() / k.to_f64()
+            let q = (j + 1).to_f64() / k.to_f64()
+            if t >= base - 0.01 {
+                let (w0, w1) = (hd * (1.0 - t), hd * (1.0 - q))
+                c.patch(g.at(side * e, -w0, g.up(0.0, t)), g.at(side * e, w0, g.up(0.0, t)), g.at(side * e, w1, g.up(0.0, q)), g.at(side * e, -w1, g.up(0.0, q)), 0.0, w0 * 2.0, t * high, q * high, gable)
+                // Tabla del borde del piñón.
+                for s in [-1.0f64, 1.0f64] {
+                    c.patch(g.at(side * g.half(1.0), s * w0, g.up(0.0, t) - 0.16), g.at(side * g.half(1.0), s * w1, g.up(0.0, q) - 0.16), g.at(side * g.half(1.0), s * w1, g.up(0.0, q)), g.at(side * g.half(1.0), s * w0, g.up(0.0, t)), 0.0, 1.0, 0.0, 1.0, mat(.Plain, 1.5))
+                }
+            }
+        }
+    }
+    for i in 0u64..4 {
+        let t = i.to_f64() / 4.0
+        let (a, b) = (hw - 0.3, hd * (1.0 - t) - 0.3)
+        if b > 0.0 { if turn { c.raise(cx - b, cy - a, cx + b, cy + a, z + high * (t + 0.15)) } else { c.raise(cx - a, cy - b, cx + a, cy + b, z + high * (t + 0.15)) } }
+    }
+}
+
+/// Cumbrera con remates en los extremos.
+fn ridge(mut c: bnd.mesh.Canvas, x0: f64, x1: f64, y: f64, z: f64, tone: f64) {
+    block(mut c, x0, y - 0.09, z - 0.05, x1, y + 0.09, z + 0.14, mat(.Plain, tone), mat(.Plain, tone))
+}
+
+/// Pieza plana sobre la fachada, a la altura `y`.
+fn front(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, w: f64, h: f64, m: bnd.mesh.Mat) {
+    c.face(p(x, y + 0.03, z), p(x + w, y + 0.03, z), p(x, y + 0.03, z + h), bnd.mesh.Mat { open: true, ..m })
+}
+
+/// Pieza plana sobre el costado derecho, en `x`; `y` es su extremo cercano.
+fn flank(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, w: f64, h: f64, m: bnd.mesh.Mat) {
+    c.face(p(x + 0.03, y, z), p(x + 0.03, y - w, z), p(x + 0.03, y, z + h), bnd.mesh.Mat { open: true, ..m })
+}
+
+/// Ventanas de la pared del fondo y del costado izquierdo, que se ven al girar la cámara.
+fn behind(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, m: bnd.mesh.Mat) {
+    let own = bnd.mesh.Mat { open: true, ..m }
+    for t in [0.25f64, 0.68f64] {
+        let x = x0 + (x1 - x0) * t
+        c.face(p(x + 0.6, y0 - 0.03, z), p(x, y0 - 0.03, z), p(x + 0.6, y0 - 0.03, z + 0.7), own)
+    }
+    let y = (y0 + y1) * 0.5
+    c.face(p(x0 - 0.03, y - 0.3, z), p(x0 - 0.03, y + 0.3, z), p(x0 - 0.03, y - 0.3, z + 0.7), own)
+}
+
+/// Casa de la guardia: cuartito y torre de vigía, con los materiales de cada cultura.
+fn watch(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, w: f64, d: f64) {
+    let (wall, cover): (bnd.mesh.Mat, bnd.mesh.Mat) = match culture {
+        .Classic => (mat(.Stone, 1.05), mat(.Tile, 1.0)), .North => (mat(.Log, 1.25), mat(.Shingle, 1.15))
+        .Levant => (mat(.Mud, 1.0), mat(.Mud, 0.85)), .China => (mat(.Brick, 1.05), mat(.Tube, 1.15))
+    }
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.25, w - 0.3, 0.2, d - 0.5)
+    let m = x0 + 2.2
+    block(mut c, x0, y0 + 0.4, 0.0, m, y1 - 0.2, 2.1, wall, mat(.Plain, 0.5))
+    behind(mut c, x0, y0 + 0.4, m, y1 - 0.2, 0.85, mat(.Window, 1.1))
+    front(mut c, x0 + 0.55, y1 - 0.2, 0.85, 0.65, 0.65, mat(.Window, 1.1))
+    c.group += 1
+    if culture == bnd.world.Culture.Levant { parapet(mut c, x0, y0 + 0.4, m, y1 - 0.2, 2.1, true) }
+    else { roof(mut c, x0 - 0.3, y0 + 0.1, m + 0.1, y1 + 0.15, 2.05, 1.6, GABLE, false, cover, wall) }
+    // Torre.
+    c.group += 1
+    let (ty0, ty1) = (y1 - 2.2, y1)
+    block(mut c, m, ty0, 0.0, x1, ty1, 4.6, wall, mat(.Plain, 0.6))
+    let mid = (m + x1) * 0.5
+    front(mut c, mid - 0.5, ty1, 0.0, 1.0, 1.8, mat(if culture == bnd.world.Culture.Levant { .PointArch } else { .RoundArch }, 1.25))
+    front(mut c, mid - 0.2, ty1, 3.3, 0.4, 0.8, mat(.Window, 1.1))
+    flank(mut c, x1, (ty0 + ty1) * 0.5 + 0.2, 2.9, 0.4, 0.8, mat(.Window, 1.4))
+    behind(mut c, m, ty0, x1, ty1, 3.3, mat(.Window, 1.1))
+    c.group += 1
+    match culture {
+        .Classic | .Levant => {
+            block(mut c, m - 0.15, ty0 - 0.15, 4.6, x1 + 0.15, ty1 + 0.15, 4.85, wall, mat(.Plain, 0.55))
+            parapet(mut c, m - 0.15, ty0 - 0.15, x1 + 0.15, ty1 + 0.15, 4.85, true)
+        },
+        _ => {
+            // Garita abierta bajo el tejado.
+            for x in [m + 0.05, x1 - 0.2] { for y in [ty0 + 0.05, ty1 - 0.2] { solid(mut c, x, y, 4.6, x + 0.15, y + 0.15, 5.7, 1.0) } }
+            block(mut c, m, ty0, 4.6, x1, ty1, 4.95, mat(.Stave, 1.3), mat(.Plain, 0.4))
+            if culture == bnd.world.Culture.China { sweep(mut c, m - 0.6, ty0 - 0.6, x1 + 0.6, ty1 + 0.6, 5.65, 1.5, 1.0, (x1 - m) * 0.5 + 0.6, 0.4, wall) }
+            else { c.group += 1; roof(mut c, m - 0.35, ty0 - 0.35, x1 + 0.35, ty1 + 0.35, 5.65, 2.0, Roof { hip: 1.0, inset: (x1 - m) * 0.5 + 0.35, ..GABLE }, false, cover, wall) }
+        },
+    }
+    sign(mut c, .Watch, m - 1.15, y1 + 0.1, 2.3)
+}
+
+/// Sombra que deja el alero sobre los muros.
+fn eave(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, h: f64) {
+    front(mut c, x0, y1 - 0.01, z - h, x1 - x0, h, mat(.Plain, 0.12))
+    flank(mut c, x1 - 0.01, y1, z - h, y1 - y0, h, mat(.Plain, 0.12))
+}
+
+fn smoke_stack(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, m: bnd.mesh.Mat) {
+    block(mut c, x, y, z - 1.4, x + 0.5, y + 0.5, z, m, mat(.Plain, 0.1))
+    block(mut c, x - 0.06, y - 0.06, z, x + 0.56, y + 0.56, z + 0.12, mat(.Plain, 0.9), mat(.Plain, 0.25))
+}
+
+/// Cartel con el emblema del oficio.
+fn sign(mut c: bnd.mesh.Canvas, k: Kind, x: f64, y: f64, z: f64) {
+    let (mark, ink): (u64, u32) = match k {
+        .Adventurers => (1, INK), .Mercenaries => (2, bnd.render.RED), .Merchants => (3, bnd.render.GOLD)
+        .Inn => (4, INK), .Smith => (5, INK), .Watch => (6, INK), _ => (0, INK)
+    }
+    if mark == 0 { return }
+    let guild = mark < 4 || mark == 6
+    let (w, h): (f64, f64) = if guild { (0.95, 1.75) } else { (0.8, 0.8) }
+    c.group += 1
+    solid(mut c, x - 0.1, y, z, x + w + 0.1, y + 0.06, z + 0.09, 0.9)
+    c.face(p(x, y + 0.08, z - h), p(x + w, y + 0.08, z - h), p(x, y + 0.08, z), bnd.mesh.Mat { ink, mark, open: true, ..mat(.Banner, 1.3) })
+}
+
+fn steps(mut c: bnd.mesh.Canvas, x0: f64, x1: f64, y: f64, high: f64) {
+    for i in 0u64..3 {
+        let k = (3 - i).to_f64()
+        block(mut c, x0, y - 0.1, 0.0, x1, y + k * 0.2, high * (i + 1).to_f64() / 3.0, mat(.Plain, 0.6), mat(.Plain, 1.0))
+    }
+}
+
+// --- Europa clásica: zócalo de piedra, entramado de madera en voladizo y tejado empinado.
+
+fn classic(mut c: bnd.mesh.Canvas, k: Kind, w: f64, d: f64, v: u64) {
+    if k == Kind.Temple { church(mut c, w, d); return }
+    if k == Kind.Smith { forge(mut c, w, d, mat(.Stone, 1.0), mat(.Shingle, 0.9), 1.5, GABLE); return }
+    let big = k != Kind.House
+    let cover = if big || v % 3 == 0 { mat(.Tile, 1.05) } else { mat(.Thatch, 1.15) }
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.25, w - 0.25, 0.2, d - 0.45)
+    let low = if big { 1.95 } else { 1.75 }
+    block(mut c, x0, y0, 0.0, x1, y1, low, mat(.Stone, 1.0), mat(.Plain, 0.2))
+    let tall = big || v % 2 == 0
+    let z = if tall { low + 1.6 } else { low }
+    let j = if tall { 0.22 } else { 0.0 }
+    if tall {
+        c.group += 1
+        block(mut c, x0, y0, low + 0.12, x1 + j, y1 + j, z, mat(.Timber, 1.05), mat(.Plain, 0.2))
+        solid(mut c, x0, y0, low, x1 + j, y1 + j, low + 0.13, 0.25)
+        eave(mut c, x0, y0, x1 + j, y1 + j, z, 0.14)
+        let n = if big { 3u64 } else { 2u64 }
+        for i in 0..n { front(mut c, x0 + (i.to_f64() + 0.5) * (x1 - x0) / n.to_f64() - 0.3, y1 + j, low + 0.5, 0.6, 0.75, mat(.Window, 1.1)) }
+        flank(mut c, x1 + j, (y0 + y1) * 0.5 + 0.3, low + 0.5, 0.6, 0.75, mat(.Window, 1.3))
+        behind(mut c, x0, y0, x1, y1, low + 0.5, mat(.Window, 1.2))
+    }
+    c.group += 1
+    let high = if k == Kind.Hall { 2.5 } else { 2.0 }
+    if !big && v % 4 == 0 { roof(mut c, x0 - 0.2, y0 - 0.2, x1 + j + 0.25, y1 + j + 0.35, z, 2.3, GABLE, true, cover, mat(.Timber, 1.05)) }
+    else { roof(mut c, x0 - 0.3, y0 - 0.3, x1 + j + 0.3, y1 + j + 0.35, z - 0.1, high, Roof { sag: if cover.kind == bnd.mesh.Kind.Thatch { -0.25 } else { 0.0 }, ..GABLE }, false, cover, mat(.Timber, 1.05)) }
+    c.group += 1
+    smoke_stack(mut c, x0 + 0.5, y0 + 0.5, z + high + 0.35, mat(.Stone, 1.0))
+    let m = (x0 + x1) * 0.5
+    let door = if big { m } else { x0 + (x1 - x0) * 0.66 }
+    front(mut c, door - 0.5, y1, 0.0, 1.0, 1.75, mat(.RoundArch, 1.25))
+    front(mut c, x0 + 0.35, y1, 0.75, 0.65, 0.65, mat(.Window, 1.0))
+    if big { front(mut c, x1 - 1.0, y1, 0.75, 0.65, 0.65, mat(.Window, 1.0)) }
+    flank(mut c, x1, y1 - 0.7, 0.75, 0.65, 0.65, mat(.Window, 1.3))
+    if k == Kind.Hall {
+        // Torre redonda de la casa del consejo.
+        c.group += 1
+        c.turned(p(x0 + 0.5, y1, 0.0), [(0.85, 0.0), (0.85, 4.3)], 20, mat(.Stone, 1.0))
+        c.turned(p(x0 + 0.5, y1, 4.25), [(1.1, 0.0), (0.55, 1.1), (0.0, 2.6)], 20, bnd.mesh.Mat { open: true, ..mat(.Shingle, 1.0) })
+        c.raise(x0 - 0.2, y1 - 0.7, x0 + 1.2, y1 + 0.7, 5.4)
+        front(mut c, x0 + 0.3, y1 + 0.85, 2.7, 0.4, 0.9, mat(.Window, 1.1))
+    }
+    sign(mut c, k, if k == Kind.Inn { x1 - 0.6 } else { door + 0.7 }, y1 + j + 0.05, if k == Kind.Inn { 1.9 } else { low + 1.55 })
+}
+
+/// Iglesia con torre a la izquierda, rosetón y ventanas ojivales.
+fn church(mut c: bnd.mesh.Canvas, w: f64, d: f64) {
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (1.5, w - 0.5, 0.1, d - 0.5)
+    block(mut c, x0, y0, 0.0, x1, y1, 3.0, mat(.Stone, 1.08), mat(.Plain, 0.2))
+    // Contrafuertes y ventanas del costado.
+    for i in 0u64..3 {
+        let y = y1 - 0.2 - i.to_f64() * (y1 - y0 - 0.5) / 2.0
+        block(mut c, x1, y - 0.35, 0.0, x1 + 0.35, y, 2.2, mat(.Stone, 1.15), mat(.Plain, 1.1))
+        if i < 2 { flank(mut c, x1, y - 0.6, 0.9, 0.75, 1.7, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.4) }) }
+    }
+    c.group += 1
+    roof(mut c, x0 - 0.2, y0 - 0.1, x1 + 0.25, y1 + 0.25, 2.95, 2.9, GABLE, true, mat(.Tile, 1.0), mat(.Stone, 1.08))
+    let m = (x0 + x1) * 0.5
+    front(mut c, m - 0.6, y1, 0.0, 1.2, 1.95, mat(.PointArch, 1.35))
+    front(mut c, m - 0.65, y1 + 0.02, 2.35, 1.3, 1.3, mat(.Rose, 1.2))
+    c.group += 1
+    block(mut c, 0.1, y1 - 1.35, 0.0, 1.6, y1 + 0.15, 5.4, mat(.Stone, 1.05), mat(.Plain, 0.2))
+    for z in [2.5f64, 3.9f64] {
+        front(mut c, 0.5, y1 + 0.15, z, 0.7, 1.15, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.3) })
+        flank(mut c, 1.6, y1 - 0.2, z, 0.7, 1.15, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.6) })
+    }
+    c.group += 1
+    roof(mut c, -0.05, y1 - 1.5, 1.75, y1 + 0.3, 5.4, 2.9, Roof { hip: 1.0, inset: 0.9, ..GABLE }, false, mat(.Shingle, 1.0), mat(.Plain, 1.0))
+    solid(mut c, 0.81, y1 - 0.64, 8.2, 0.89, y1 - 0.56, 9.1, 1.4)
+    solid(mut c, 0.62, y1 - 0.64, 8.72, 1.08, y1 - 0.56, 8.82, 1.4)
+}
+
+/// Herrería: nave abierta con fragua y yunque.
+fn forge(mut c: bnd.mesh.Canvas, w: f64, d: f64, wall: bnd.mesh.Mat, cover: bnd.mesh.Mat, high: f64, r: Roof) {
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.3, w - 0.3, 0.2, d - 0.4)
+    let m = x0 + (x1 - x0) * 0.52
+    block(mut c, x0, y0, 0.0, x1, y0 + 0.3, 2.1, wall, mat(.Plain, 0.2))
+    block(mut c, x0, y0, 0.0, m, y1, 2.1, wall, mat(.Plain, 0.2))
+    c.group += 1
+    // Hogar con brasas: peligro, en rojo.
+    block(mut c, x1 - 1.0, y0 + 0.3, 0.0, x1 - 0.1, y0 + 1.1, 0.95, mat(.Stone, 1.1), mat(.Plain, 0.1))
+    c.face(p(x1 - 0.95, y0 + 1.0, 0.97), p(x1 - 0.15, y0 + 1.0, 0.97), p(x1 - 0.95, y0 + 0.4, 0.97), bnd.mesh.Mat { ink: bnd.render.RED, open: true, ..mat(.Ember, 1.0) })
+    block(mut c, m + 0.5, y1 - 0.9, 0.0, m + 0.8, y1 - 0.6, 0.5, mat(.Log, 1.0), mat(.Plain, 0.4))
+    solid(mut c, m + 0.3, y1 - 0.9, 0.5, m + 1.05, y1 - 0.6, 0.72, 1.3)
+    c.group += 1
+    for x in [m + 0.05, x1 - 0.2] { solid(mut c, x, y1 - 0.2, 0.0, x + 0.18, y1 - 0.02, 2.1, 0.9) }
+    eave(mut c, x0, y0, m, y1, 2.1, 0.14)
+    front(mut c, x0 + 0.3, y1, 0.0, 0.95, 1.7, mat(.Wood, 1.0))
+    c.group += 1
+    roof(mut c, x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.35, 2.05, high, r, false, cover, wall)
+    c.group += 1
+    smoke_stack(mut c, x1 - 0.8, y0 + 0.4, 2.1 + high + 0.5, mat(.Stone, 1.0))
+    sign(mut c, .Smith, x0 + 0.35, y1 + 0.05, 2.05)
+}
+
+// --- Norte de Europa: troncos y tablas, turba y tejuelas, cabezas de dragón.
+
+/// Tablas cruzadas sobre el piñón derecho, talladas como cabezas de dragón.
+fn horns(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, size: f64) {
+    c.group += 1
+    let m = bnd.mesh.Mat { open: true, ..mat(.Plain, 1.5) }
+    for s in [-1.0f64, 1.0f64] {
+        let list: Vec<(f64, f64, f64)> = [(-0.15, -0.2, 0.11), (0.18, 0.22, 0.10), (0.30, 0.55, 0.10), (0.52, 0.72, 0.12), (0.78, 0.62, 0.03)]
+        for i in 1..list.len() {
+            let a = list[i - 1]
+            let b = list[i]
+            c.patch(p(x, y + s * a.0 * size, z + (a.1 - a.2) * size), p(x, y + s * b.0 * size, z + (b.1 - b.2) * size), p(x, y + s * b.0 * size, z + (b.1 + b.2) * size), p(x, y + s * a.0 * size, z + (a.1 + a.2) * size), 0.0, 1.0, 0.0, 1.0, m)
+        }
+    }
+}
+
+fn north(mut c: bnd.mesh.Canvas, k: Kind, w: f64, d: f64, v: u64) {
+    if k == Kind.Temple { stave(mut c, w, d); return }
+    if k == Kind.Smith { forge(mut c, w, d, mat(.Log, 1.15), mat(.Turf, 1.0), 1.7, GABLE); return }
+    let big = k != Kind.House
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.25, w - 0.35, 0.2, d - 0.45)
+    if !big && v % 3 == 0 {
+        // Almacén elevado: planta alta más ancha que la baja.
+        for x in [0.6f64, w - 1.2] { for y in [0.5f64, d - 1.1] { c.turned(p(x + 0.2, y + 0.2, 0.0), [(0.16, 0.0), (0.12, 0.35), (0.26, 0.4), (0.26, 0.5)], 8, mat(.Plain, 0.9)) } }
+        block(mut c, 0.6, 0.5, 0.5, w - 0.7, d - 0.75, 1.9, mat(.Log, 1.2), mat(.Plain, 0.2))
+        c.group += 1
+        block(mut c, 0.3, 0.2, 1.9, w - 0.35, d - 0.4, 3.3, mat(.Stave, 1.2), mat(.Plain, 0.2))
+        eave(mut c, 0.3, 0.2, w - 0.35, d - 0.4, 3.3, 0.14)
+        front(mut c, w * 0.5 - 0.5, d - 0.75, 0.5, 0.9, 1.35, mat(.Wood, 1.1))
+        for x in [0.8f64, w - 1.5] { front(mut c, x, d - 0.4, 2.3, 0.6, 0.6, mat(.Window, 1.1)) }
+        steps(mut c, w * 0.5 - 0.6, w * 0.5 + 0.5, d - 0.75, 0.5)
+        c.group += 1
+        roof(mut c, 0.0, -0.1, w - 0.05, d - 0.05, 3.2, 1.9, GABLE, false, mat(.Turf, 1.05), mat(.Stave, 1.2))
+        horns(mut c, w - 0.03, (d - 0.15) * 0.5, 5.1, 0.7)
+        return
+    }
+    let low = if big { 1.9 } else { 1.45 }
+    let wall = if big { mat(.Stave, 1.25) } else { mat(.Log, 1.2) }
+    block(mut c, x0, y0, 0.0, x1, y1, 0.3, mat(.Stone, 1.0), mat(.Plain, 0.3))
+    block(mut c, x0 + 0.05, y0, 0.3, x1 - 0.05, y1 - 0.05, low, wall, mat(.Plain, 0.2))
+    eave(mut c, x0, y0, x1, y1, low, 0.14)
+    behind(mut c, x0 + 0.05, y0, x1, y1, 0.65, mat(.Window, 1.2))
+    c.group += 1
+    let high = if big { 3.0 } else { 2.3 }
+    roof(mut c, x0 - 0.3, y0 - 0.4, x1 + 0.35, y1 + 0.4, low - 0.15, high, Roof { sag: 0.12, thick: 0.16, ..GABLE }, false, if big { mat(.Shingle, 1.15) } else { mat(.Turf, 1.05) }, wall)
+    let mid = (y0 + y1) * 0.5
+    ridge(mut c, x0 - 0.3, x1 + 0.35, mid, low + high - 0.15, 1.2)
+    horns(mut c, x1 + 0.37, mid, low + high - 0.1, if big { 1.0 } else { 0.75 })
+    flank(mut c, x1 - 0.14, mid + 0.35, low + 0.3, 0.7, 0.8, mat(.Window, 1.5))
+    c.group += 1
+    // Porche con su propio tejadillo.
+    let m = (x0 + x1) * 0.5
+    let (px, pw): (f64, f64) = if big { (m - 0.9, 1.8) } else { (m - 0.7, 1.4) }
+    front(mut c, m - 0.5, y1, 0.0, 1.0, if big { 1.75 } else { 1.5 }, mat(.Wood, 1.15))
+    if big {
+        for x in [px + 0.05, px + pw - 0.2] { c.turned(p(x + 0.08, y1 + 0.42, 0.0), [(0.13, 0.0), (0.09, 0.3), (0.12, 1.0), (0.08, 1.5), (0.14, 1.9)], 8, mat(.Plain, 1.2)) }
+        c.group += 1
+        roof(mut c, px - 0.15, y1 - 1.2, px + pw + 0.15, y1 + 0.65, 1.9, 1.2, GABLE, true, mat(.Shingle, 1.15), mat(.Stave, 1.3))
+        for x in [x0 + 0.35, x1 - 0.95] { front(mut c, x, y1 - 0.02, 0.75, 0.6, 0.65, mat(.Window, 1.1)) }
+    } else { front(mut c, x0 + 0.35, y1, 0.65, 0.5, 0.5, mat(.Window, 1.1)) }
+    c.group += 1
+    smoke_stack(mut c, x0 + 0.7, y0 + 0.6, low + high + 0.2, mat(.Stone, 1.0))
+    if k == Kind.Hall { c.turned(p(x1 + 0.1, y1 + 0.35, 0.0), [(0.15, 0.0), (0.12, 3.0), (0.2, 3.1), (0.12, 3.5), (0.0, 3.7)], 10, mat(.Plain, 1.2)) }
+    sign(mut c, k, if k == Kind.Inn { x1 - 1.0 } else { m + 1.05 }, y1 + 0.42, if k == Kind.Inn { 1.75 } else { 1.95 })
+}
+
+/// Iglesia de madera: tejados escalonados de tejuela y remates de dragón.
+fn stave(mut c: bnd.mesh.Canvas, w: f64, d: f64) {
+    let tile = mat(.Shingle, 1.15)
+    let wall = mat(.Stave, 1.3)
+    let cx = w * 0.5
+    let cy = d * 0.5 - 0.1
+    block(mut c, 0.3, 0.1, 0.0, w - 0.3, d - 0.3, 0.3, mat(.Stone, 1.0), mat(.Plain, 0.5))
+    // Galería, nave, cuerpo alto y torrecilla.
+    let list: Vec<(f64, f64, f64, f64, f64)> = [(w * 0.5 - 0.5, d * 0.5 - 0.5, 0.3, 1.45, 1.0), (w * 0.5 - 1.1, d * 0.5 - 1.0, 2.2, 3.5, 1.5), (0.75, 0.75, 4.2, 5.4, 1.0)]
+    for i in 0..list.len() {
+        let (hw, hd, z0, z1, high) = list[i]
+        c.group += 1
+        block(mut c, cx - hw, cy - hd, z0, cx + hw, cy + hd, z1, wall, mat(.Plain, 0.2))
+        eave(mut c, cx - hw, cy - hd, cx + hw, cy + hd, z1, 0.14)
+        if i == 0 {
+            let n = 5u64
+            for j in 0..n { front(mut c, cx - hw + 0.15 + j.to_f64() * (hw * 2.0 - 0.3) / n.to_f64(), cy + hd, 0.65, (hw * 2.0 - 0.3) / n.to_f64() - 0.12, 0.75, bnd.mesh.Mat { mark: 1, ..mat(.RoundArch, 1.3) }) }
+            for j in 0u64..4 { flank(mut c, cx + hw, cy + hd - 0.15 - j.to_f64() * (hd * 2.0 - 0.3) / 4.0, 0.65, (hd * 2.0 - 0.3) / 4.0 - 0.12, 0.75, bnd.mesh.Mat { mark: 1, ..mat(.RoundArch, 1.6) }) }
+        }
+        else { front(mut c, cx - 0.2, cy + hd, z0 + 0.45, 0.4, 0.5, mat(.Window, 1.2)) }
+        c.group += 1
+        let e = 0.45
+        if i == 0 { roof(mut c, cx - hw - e, cy - hd - e, cx + hw + e, cy + hd + e, z1, high, Roof { hip: 1.0, inset: hd + e, sag: 0.1, ..GABLE }, false, tile, wall) }
+        else if i == 1 {
+            roof(mut c, cx - hw - e, cy - hd - e, cx + hw + e, cy + hd + e, z1, high, Roof { sag: 0.1, ..GABLE }, false, tile, wall)
+            horns(mut c, cx + hw + e + 0.02, cy, z1 + high, 0.9)
+        } else {
+            roof(mut c, cx - hw - 0.3, cy - hd - 0.3, cx + hw + 0.3, cy + hd + 0.3, z1, 2.6, Roof { hip: 1.0, inset: hw + 0.3, sag: 0.25, ..GABLE }, false, tile, wall)
+            solid(mut c, cx - 0.04, cy - 0.04, z1 + 2.5, cx + 0.04, cy + 0.04, z1 + 3.2, 1.4)
+        }
+    }
+    // Pórtico con piñón.
+    c.group += 1
+    let y = cy + d * 0.5 - 0.5
+    block(mut c, cx - 0.75, y - 0.2, 0.0, cx + 0.75, y + 0.35, 1.75, wall, mat(.Plain, 0.2))
+    front(mut c, cx - 0.5, y + 0.35, 0.0, 1.0, 1.7, mat(.RoundArch, 1.3))
+    c.group += 1
+    roof(mut c, cx - 1.0, y - 0.9, cx + 1.0, y + 0.6, 1.7, 1.35, GABLE, true, tile, wall)
+}
+
+// --- Oriente Medio: adobe, azotea con pretil, arcos apuntados, cúpulas y torres de viento.
+
+fn parapet(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, crenel: bool) {
+    let m = if crenel { bnd.mesh.Mat { open: true, ..mat(.Crenel, 1.0) } } else { mat(.Mud, 1.05) }
+    let h = if crenel { 0.5 } else { 0.32 }
+    c.face(p(x0, y1, z), p(x1, y1, z), p(x0, y1, z + h), m)
+    c.face(p(x1, y1, z), p(x1, y0, z), p(x1, y1, z + h), m)
+    // Cara interior del fondo, que se ve por encima de la azotea.
+    c.face(p(x0, y0 + 0.02, z), p(x1, y0 + 0.02, z), p(x0, y0 + 0.02, z + h), m)
+    c.face(p(x0 + 0.02, y1, z), p(x0 + 0.02, y0, z), p(x0 + 0.02, y1, z + h), m)
+}
+
+fn dome(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, r: f64, tip: f64) {
+    c.group += 1
+    let list: Vec<(f64, f64)> = [(r * 1.02, 0.0), (r * 1.02, r * 0.25)]
+    for i in 0u64..9 {
+        let t = i.to_f64() / 8.0
+        let a = t * 1.5708
+        list.push((r * std.f64.cos(a) * (1.0 + 0.10 * std.f64.sin(t * 3.14)), r * 0.25 + r * (1.0 * std.f64.sin(a) + tip * t * t * t * t)))
+    }
+    c.turned(p(x, y, z), list, 24, bnd.mesh.Mat { open: true, ..mat(.Mud, 1.0) })
+    let top = z + r * (1.25 + tip)
+    c.turned(p(x, y, top - 0.05), [(0.05, 0.0), (0.05, 0.3), (0.12, 0.4), (0.0, 0.6)], 8, mat(.Plain, 1.4))
+    c.raise(x - r * 0.8, y - r * 0.8, x + r * 0.8, y + r * 0.8, z + r)
+}
+
+/// Torre de viento: fuste y rejillas altas que atrapan la brisa.
+fn catcher(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, h: f64) {
+    c.group += 1
+    block(mut c, x, y, z, x + 1.0, y + 1.0, z + h, mat(.Mud, 1.05), mat(.Plain, 0.9))
+    for i in 0u64..3 {
+        front(mut c, x + 0.12 + i.to_f64() * 0.28, y + 1.0, z + h * 0.5, 0.18, h * 0.38, mat(.Plain, 0.05))
+        flank(mut c, x + 1.0, y + 0.88 - i.to_f64() * 0.28, z + h * 0.5, 0.18, h * 0.38, mat(.Plain, 0.05))
+    }
+    block(mut c, x - 0.07, y - 0.07, z + h, x + 1.07, y + 1.07, z + h + 0.14, mat(.Plain, 1.1), mat(.Plain, 1.0))
+}
+
+fn levant(mut c: bnd.mesh.Canvas, k: Kind, w: f64, d: f64, v: u64) {
+    let mud = mat(.Mud, 1.0)
+    let flat = mat(.Mud, 0.85)
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.25, w - 0.3, 0.2, d - 0.45)
+    let m = (x0 + x1) * 0.5
+    if k == Kind.Temple {
+        block(mut c, x0, y0, 0.0, x1, y1, 2.7, mud, flat)
+        parapet(mut c, x0, y0, x1, y1, 2.7, true)
+        for i in 0u64..3 { flank(mut c, x1, y1 - 0.5 - i.to_f64() * 1.25, 0.9, 0.7, 1.35, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.5) }) }
+        c.group += 1
+        c.turned(p(m, y0 + 1.75, 2.7), [(1.5, 0.0), (1.5, 0.7)], 24, mud)
+        dome(mut c, m, y0 + 1.75, 3.3, 1.5, 0.35)
+        // Portal alto con arco apuntado.
+        c.group += 1
+        block(mut c, m - 1.1, y1 - 0.3, 0.0, m + 1.1, y1 + 0.3, 3.7, mat(.Mud, 1.05), flat)
+        front(mut c, m - 0.85, y1 + 0.3, 0.0, 1.7, 3.1, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.3) })
+        front(mut c, m - 0.5, y1 + 0.32, 0.0, 1.0, 1.8, mat(.PointArch, 1.3))
+        front(mut c, m - 1.05, y1 + 0.31, 3.25, 2.1, 0.3, mat(.Lattice, 1.2))
+        // Alminar.
+        c.group += 1
+        let o = p(x1 - 0.1, y1 - 0.1, 0.0)
+        c.turned(o, [(0.55, 0.0), (0.5, 1.0), (0.42, 5.4), (0.68, 5.7), (0.68, 6.1)], 16, mud)
+        c.group += 1
+        c.turned(o, [(0.36, 6.1), (0.34, 7.0), (0.42, 7.05), (0.36, 7.4), (0.0, 8.1)], 16, mud)
+        c.raise(o.x - 0.4, o.y - 0.4, o.x + 0.4, o.y + 0.4, 7.4)
+        return
+    }
+    let big = k != Kind.House
+    if k == Kind.Smith {
+        block(mut c, x0, y0, 0.0, x1, y1 - 1.1, 2.3, mud, flat)
+        parapet(mut c, x0, y0, x1, y1 - 1.1, 2.3, false)
+        front(mut c, x0 + 0.3, y1 - 1.1, 0.0, 1.0, 1.8, mat(.PointArch, 1.2))
+        front(mut c, m, y1 - 1.1, 0.0, 1.6, 1.9, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.2) })
+        front(mut c, m + 0.35, y1 - 1.08, 0.15, 0.9, 0.6, bnd.mesh.Mat { ink: bnd.render.RED, ..mat(.Ember, 1.0) })
+        c.group += 1
+        block(mut c, m + 0.5, y1 - 0.5, 0.0, m + 0.8, y1 - 0.2, 0.5, mat(.Log, 1.0), mat(.Plain, 0.4))
+        solid(mut c, m + 0.3, y1 - 0.5, 0.5, m + 1.05, y1 - 0.2, 0.72, 1.3)
+        smoke_stack(mut c, x1 - 0.9, y0 + 0.4, 3.5, mud)
+        sign(mut c, k, x0 + 0.35, y1 - 1.05, 2.3)
+        return
+    }
+    let low = if big { 2.5 } else { 2.1 }
+    block(mut c, x0, y0, 0.0, x1, y1, low, mud, flat)
+    // Cabezas de las vigas.
+    for i in 0u64..6 { let x = x0 + 0.3 + i.to_f64() * (x1 - x0 - 0.5) / 5.0; solid(mut c, x, y1, low - 0.35, x + 0.1, y1 + 0.16, low - 0.24, 0.3) }
+    parapet(mut c, x0, y0, x1, y1, low, big)
+    behind(mut c, x0, y0, x1, y1, 1.0, mat(.Lattice, 1.2))
+    let door = if big { m } else if v % 2 == 0 { x0 + 0.95 } else { x1 - 0.95 }
+    if big {
+        c.group += 1
+        block(mut c, m - 0.95, y1 - 0.3, 0.0, m + 0.95, y1 + 0.22, 3.2, mat(.Mud, 1.06), flat)
+        front(mut c, m - 0.75, y1 + 0.22, 0.0, 1.5, 2.75, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.3) })
+        front(mut c, m - 0.5, y1 + 0.24, 0.0, 1.0, 1.75, mat(.PointArch, 1.3))
+        for x in [x0 + 0.25, x1 - 0.8] { front(mut c, x, y1, 0.85, 0.55, 1.1, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.2) }) }
+    } else {
+        front(mut c, door - 0.45, y1, 0.0, 0.9, 1.65, mat(.PointArch, 1.2))
+        front(mut c, if v % 2 == 0 { x1 - 1.1 } else { x0 + 0.5 }, y1, 0.9, 0.5, 0.6, mat(.Lattice, 1.2))
+        // Toldo sobre la puerta.
+        c.group += 1
+        let m2 = bnd.mesh.Mat { open: true, ..mat(.Cloth, 0.75) }
+        c.face(p(door - 0.75, y1 + 0.75, 1.65), p(door + 0.75, y1 + 0.75, 1.65), p(door - 0.75, y1, 2.0), m2)
+        for x in [door - 0.72, door + 0.68] { solid(mut c, x, y1 + 0.70, 0.0, x + 0.06, y1 + 0.76, 1.65, 1.0) }
+    }
+    for i in 0u64..2 { flank(mut c, x1, y1 - 0.6 - i.to_f64() * 1.3, 0.9, 0.55, 0.9, bnd.mesh.Mat { mark: 1, ..mat(.PointArch, 1.5) }) }
+    // Segundo cuerpo, cúpula o torre de viento.
+    c.group += 1
+    if k == Kind.Hall || k == Kind.Adventurers { dome(mut c, x0 + 1.1, y0 + 1.2, low, 0.95, 0.3); catcher(mut c, x1 - 1.3, y0 + 0.3, low, 2.6) }
+    else if big || v % 3 != 0 {
+        block(mut c, x0, y0, low, x0 + (x1 - x0) * 0.55, y1 - 0.9, low + 1.7, mat(.Mud, 1.03), flat)
+        parapet(mut c, x0, y0, x0 + (x1 - x0) * 0.55, y1 - 0.9, low + 1.7, false)
+        // Celosía saliente.
+        c.group += 1
+        block(mut c, x0 + 0.5, y1 - 0.9, low + 0.45, x0 + 1.4, y1 - 0.6, low + 1.4, mat(.Lattice, 1.3), mat(.Plain, 0.9))
+        if big || v % 3 == 1 { catcher(mut c, x1 - 1.25, y0 + 0.25, low, 2.3) }
+    } else { dome(mut c, m, (y0 + y1) * 0.5, low, 1.1, 0.25) }
+    sign(mut c, k, if k == Kind.Inn { x1 - 1.0 } else { m + 1.1 }, y1 + 0.1, if k == Kind.Inn { 2.0 } else { 2.55 })
+}
+
+// --- China: plataforma de piedra, columnas, ménsulas y tejado curvo de teja tubular.
+
+/// Tejado chino con cumbrera y remates curvos.
+fn sweep(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, x1: f64, y1: f64, z: f64, high: f64, hip: f64, inset: f64, lift: f64, gable: bnd.mesh.Mat) {
+    c.group += 1
+    roof(mut c, x0, y0, x1, y1, z, high, Roof { hip, inset, sag: 0.42, lift, thick: 0.15 }, false, mat(.Tube, 1.15), gable)
+    c.group += 1
+    let y = (y0 + y1) * 0.5
+    let (a, b) = (x0 + inset, x1 - inset)
+    if b - a > 0.4 {
+        ridge(mut c, a, b, y, z + high, 1.1)
+        for x in [a, b - 0.16] { solid(mut c, x, y - 0.1, z + high + 0.1, x + 0.16, y + 0.1, z + high + 0.5, 1.2) }
+    }
+}
+
+fn china(mut c: bnd.mesh.Canvas, k: Kind, w: f64, d: f64, v: u64) {
+    if k == Kind.Temple { pagoda(mut c, w, d); return }
+    let brick = mat(.Brick, 1.0)
+    if k == Kind.Smith { forge(mut c, w, d, brick, mat(.Tube, 1.1), 1.3, Roof { sag: 0.3, lift: 0.25, ..GABLE }); return }
+    let big = k != Kind.House
+    let base = if big { 0.5 } else { 0.25 }
+    let (x0, x1, y0, y1): (f64, f64, f64, f64) = (0.5, w - 0.6, 0.4, d - 1.2)
+    block(mut c, x0 - 0.3, y0 - 0.2, 0.0, x1 + 0.35, y1 + 0.75, base, mat(.Stone, 1.05), mat(.Plain, 0.95))
+    let m = (x0 + x1) * 0.5
+    steps(mut c, m - 0.6, m + 0.6, y1 + 0.75, base)
+    c.group += 1
+    let z = base + 1.9
+    block(mut c, x0, y0, base, x1, y1, z, brick, mat(.Plain, 0.2))
+    behind(mut c, x0, y0, x1, y1, base + 0.6, mat(.Lattice, 1.2))
+    // Entre columnas, celosías; en el centro, la puerta.
+    let n = if big { 5u64 } else { 3u64 }
+    let bay = (x1 - x0) / n.to_f64()
+    for i in 0..n {
+        let x = x0 + i.to_f64() * bay
+        if i == n / 2 { front(mut c, x + 0.08, y1, base, bay - 0.16, 1.6, mat(.Wood, 1.2)) }
+        else { front(mut c, x + 0.08, y1, base + 0.5, bay - 0.16, 1.1, mat(.Lattice, 1.2)) }
+    }
+    c.face(p(x0, y1 + 0.5, z - 0.3), p(x1, y1 + 0.5, z - 0.3), p(x0, y1 + 0.5, z), mat(.Bracket, 1.1))
+    eave(mut c, x0, y0, x1, y1, z, 0.3)
+    c.group += 1
+    for i in 0..n + 1 { c.turned(p(x0 + 0.06 + i.to_f64() * (bay - 0.12 / n.to_f64()), y1 + 0.5, base), [(0.16, 0.0), (0.10, 0.08), (0.095, 1.6), (0.15, 1.65)], 8, mat(.Plain, 0.95)) }
+    if !big {
+        sweep(mut c, x0 - 0.35, y0 - 0.35, x1 + 0.4, y1 + 0.95, z - 0.05, 1.6, 0.0, 0.0, 0.22, brick)
+        flank(mut c, x1, (y0 + y1) * 0.5 + 0.3, base + 0.7, 0.6, 0.7, mat(.Lattice, 1.5))
+        return
+    }
+    flank(mut c, x1, y1 - 0.5, base + 0.6, 0.9, 0.9, mat(.Lattice, 1.5))
+    if k == Kind.Inn || k == Kind.Shop || k == Kind.Merchants {
+        // Dos plantas con balcón corrido.
+        sweep(mut c, x0 - 0.45, y0 - 0.45, x1 + 0.5, y1 + 1.05, z - 0.05, 0.9, 1.0, 0.9, 0.35, brick)
+        c.group += 1
+        let u = z + 0.55
+        block(mut c, x0 + 0.35, y0 + 0.3, u, x1 - 0.35, y1, u + 1.45, mat(.Lattice, 1.15), mat(.Plain, 0.2))
+        c.face(p(x0 + 0.3, y1 + 0.05, u + 1.2), p(x1 - 0.3, y1 + 0.05, u + 1.2), p(x0 + 0.3, y1 + 0.05, u + 1.45), mat(.Bracket, 1.1))
+        sweep(mut c, x0 - 0.1, y0 - 0.15, x1 + 0.1, y1 + 0.5, u + 1.4, 1.5, 0.45, 0.75, 0.4, brick)
+    } else { sweep(mut c, x0 - 0.5, y0 - 0.5, x1 + 0.55, y1 + 1.1, z - 0.05, 2.3, 0.45, 0.95, 0.5, brick) }
+    if k == Kind.Hall {
+        // Dos leones guardianes, resumidos en su pedestal.
+        for x in [m - 1.2, m + 0.9] {
+            block(mut c, x, y1 + 1.05, 0.0, x + 0.4, y1 + 1.45, 0.45, mat(.Plain, 0.8), mat(.Plain, 1.0))
+            c.turned(p(x + 0.2, y1 + 1.25, 0.45), [(0.17, 0.0), (0.2, 0.2), (0.12, 0.38), (0.19, 0.5), (0.17, 0.66), (0.0, 0.75)], 10, mat(.Plain, 1.1))
+        }
+    }
+    sign(mut c, k, if k == Kind.Inn { x1 - 0.5 } else { x1 - 0.75 }, y1 + 0.62, z - 0.15)
+}
+
+/// Pagoda de cuatro pisos menguantes.
+fn pagoda(mut c: bnd.mesh.Canvas, w: f64, d: f64) {
+    let cx = w * 0.5
+    let cy = d * 0.5 - 0.3
+    block(mut c, 0.3, 0.1, 0.0, w - 0.3, d - 0.7, 0.55, mat(.Stone, 1.05), mat(.Plain, 0.95))
+    steps(mut c, cx - 0.7, cx + 0.7, d - 0.7, 0.55)
+    let z = 0.55
+    for i in 0u64..4 {
+        let r = 1.5 - i.to_f64() * 0.25
+        let h = if i == 0 { 1.9 } else { 1.05 }
+        c.group += 1
+        block(mut c, cx - r, cy - r, z, cx + r, cy + r, z + h, if i == 0 { mat(.Brick, 1.05) } else { mat(.Lattice, 1.15) }, mat(.Plain, 0.2))
+        for q in [cx - r, cx - r * 0.38, cx + r * 0.38, cx + r] { c.turned(p(q, cy + r + 0.03, z), [(0.09, 0.0), (0.09, h)], 8, mat(.Plain, 1.0)) }
+        for q in [-0.38f64, 0.38f64, -1.0f64] { c.turned(p(cx + r + 0.03, cy + r * q, z), [(0.09, 0.0), (0.09, h)], 8, mat(.Plain, 1.3)) }
+        if i == 0 { front(mut c, cx - 0.48, cy + r, z, 0.96, 1.6, mat(.RoundArch, 1.25)) }
+        front(mut c, cx - r, cy + r + 0.02, z + h - 0.26, r * 2.0, 0.26, mat(.Bracket, 1.1))
+        flank(mut c, cx + r + 0.02, cy + r, z + h - 0.26, r * 2.0, 0.26, mat(.Bracket, 1.4))
+        let e = r + 0.75
+        sweep(mut c, cx - e, cy - e, cx + e, cy + e, z + h, if i == 3 { 1.7 } else { 0.95 }, 1.0, e, 0.45, mat(.Brick, 1.0))
+        z += h + (if i == 3 { 1.5 } else { 0.42 })
+    }
+    c.group += 1
+    c.turned(p(cx, cy, z), [(0.16, 0.0), (0.2, 0.2), (0.07, 0.3), (0.16, 0.45), (0.06, 0.55), (0.12, 0.7), (0.0, 1.5)], 10, mat(.Plain, 1.3))
+}
+
+/// Levanta una obra de `w` por `d` casillas con la esquina del fondo en `x`, `y`.
+pub fn raise(mut c: bnd.mesh.Canvas, culture: bnd.world.Culture, k: Kind, x: u64, y: u64, w: u64, d: u64, swap: bool, variant: u64) {
+    c.at = p(x.to_f64(), y.to_f64(), 0.0)
+    c.swap = swap
+    c.group += 1
+    if k == Kind.Watch { watch(mut c, culture, w.to_f64(), d.to_f64()); return }
+    match culture {
+        .Classic => classic(mut c, k, w.to_f64(), d.to_f64(), variant),
+        .North => north(mut c, k, w.to_f64(), d.to_f64(), variant),
+        .Levant => levant(mut c, k, w.to_f64(), d.to_f64(), variant),
+        .China => china(mut c, k, w.to_f64(), d.to_f64(), variant),
+    }
+}

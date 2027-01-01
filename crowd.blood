@@ -1,0 +1,94 @@
+/// Gente que recorre las calles: paseantes, grupos y carretas. Forma parte de la simulación, no del dibujo.
+namespace bnd.town
+
+/// Milisegundos por casilla de quien pasea.
+const STROLL: u64 = 340
+
+fn paved(s: Soil) -> bool { s == Soil.Road || s == Soil.Plaza }
+
+/// Camino más corto por las calles, sin la casilla de salida. Vacío si no lo hay.
+fn Town.route(t: Town, from: (u64, u64), goal: (u64, u64), block: (u64, u64)) -> Vec<(u64, u64)> {
+    let back = Vec.filled<u64>(N * N, N * N)
+    let (first, last) = (at(from.0, from.1), at(goal.0, goal.1))
+    let queue: Vec<u64> = [first]
+    back[first] = first
+    let i: u64 = 0
+    while i < queue.len() && back[last] == N * N {
+        let k = queue[i]
+        i += 1
+        for d in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1)] {
+            let (x, y) = ((k % N).to_i64() + d.0, (k / N).to_i64() + d.1)
+            if t.open(x, y) && (x.to_u64(), y.to_u64()) != block {
+                let q = at(x.to_u64(), y.to_u64())
+                if back[q] == N * N && paved(t.soil[q]) { back[q] = k; queue.push(q) }
+            }
+        }
+    }
+    if back[last] == N * N { return [] }
+    let turned: Vec<u64> = []
+    let k = last
+    while k != first { turned.push(k); k = back[k] }
+    let out: Vec<(u64, u64)> = []
+    for j in 0..turned.len() { let q = turned[turned.len() - 1 - j]; out.push((q % N, q / N)) }
+    out
+}
+
+/// Lleva a alguien a la casilla vecina `to`.
+fn Person.advance(mut n: Person, to: (u64, u64), now: u64) {
+    n.from = (n.x, n.y)
+    n.face = facing(to.0.to_i64() - n.x.to_i64(), to.1.to_i64() - n.y.to_i64())
+    n.x = to.0
+    n.y = to.1
+    n.start = now
+    n.foot = 1 - n.foot
+}
+
+/// Posición en este momento y, si anda, el pie que adelanta.
+pub fn Person.place(n: Person, now: u64) -> (f64, f64, u64) {
+    let part = std.num.min((now - std.num.min(n.start, now)).to_f64() / STROLL.to_f64(), 1.0)
+    let (fx, fy) = (n.from.0.to_f64(), n.from.1.to_f64())
+    (fx + (n.x.to_f64() - fx) * part, fy + (n.y.to_f64() - fy) * part, if part > 0.2 && part < 0.8 { 1 + n.foot } else { 0 })
+}
+
+/// Mueve a quien pasea. `px`, `py` es la casilla del jugador, que nadie pisa. Verdadero si alguien anda.
+pub fn Town.stroll(mut t: Town, now: u64, px: u64, py: u64) -> bool {
+    let busy = false
+    for i in 0..t.people.len() {
+        let n = t.people[i].clone()
+        if now < n.start + STROLL { busy = true }
+        else if n.roams && n.lead.is_none() && now >= n.wait {
+            if n.path.len() == 0 {
+                // Otro destino en la calle, al azar.
+                let goal = (t.luck.pick(N), t.luck.pick(N))
+                if paved(t.soil[at(goal.0, goal.1)]) && t.free(goal.0, goal.1) { t.people[i].path = t.route((n.x, n.y), goal, (px, py)) }
+                if t.people[i].path.len() == 0 { t.people[i].wait = now + 120 }
+            } else {
+                let next = n.path[0]
+                if !t.free(next.0, next.1) || next == (px, py) {
+                    // Calle ocupada: espera un poco y busca otro camino.
+                    t.people[i].path = []
+                    t.people[i].wait = now + 500
+                } else {
+                    let left: Vec<(u64, u64)> = []
+                    for j in 1..n.path.len() { left.push(n.path[j]) }
+                    if left.len() == 0 { t.people[i].wait = now + STROLL + 1500 + t.luck.pick(5000) }
+                    t.people[i].path = move left
+                    t.solid[at(next.0, next.1)] = true
+                    // Cada acompañante ocupa la casilla que deja quien va delante.
+                    let hole = (n.x, n.y)
+                    t.people[i].advance(next, now)
+                    for j in 0..t.people.len() {
+                        if t.people[j].lead == Option.Some(i) {
+                            let old = (t.people[j].x, t.people[j].y)
+                            t.people[j].advance(hole, now)
+                            hole = old
+                        }
+                    }
+                    t.solid[at(hole.0, hole.1)] = false
+                    busy = true
+                }
+            }
+        }
+    }
+    busy
+}

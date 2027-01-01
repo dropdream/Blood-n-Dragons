@@ -12,6 +12,8 @@ pub const SLOTS: u64 = 8
     nation: u64
     town: u64
     hero: Option<bnd.hero.Hero>
+    /// Dónde está el jugador en el pueblo inicial.
+    spot: Option<bnd.town.Spot>
 }
 
 /// Una ranura ocupada. Sin `save`, el archivo existe pero este programa no puede abrirlo.

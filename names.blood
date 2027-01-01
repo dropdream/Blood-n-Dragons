@@ -1,4 +1,4 @@
-/// Nombres inventados. Cada nación usa una de las cuatro lenguas.
+/// Nombres inventados. Cada nación usa una de las cinco lenguas.
 namespace bnd.names
 
 fn heads(tongue: u64) -> Vec<str> {
@@ -6,6 +6,7 @@ fn heads(tongue: u64) -> Vec<str> {
         0 => ["VAL", "AUR", "MER", "CAS", "LUC", "TER", "SER", "OL", "BEL", "FLOR", "MAR", "COR", "GRAN", "SIL", "VER", "AL"],
         1 => ["THOR", "BRU", "HEL", "SKA", "FRO", "KAL", "STEN", "ULF", "GRIM", "NOR", "RAG", "HAR", "EI", "JOR", "VID", "ASK"],
         2 => ["ARTH", "MOR", "BRAN", "CAER", "LLYR", "DUN", "FEN", "GWYN", "RHI", "TAL", "ERIN", "CON", "AVA", "LOR", "PEN", "TRE"],
+        4 => ["LIN", "HAN", "YUN", "QING", "LONG", "BAI", "SHEN", "TIAN", "JIN", "WU", "CHANG", "HE", "MEI", "NAN", "XI", "DONG"],
         _ => ["ZAH", "KAR", "SAM", "NAS", "QAD", "RASH", "TAR", "JAL", "FAR", "MIR", "ISH", "BAS", "HAM", "SHIR", "DAM", "AZ"],
     }
 }
@@ -15,6 +16,7 @@ fn mids(tongue: u64) -> Vec<str> {
         0 => ["E", "I", "A", "ENTI", "ANO", "ERI", "ATI", "ORA"],
         1 => ["A", "E", "O", "UN", "EN", "AR", "ER", "IN"],
         2 => ["A", "E", "WY", "IN", "EN", "AN", "OR", "YR"],
+        4 => ["AN", "YU", "HAI", "MING", "LU", "SHI", "XIN", "PING"],
         _ => ["A", "I", "U", "AMI", "ARI", "IRA", "ABA", "EDI"],
     }
 }
@@ -24,6 +26,7 @@ fn place_tails(tongue: u64) -> Vec<str> {
         0 => ["RIA", "DORIA", "LIA", "MONTE", "VILLA", "NZA", "RO", "NA", "TIA", "LUNA", "FORTE", "PORTO"],
         1 => ["GARD", "HEIM", "HOLM", "FELL", "VIK", "DAL", "BORG", "STAD", "FJORD", "LUND", "MARK", "BY"],
         2 => ["DOR", "LYN", "MOOR", "WICK", "DUIN", "GLEN", "FORD", "NACH", "LOCH", "STEAD", "RATH", "MIR"],
+        4 => ["ZHOU", "CHENG", "JIANG", "SHAN", "YANG", "GUAN", "CUN", "HAI", "KOU", "ZHEN", "LING", "FU"],
         _ => ["BAD", "RAH", "STAN", "DIR", "KAND", "ZAR", "MET", "QAR", "SUR", "HAN", "JID", "RIN"],
     }
 }
@@ -33,6 +36,7 @@ fn person_tails(tongue: u64) -> Vec<str> {
         0 => ["NO", "RIO", "LIA", "NA", "TO", "SA", "VIO", "RA"],
         1 => ["VALD", "MUND", "HILD", "RIK", "GERD", "NAR", "DIS", "BJORN"],
         2 => ["WEN", "GAN", "RIC", "NNA", "LLYN", "DRED", "VAR", "NED"],
+        4 => ["WEI", "MEI", "LIAN", "JUN", "FENG", "HUA", "YAN", "RONG"],
         _ => ["IM", "IRA", "UD", "EEN", "AN", "AYA", "IF", "ISA"],
     }
 }
@@ -50,6 +54,8 @@ pub fn person(mut r: bnd.sim.Rng, tongue: u64) -> str {
     let tails = person_tails(tongue)
     join(mut r, tongue, tails, r.pick(3) == 0)
 }
+
+pub const TONGUES: u64 = 5
 
 /// Nombre de lugar que aún no está en `used`. Lo añade.
 pub fn place(mut r: bnd.sim.Rng, tongue: u64, mut used: Set<str>) -> str {

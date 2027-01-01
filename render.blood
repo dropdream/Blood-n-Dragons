@@ -116,22 +116,6 @@ fn text(mut px: [u32], s: str, x0: i64, y: i64, color: u32) {
     }
 }
 
-/// Título a triple tamaño.
-fn big(mut px: [u32], s: str, x: i64, y: i64, color: u32) {
-    for i in 0..s.len() {
-        let glyph = s.byte(i).to_u64()
-        for col in 0u64..5 {
-            for row in 0u64..7 {
-                if (FONT[(glyph - 32) * 5 + col].to_u64() >> row) & 1 == 1 {
-                    let px0 = x + (i * 18 + col * 3).to_i64()
-                    let py0 = y + (row * 3).to_i64()
-                    fill(mut px, px0, py0, px0 + 3, py0 + 3, color)
-                }
-            }
-        }
-    }
-}
-
 fn fill(mut px: [u32], x0: i64, y0: i64, x1: i64, y1: i64, color: u32) {
     for y in y0..y1 { for x in x0..x1 { put(mut px, x, y, color) } }
 }
@@ -371,7 +355,7 @@ pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation
     let name: Vec<str> = []
     for code in k { name.push(bnd.options.key_name(code, l)) }
     text(mut px, "${l.t("FLECHAS: GIRAR")}   ${name[5]}: ${l.t("ACERCAR")}   ${name[6]}: ${l.t("ALEJAR")}   ESC: ${l.t("MENÚ")}", 8, 250, GREY)
-    text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("INICIO")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}", 8, 261, GREY)
+    text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("INICIO")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t("ENTRAR: VISITAR")}", 8, 261, GREY)
 }
 
 /// Pantalla de creación. `row` es la fila activa.

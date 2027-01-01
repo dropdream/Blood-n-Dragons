@@ -1,4 +1,6 @@
-# Blood-n-Dragons: documento de diseño (v0.1)
+# Blood&Dragons: documento de diseño
+
+El juego se llama **Blood&Dragons**. El repositorio y el ejecutable usan `Blood-n-Dragons` y `bnd` porque son más fáciles de escribir.
 
 Marcas usadas: **[Pedido]** lo definiste tú · **[Propuesta]** lo propongo yo y puedes cambiarlo.
 
@@ -11,7 +13,7 @@ Marcas usadas: **[Pedido]** lo definiste tú · **[Propuesta]** lo propongo yo y
 - **[Pedido]** Cámara isométrica.
 - **[Pedido]** Muerte permanente opcional, elegida al crear la partida.
 - **[Pedido]** De 1 a 6 jugadores por partida.
-- **[Propuesta]** Exploración libre fuera de combate.
+- **[Pedido]** Dentro de los asentamientos, movimiento libre. Fuera, el juego hace de máster: el grupo decide la ruta y los dados resuelven encuentros, clima y sucesos.
 
 ## 2. Estilo visual
 
@@ -39,6 +41,10 @@ El juego calcula una imagen en grises y le aplica el tramado al final. Así, un 
 
 Los personajes se esculpen por cálculo, sin imágenes: un esqueleto con las proporciones de cada raza se recubre de volúmenes que se funden entre sí, y cada punto recibe luz, sombra y contorno antes del tramado. `figure` hace cuerpo y ropa; `face`, la cabeza; `gear`, el equipo; `sculpt` los dibuja.
 
+El escenario del pueblo son triángulos con profundidad en proyección isométrica (`mesh`), con ladrillo, paja, teja o entramado dibujados por fórmula. Se pinta una sola vez al llegar; después solo se mueven las figuras. En el pueblo y en su plano, el jugador lleva una marca verde.
+
+**[Pedido]** Logotipo «Blood&Dragons», hecho en VectorCraft: el original está en `arte/`. `herramientas/logo.py` lo pasa a trama y genera `logo.blood`. Aparece en la presentación y en el menú inicial, donde un grupo lucha contra un dragón.
+
 ## 3. Generación del mundo
 
 **[Pedido]** El jugador elige la cantidad de continentes y el rango de naciones; el mundo incluye mazmorras y aventuras.
@@ -56,7 +62,7 @@ Los personajes se esculpen por cálculo, sin imágenes: un esqueleto con las pro
 
 Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla. El guardado contiene la semilla, la versión del generador y los cambios hechos por los jugadores.
 
-**Hecho (generador 2):** continentes, relieve, climas, ríos, naciones, fronteras, gobiernos, división política, asentamientos y pueblo inicial. Faltan religiones, caminos, recursos, facciones y mazmorras.
+**Hecho (generador 3):** continentes, relieve, climas, ríos, naciones con su cultura, fronteras, gobiernos, religión de cada nación, división política, asentamientos y pueblo inicial. Faltan caminos, recursos, facciones y mazmorras.
 
 - Límites: de 1 a 8 continentes y de 1 a 24 naciones. Con menos naciones que continentes, los sobrantes quedan como tierra salvaje.
 - Las montañas y los ríos frenan la expansión de las naciones, así que muchas fronteras los siguen.
@@ -67,7 +73,39 @@ Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla.
 
 Aldea → poblado pequeño → poblado mediano → ciudad pequeña → ciudad mediana → metrópolis.
 
-El tamaño determina qué gremios, mercado, templos y edificios existen.
+Lo que hay en cada tamaño:
+
+| | Aldea y poblado pequeño | Poblado mediano | Ciudades y metrópolis |
+|---|---|---|---|
+| Gremios | **Tablón del pueblo**: misiones de los tres gremios mezcladas | Tres sedes | Tres sedes |
+| Templo | Según la religión local | Según la religión local | Varios, y mayores |
+| Mercado | Algún puesto | Plaza | Uno o varios, según el tamaño |
+| Seguridad | Casa de la guardia y guardia en la entrada | Casa de la guardia y guardia en la entrada | Patrullas, cuartel de la guardia, cuartel del ejército (mayor) y torres |
+
+En todos hay personas fijas que atienden los edificios y otras que recorren las calles, solas, en grupo o con carretas. El pueblo inicial es una excepción: aunque es pequeño, tiene las tres sedes.
+
+### Culturas y arquitectura
+
+**[Pedido]** La arquitectura da identidad a cada nación. Hay cuatro, y cada una tiene también sus nombres y su vegetación:
+
+| Cultura | Referencias históricas | En el juego |
+|---|---|---|
+| Europa clásica | Casas de entramado inglesas con [planta alta en voladizo](https://en.wikipedia.org/wiki/Wealden_hall_house), iglesias de piedra | Zócalo de piedra, entramado, paja o teja, torre con rosetón |
+| Norte de Europa | [Casas largas](https://hurstwic.org/history/articles/daily_living/text/longhouse.htm), [iglesias de madera noruegas](https://en.wikipedia.org/wiki/Stave_church) | Troncos, turba, tejuela, almacenes elevados, cabezas de dragón |
+| Oriente Medio | [Yazd](https://whc.unesco.org/en/list/1544) y las casas con patio de [El Cairo](https://en.wikipedia.org/wiki/Residential_architecture_in_Historic_Cairo) | Adobe, azoteas, arcos apuntados, cúpulas, celosías, torres de viento |
+| China antigua | Dinastía Song: [Yingzao Fashi](https://en.wikipedia.org/wiki/Yingzao_Fashi) y [tejados de aleros levantados](https://en.wikipedia.org/wiki/East_Asian_hip-and-gable_roof) | Plataforma, columnas, ménsulas, tejado curvo, pagoda |
+
+### Vida en los asentamientos
+
+**Hecho en el pueblo inicial:** calles, plaza, mercado, trece edificios con alguien que los atiende, casa de la guardia, seis personas fijas en la calle, seis que pasean (dos solas, un grupo de tres y quien tira de la carreta) y un templo con el estandarte de su religión. Todo sale de la semilla. Se anda con las flechas, se habla y se entra con Entrar. Hay miniatura arriba a la izquierda y plano completo. La posición se guarda. La cámara gira en cuartos de vuelta; las flechas y el plano giran con ella.
+
+**[Pedido]** Pendiente:
+
+- La miniatura mostrará también a los compañeros, y en el plano se podrán fijar puntos de reunión.
+- Cada acción ante un NPC será individual o exigirá una votación del grupo.
+- En el mundo habrá casas en venta. Se podrán decorar con muebles, arte y otros objetos.
+
+**[Propuesta]** Hablar, comprar para uno mismo y entrar en una casa son acciones individuales. Aceptar misiones de grupo, gastar la bolsa común, viajar y empezar una pelea requieren votación. Con empate no se hace nada.
 
 ### Gobiernos [Pedido]
 
@@ -90,6 +128,26 @@ La correspondencia de la división republicana (provincias y distritos) es **[Pr
 | **La Vía del Río Quieto** | Taoísmo/budismo | Equilibrio, desapego y armonía | Monasterios y maestros errantes |
 
 Ninguna es «la mala»: todas tienen gente virtuosa, corrupta y corriente.
+
+**Hecho:** cada nación tiene su religión, casi siempre la más cercana a su cultura y una de cada cinco veces otra. De momento solo cambia el estandarte del templo y lo que se dice en él.
+
+#### Afinidad religiosa
+
+**[Pedido]** La religión se elige al crear el personaje y da afinidad en el lugar donde aparece. Durante la partida puede cambiar mediante misiones, decisiones y dados. Hay que definir cómo funcionan los grupos mixtos y los de una sola religión, entre ellos, en los lugares que visitan y con los NPC.
+
+**[Propuesta]** Por revisar:
+
+- **Elección.** Las tres religiones o ninguna. El mundo ya está creado, así que el juego dice cuál es la del pueblo inicial antes de elegir.
+- **Devoción de 0 a 100.** Sube con misiones del templo, peregrinaciones y actos acordes; baja con los contrarios. Nadie queda excluido de ningún sitio solo por su religión.
+- **Conversión.** Nunca es automática: la ofrece un suceso importante y la acepta o rechaza el jugador. Una tirada de Sabiduría decide cuánta devoción conserva. Cambiar a menudo resta credibilidad.
+
+| Grupo | Entre ellos | En lugares de su religión | En lugares de otra |
+|---|---|---|---|
+| **Una sola religión** | Rezo común al descansar: pequeña curación | Mejor trato, misiones propias del templo | Trato más frío al principio; se compensa con reputación |
+| **Mixto** | Sin penalización; surgen conversaciones y a veces desacuerdos que se resuelven con una votación o una tirada | Habla mejor quien comparte la religión | Casi siempre hay alguien que puede mediar; acceso a misiones entre religiones |
+
+- Cada NPC mira a quien le habla, no al grupo entero. Las personas muy devotas reaccionan más, y a muchas les da igual.
+- La religión cuenta menos que la reputación: ayuda a empezar, pero no decide.
 
 ## 4. Personajes
 
@@ -159,6 +217,13 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 - **Mercenarios:** escoltar comerciantes y defender pueblos y ciudades de facciones o criaturas.
 - **Comerciantes:** recolectar materiales, vender en el mercado central y comprar edificios mayores para sus tiendas.
 
+**[Pedido]** Hay sedes de los tres gremios en el pueblo inicial y en todo asentamiento desde poblado mediano hasta metrópolis. En los lugares más pequeños solo hay un Tablón del pueblo, para dar idea de su tamaño. Cada sede tiene:
+
+- **Tablón de misiones:** generales, genéricas y equilibradas.
+- **Mesón:** quien atiende la recepción ofrece misiones especiales y ventas. Con suficiente reputación, abre peticiones de ciudades, metrópolis, naciones, ejércitos o particulares. Un particular cita al grupo en su casa para contar la misión en privado.
+
+El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las misiones todavía no se aceptan.
+
 **[Propuesta]** Conexiones y reglas:
 
 - Los oficios se alimentan entre sí: una caravana de un comerciante genera una escolta para mercenarios, y un camino infestado genera un encargo para aventureros.
@@ -167,9 +232,16 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 
 ### Gremio compartido y afinidades
 
-- **[Pedido]** Si todo el grupo pertenece al mismo gremio, recibe la bonificación de la tabla. También se pueden mezclar gremios, pero sin ella.
-- **[Pedido]** En un grupo mixto, cada jugador puede usar los edificios de su gremio y aceptar sus misiones exclusivas, pero estas pagan x0,5.
-- **[Propuesta]** En ese caso, las misiones normales del gremio se pagan completas.
+- **[Pedido]** Los gremios se pueden mezclar. Lo que pagan las misiones exclusivas de un gremio depende de cuántos del grupo pertenecen a él:
+
+| Miembros del gremio en el grupo | Pago |
+|---|---|
+| Todos | x1,5, más el resto de la bonificación de la tabla siguiente |
+| La mitad o más | x1 |
+| Menos de la mitad | x0,5 |
+
+- **[Pedido]** Cada jugador puede usar siempre los edificios de su gremio, también en un grupo mixto.
+- **[Propuesta]** Las misiones normales del gremio se pagan completas en un grupo mixto.
 
 | Gremio | Bonificación de grupo **[Pedido]** | Edificios **[Pedido]** |
 |---|---|---|
@@ -177,7 +249,7 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 | Mercenarios | x1,5 en misiones de defensa de poblados, ciudades o naciones, y acceso exclusivo a misiones de los ejércitos nacionales | Campo de entrenamiento, único, en ciudades medianas y metrópolis: usarlo sube un poco los atributos |
 | Aventureros | Misiones exclusivas del gremio y encargos personales de nobles, senadores o ministros | Guarida, única: almacén, armería y mejores precios al comprar y vender objetos de aventuras |
 
-- **[Propuesta]** Equilibrio: la mejora del campo de entrenamiento tiene un tope, y las tiendas pagan sueldos y abastecimiento.
+- **[Pedido]** Equilibrio: la mejora del campo de entrenamiento tiene un tope, y las tiendas pagan sueldos y abastecimiento.
 - **[Pedido]** Ningún gremio prohíbe razas ni clases; algunas encajan mejor y tienen ventajas. Afinidades acordadas:
 
 | Gremio | Afines | Ventaja |
@@ -203,12 +275,18 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 
 ## 7. Menús y opciones
 
-**[Pedido]** Menú inicial, ya hecho:
+**[Pedido]** Al abrir, una presentación con el logotipo, «a Indie Game by DropDream» y «Look the repo on Github». Pasa sola o con cualquier tecla.
+
+**[Pedido]** Menú inicial, ya hecho, con el logotipo y un grupo contra un dragón:
 
 - **Nueva partida:** solitario y multijugador. El multijugador aparece como no disponible.
 - **Partidas guardadas:** hasta ocho; se abren o se borran desde la lista.
 - **Opciones:** ventana, sonido, idioma (español e inglés) y teclas. El sonido todavía no tiene ajustes, porque el juego no suena.
 - **Créditos** y **Salir**.
+
+### Versiones
+
+**[Pedido]** El juego está en **pre-alpha**. Cada entrega se etiqueta `v0.N.0-pre-alpha`, se anota en `CAMBIOS.md` y se publica en GitHub como versión preliminar con el ejecutable de Windows. Los arreglos suben la última cifra.
 
 ## 8. Tecnología: Blood
 
@@ -225,8 +303,9 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 
 **[Propuesta]** Arquitectura:
 
-- `sim`: reglas, mundo, personajes y gremios. Blood puro, sin gráficos.
-- `render`: escena en grises y tramado.
+- Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo) y `crowd` (gente que pasea).
+- Dibujo: `render` (planeta e interfaz), `mesh` y `arch` (edificios), `stage` (pueblo), `sculpt` y `portrait` (personajes), `battle` (escena del menú) y `logo`.
+- Pantallas: `app`, `menu`, `walk` (pueblo) y `talk` (conversaciones).
 - `platform`: ventana, teclado y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
 - `net`: más adelante.
 
@@ -235,8 +314,8 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 ## 9. Etapas
 
 1. **Viabilidad:** superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo religiones, caminos, recursos y mazmorras.
-3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Creador y menú, hechos; falta el pueblo.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo caminos, recursos y mazmorras.
+3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; los edificios se visitan hablando, sin interiores que recorrer.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.

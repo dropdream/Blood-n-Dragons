@@ -5,7 +5,7 @@ namespace bnd.world
 @derive(std.Json, Copy, Eq, Show) pub struct Setup { seed: u64, continents: u64, min_nations: u64, max_nations: u64 }
 
 /// Sube cuando un cambio hace que la misma semilla dé otro mundo.
-pub const GENERATOR: u64 = 2
+pub const GENERATOR: u64 = 3
 pub const MAX_CONTINENTS: u64 = 8
 pub const MAX_NATIONS: u64 = 24
 
@@ -15,6 +15,16 @@ pub fn Setup.valid(s: Setup) -> bool {
 }
 
 @derive(Copy, Eq) pub enum Regime { Kingdom, Senate, Ministry }
+
+/// Arquitectura y nombres de una nación: Europa clásica, norte de Europa, Oriente Medio o China medievales.
+@derive(Copy, Eq) pub enum Culture { Classic, North, Levant, China }
+
+pub fn cultures() -> Vec<Culture> { [.Classic, .North, .Levant, .China] }
+
+/// Lengua de los nombres. La Europa clásica tiene dos: latina y celta.
+fn Culture.tongue(c: Culture, second: bool) -> u64 {
+    match c { .Classic => if second { 2 } else { 0 }, .North => 1, .Levant => 3, .China => 4 }
+}
 
 /// De menor a mayor.
 @derive(Copy, Eq) pub enum Size { Hamlet, SmallTown, Town, SmallCity, City, Metropolis }
@@ -40,6 +50,16 @@ pub fn Rank.label(r: Rank) -> str {
     match r { .High => "ALTA NOBLEZA", .Middle => "MEDIA NOBLEZA", .Low => "BAJA NOBLEZA" }
 }
 
+/// Las tres religiones principales. Salen de la cultura, con una nación de cada cinco convertida a otra.
+@derive(Copy, Eq) pub enum Faith { Dawn, Nahar, River }
+
+fn faith_of(seed: u64, k: u64, c: Culture) -> Faith {
+    let all = [Faith.Dawn, Faith.Nahar, Faith.River]
+    let own: u64 = match c { .Levant => 1, .China => 2, _ => 0 }
+    let roll = bnd.sim.mix(seed * 53 + k * 977 + 11)
+    all[if roll % 5 == 0 { (own + 1 + roll / 5 % 2) % 3 } else { own }]
+}
+
 pub struct Settlement { name: str, cell: u64, nation: u64, domain: u64, size: Size, people: u64 }
 
 /// Señorío de una casa noble, provincia o distrito, según el régimen. `rank` solo cuenta en los reinos.
@@ -47,6 +67,9 @@ pub struct Domain { name: str, holder: str, rank: Rank, seat: u64, people: u64 }
 
 pub struct Nation {
     name: str
+    culture: Culture
+    faith: Faith
+    tongue: u64
     regime: Regime
     ruler: str
     woman: bool
@@ -184,7 +207,7 @@ pub fn World.new(setup: Setup) -> World requires setup.valid() {
         if k > 0 { size[k] += land.area[c]; members[k].push(c) }
     }
     let continent_names: Vec<str> = []
-    for _ in 0..setup.continents { continent_names.push(bnd.names.place(mut r, r.pick(4), mut used)) }
+    for _ in 0..setup.continents { continent_names.push(bnd.names.place(mut r, r.pick(bnd.names.TONGUES), mut used)) }
 
     // Capitales y fronteras: montañas y ríos frenan la expansión.
     let n = setup.min_nations + r.pick(setup.max_nations - setup.min_nations + 1)
@@ -217,7 +240,8 @@ pub fn World.new(setup: Setup) -> World requires setup.valid() {
     let nations: Vec<Nation> = []
     let settlements: Vec<Settlement> = []
     for k in 1..=n {
-        let tongue = r.pick(4)
+        let culture = cultures()[r.pick(4)]
+        let tongue = culture.tongue(r.pick(2) == 1)
         let name = bnd.names.place(mut r, tongue, mut used)
         let roll = r.pick(100)
         let regime: Regime = if roll < 50 { .Kingdom } else if roll < 75 { .Senate } else { .Ministry }
@@ -242,7 +266,7 @@ pub fn World.new(setup: Setup) -> World requires setup.valid() {
         let domains = divide(mut r, land, tongue, towns, mut settlements, mut used)
         let ruler = bnd.names.person(mut r, tongue)
         nations.push(Nation {
-            name, regime, ruler
+            name, culture, faith: faith_of(setup.seed, k, culture), tongue, regime, ruler
             woman: r.pick(2) == 0
             continent: homes[k - 1] - 1
             area: area[k]

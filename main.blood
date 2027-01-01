@@ -6,6 +6,7 @@ extern service Window {
     fn mode(scale: i32, full: i32) = "bnd_mode"
     fn present(px: [u32]) = "bnd_present"
     fn poll() -> i32 = "bnd_poll"
+    fn held(key: i32) -> i32 = "bnd_held"
     fn sleep(ms: i32) = "bnd_sleep"
 }
 
@@ -30,7 +31,7 @@ fn go_home(mut s: bnd.saves.Save, w: bnd.world.World) {
 
 fn begin(w: bnd.world.World) -> bnd.saves.Save {
     let s = bnd.saves.Save {
-        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None
+        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None, spot: .None
         camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
     }
     go_home(mut s, w)
@@ -124,7 +125,7 @@ fn Builder.press(mut b: Builder, key: i32, now: u64) -> Outcome {
     } else if b.step == 4 {
         if key == 9 {
             let r = bnd.sim.Rng.new(now)
-            b.hero.name = bnd.names.person(mut r, r.pick(4))
+            b.hero.name = bnd.names.person(mut r, r.pick(bnd.names.TONGUES))
         } else if key == 8 {
             let end: u64 = 0
             let at: u64 = 0

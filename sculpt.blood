@@ -5,8 +5,6 @@ namespace bnd.sculpt
 pub const PW: u64 = 130
 pub const PH: u64 = 200
 const TILE: u64 = 5
-const COLS: u64 = 26
-const ROWS: u64 = 40
 /// Secciones por pieza torneada, ya repartidas a intervalos iguales.
 const CUTS: u64 = 16
 const NONE: u64 = 65535
@@ -61,7 +59,7 @@ pub fn span(a: V, b: V, side: V) -> Frame {
 }
 
 /// Dibujo propio de cada material.
-@derive(Copy, Eq) pub enum Grain { Plain, Mail, Hair, Scales, Face, Eye, Fur }
+@derive(Copy, Eq) pub enum Grain { Plain, Mail, Hair, Scales, Face, Eye, Fur, Hide, Horn }
 
 @derive(Copy) pub struct Stuff { tone: f64, ink: u32, grain: Grain, shine: f64 }
 
@@ -79,7 +77,7 @@ pub fn bent(y: f64, rx: f64, rz: f64, cx: f64, cz: f64) -> Cut { Cut { y, rx, rz
 /// `a`, `b`, `c` son semiejes; en `Loft`, altura inicial, longitud y cuadratura.
 @derive(Copy) struct Piece {
     shape: Shape, f: Frame, a: f64, b: f64, c: f64, round: f64, first: u64
-    folds: f64, depth: f64, phase: f64, rough: f64
+    folds: f64, depth: f64, phase: f64, rough: f64, run: f64
     group: u64, stuff: Stuff, carve: bool, k: f64
 }
 
@@ -87,13 +85,15 @@ pub struct Sculpt {
     pieces: Vec<Piece>, cuts: Vec<Cut>
     /// Ajustes de la próxima pieza.
     group: u64, stuff: Stuff, k: f64, folds: f64, depth: f64, rough: f64, square: f64
+    /// Distancia recorrida al empezar la pieza: así las escamas casan de un tramo al siguiente.
+    run: f64
     /// Cabeza, para pintar los rasgos: ejes y tamaño de su unidad.
     head: Frame, unit: f64, race: bnd.hero.Race
 }
 
 pub fn Sculpt.new(race: bnd.hero.Race) -> Sculpt {
     Sculpt {
-        pieces: [], cuts: [], group: 0, stuff: stuff(0.5), k: 0.0, folds: 0.0, depth: 0.0, rough: 0.0, square: 0.0
+        pieces: [], cuts: [], group: 0, stuff: stuff(0.5), k: 0.0, folds: 0.0, depth: 0.0, rough: 0.0, square: 0.0, run: 0.0
         head: Frame.world(), unit: 1.0, race
     }
 }
@@ -107,12 +107,13 @@ pub fn Sculpt.start(mut s: Sculpt, m: Stuff, k: f64) {
     s.depth = 0.0
     s.rough = 0.0
     s.square = 0.0
+    s.run = 0.0
 }
 
 fn Sculpt.add(mut s: Sculpt, shape: Shape, f: Frame, a: f64, b: f64, c: f64, round: f64, first: u64, carve: bool) {
     s.pieces.push(Piece {
         shape, f, a, b, c, round, first, folds: s.folds, depth: s.depth, phase: s.pieces.len().to_f64() * 1.7
-        rough: s.rough, group: s.group, stuff: s.stuff, carve, k: s.k
+        rough: s.rough, run: s.run, group: s.group, stuff: s.stuff, carve, k: s.k
     })
 }
 
@@ -120,6 +121,20 @@ pub fn Sculpt.egg(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f6
 /// Quita un huevo al grupo actual.
 pub fn Sculpt.hollow(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64) { s.add(.Egg, f.moved(f.at(x, y, z)), a, b, c, 0.0, 0, true) }
 pub fn Sculpt.block(mut s: Sculpt, f: Frame, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, round: f64) { s.add(.Block, f.moved(f.at(x, y, z)), a, b, c, round, 0, false) }
+
+/// Aumenta `g` veces, desde `o`, las piezas a partir de la número `from`.
+pub fn Sculpt.grow(mut s: Sculpt, from: u64, o: V, g: f64) {
+    for i in from..s.pieces.len() {
+        let q = s.pieces[i]
+        if q.shape == Shape.Loft {
+            for j in q.first..q.first + CUTS {
+                let c = s.cuts[j]
+                s.cuts[j] = Cut { y: c.y * g, rx: c.rx * g, rz: c.rz * g, cx: c.cx * g, cz: c.cz * g }
+            }
+        } else { q.c = q.c * g }
+        s.pieces[i] = Piece { f: q.f.moved(o.toward(q.f.o, g)), a: q.a * g, b: q.b * g, round: q.round * g, k: q.k * g, rough: q.rough * g, ..q }
+    }
+}
 
 fn cubic(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
     b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
@@ -256,12 +271,12 @@ fn Piece.bounds(q: Piece, cuts: [Cut]) -> (V, V) {
 @derive(Copy) pub struct Shot { x: f64, y: f64, zoom: f64, close: bool }
 
 /// Piezas que pueden tocar cada casilla de la imagen.
-struct Grid { lists: Vec<Vec<u64>>, top: Vec<f64>, low: Vec<f64>, shot: Shot }
+struct Grid { lists: Vec<Vec<u64>>, top: Vec<f64>, low: Vec<f64>, shot: Shot, w: u64, h: u64, cols: u64 }
 
 fn Grid.cell(g: Grid, p: V) -> u64 {
-    let x = std.num.clamp((p.x - g.shot.x) * g.shot.zoom + 65.0, 0.0, 129.0).to_u64() / TILE
-    let y = std.num.clamp((p.y - g.shot.y) * g.shot.zoom + 100.0, 0.0, 199.0).to_u64() / TILE
-    y * COLS + x
+    let x = std.num.clamp((p.x - g.shot.x) * g.shot.zoom + g.w.to_f64() / 2.0, 0.0, (g.w - 1).to_f64()).to_u64() / TILE
+    let y = std.num.clamp((p.y - g.shot.y) * g.shot.zoom + g.h.to_f64() / 2.0, 0.0, (g.h - 1).to_f64()).to_u64() / TILE
+    y * g.cols + x
 }
 
 /// Distancia a la superficie más cercana y la pieza a la que pertenece.
@@ -357,27 +372,50 @@ fn grain(q: Piece, w: V, h: V, x: u64, y: u64, close: bool) -> f64 {
             let t = bnd.sim.noise(9, bnd.sim.Vec3 { x: w.x * (if close { 2.6 } else { 1.3 }), y: w.y * (if close { 0.8 } else { 0.5 }), z: 3.0 })
             0.45 + t * 1.1
         },
+        .Hide => {
+            // Escamas solapadas que siguen la pieza; hacia `x` van las placas del vientre. `folds` es el radio y da su tamaño.
+            let p = q.f.local(w)
+            let r = std.num.max(q.folds, 1.0)
+            let along = q.run + p.y / r
+            let a = std.f64.atan2(p.z, p.x)
+            let side = std.f64.abs(a)
+            if side < 0.66 {
+                let t = frac(along * 1.9)
+                return if t * r < 1.6 || side > 0.60 { 0.05 } else { 1.35 - t * 0.85 }
+            }
+            let v = along * 2.8
+            let row = std.f64.floor(v)
+            let u = frac(a * 2.3 + row * 0.5) - 0.5
+            let edge = (v - row - 0.1 - u * u * 2.4) * r / 2.8
+            if edge < 0.0 && edge > -1.1 { 0.3 } else if edge >= 0.0 && edge < 1.6 { 1.35 } else { 0.95 }
+        },
+        // Anillos de crecimiento.
+        .Horn => if frac((q.run + q.f.local(w).y) / 4.0) < 0.25 { 0.55 } else { 1.0 },
         _ => 1.0,
     }
 }
 
-/// Esculpe, ilumina y trama la figura con la esquina en `x0`, `y0`.
-pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
-    requires x0 + PW <= bnd.render.W && y0 + PH <= bnd.render.H
-{
-    let g = Grid { lists: [], top: Vec.filled<f64>(COLS * ROWS, -1000.0f64), low: Vec.filled<f64>(COLS * ROWS, 1000.0f64), shot }
-    for _ in 0..COLS * ROWS { g.lists.push([]) }
+/// Figura ya esculpida, punto a punto: fondo, normal, tono, color y pieza. Sin pieza, `NONE`.
+pub struct Plate { w: u64, h: u64, depth: Vec<f64>, normal: Vec<V>, tone: Vec<f64>, ink: Vec<u32>, owner: Vec<u64> }
+
+/// Esculpe e ilumina la figura en un lienzo de `w` por `h` con luz desde `light`.
+pub fn Sculpt.model(s: Sculpt, w: u64, h: u64, shot: Shot, light: V) -> Plate requires w > 0 && h > 0 {
+    let cols = (w + TILE - 1) / TILE
+    let cells = cols * ((h + TILE - 1) / TILE)
+    let (mx, my) = (w.to_f64() / 2.0, h.to_f64() / 2.0)
+    let g = Grid { lists: [], top: Vec.filled<f64>(cells, -1000.0f64), low: Vec.filled<f64>(cells, 1000.0f64), shot, w, h, cols }
+    for _ in 0..cells { g.lists.push([]) }
     for i in 0..s.pieces.len() {
         let (lo, hi) = s.pieces[i].bounds(s.cuts)
         let margin = 2.0
-        let ax = (lo.x - shot.x) * shot.zoom + 65.0 - margin
-        let bx = (hi.x - shot.x) * shot.zoom + 65.0 + margin
-        let ay = (lo.y - shot.y) * shot.zoom + 100.0 - margin
-        let by = (hi.y - shot.y) * shot.zoom + 100.0 + margin
-        if bx > 0.0 && by > 0.0 && ax < 130.0 && ay < 200.0 {
-            for cy in std.num.max(ay, 0.0).to_u64() / TILE..=std.num.min(by, 199.0).to_u64() / TILE {
-                for cx in std.num.max(ax, 0.0).to_u64() / TILE..=std.num.min(bx, 129.0).to_u64() / TILE {
-                    let c = cy * COLS + cx
+        let ax = (lo.x - shot.x) * shot.zoom + mx - margin
+        let bx = (hi.x - shot.x) * shot.zoom + mx + margin
+        let ay = (lo.y - shot.y) * shot.zoom + my - margin
+        let by = (hi.y - shot.y) * shot.zoom + my + margin
+        if bx > 0.0 && by > 0.0 && ax < w.to_f64() && ay < h.to_f64() {
+            for cy in std.num.max(ay, 0.0).to_u64() / TILE..=std.num.min(by, (h - 1).to_f64()).to_u64() / TILE {
+                for cx in std.num.max(ax, 0.0).to_u64() / TILE..=std.num.min(bx, (w - 1).to_f64()).to_u64() / TILE {
+                    let c = cy * cols + cx
                     g.lists[c].push(i)
                     g.top[c] = std.num.max(g.top[c], hi.z)
                     g.low[c] = std.num.min(g.low[c], lo.z)
@@ -385,30 +423,30 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
             }
         }
     }
-    let n = PW * PH
+    let n = w * h
+    let normal = Vec.filled<V>(n, v(0.0, 0.0, 0.0))
     let depth = Vec.filled<f64>(n, -1000.0f64)
     let tone = Vec.filled<f64>(n, 0.0f64)
     let ink = Vec.filled<u32>(n, 0u32)
     let owner = Vec.filled<u64>(n, NONE)
-    let light = v(-0.55, -0.62, 0.56).unit()
     // Medidas en unidades del modelo: `head` es media cabeza.
     let head = s.unit * 29.0
     let fine = 0.12 / shot.zoom
-    for y in 0..PH {
-        for x in 0..PW {
-            let c = y / TILE * COLS + x / TILE
+    for y in 0..h {
+        for x in 0..w {
+            let c = y / TILE * cols + x / TILE
             if g.lists[c].len() > 0 {
-                let p = v((x.to_f64() + 0.5 - 65.0) / shot.zoom + shot.x, (y.to_f64() + 0.5 - 100.0) / shot.zoom + shot.y, g.top[c] + 0.5)
+                let p = v((x.to_f64() + 0.5 - mx) / shot.zoom + shot.x, (y.to_f64() + 0.5 - my) / shot.zoom + shot.y, g.top[c] + 0.5)
                 let who = NONE
                 for _ in 0u64..72 {
-                    let (d, w) = s.gap(g, c, p)
-                    if d < fine { who = w; break }
+                    let (d, piece) = s.gap(g, c, p)
+                    if d < fine { who = piece; break }
                     p.z -= std.num.max(d * 0.78, fine)
                     if p.z < g.low[c] { break }
                 }
                 if who != NONE {
                     let q = s.pieces[who]
-                    let i = y * PW + x
+                    let i = y * w + x
                     let e = 0.35 / shot.zoom
                     // Gradiente con cuatro muestras en tetraedro.
                     let (a, _) = s.gap(g, c, v(p.x + e, p.y - e, p.z - e))
@@ -440,6 +478,7 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
                     if q.stuff.grain == Grain.Face && shot.close { t = t * s.paint(p) * (if s.race == bnd.hero.Race.Dragonborn { grain(Piece { stuff: Stuff { grain: .Scales, ..q.stuff }, ..q }, p, p, x, y, true) } else { 1.0 }) }
                     if q.stuff.grain == Grain.Eye { let (et, ec) = s.eye(p, s.race == bnd.hero.Race.Tiefling || s.race == bnd.hero.Race.Dragonborn); t = et; color = ec }
                     depth[i] = p.z
+                    normal[i] = m
                     tone[i] = t
                     ink[i] = color
                     owner[i] = who
@@ -447,36 +486,53 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
             }
         }
     }
+    Plate { w, h, depth, normal, tone, ink, owner }
+}
+
+/// Dice si en el punto `i` algo más cercano tapa o cambia la pieza. Con `face`, los relieves propios no cuentan.
+pub fn Plate.line(b: Plate, s: Sculpt, i: u64, jump: f64, face: bool) -> bool {
+    let (x, y) = (i % b.w, i / b.w)
+    let mine = s.pieces[b.owner[i]].group
+    for side in 0u64..4 {
+        let ok = match side { 0 => x > 0, 1 => x + 1 < b.w, 2 => y > 0, _ => y + 1 < b.h }
+        if ok {
+            let j = match side { 0 => i - 1, 1 => i + 1, 2 => i - b.w, _ => i + b.w }
+            if b.owner[j] != NONE {
+                let other = s.pieces[b.owner[j]].group
+                if b.depth[j] - b.depth[i] > jump && !(face && other == mine) { return true }
+                if other > mine && b.depth[j] >= b.depth[i] - 0.3 { return true }
+            }
+        }
+    }
+    false
+}
+
+/// Esculpe, ilumina y trama la figura con la esquina en `x0`, `y0`.
+pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
+    requires x0 + PW <= bnd.render.W && y0 + PH <= bnd.render.H
+{
+    let b = s.model(PW, PH, shot, v(-0.55, -0.62, 0.56).unit())
     // Contornos: negro donde algo más cercano tapa o cambia la pieza; luz en el borde derecho.
+    let head = s.unit * 29.0
     let jump = head * 0.20
     for y in 0..PH {
         for x in 0..PW {
             let i = y * PW + x
-            if owner[i] != NONE {
-                let mine = s.pieces[owner[i]].group
-                let t = steps(tone[i])
-                let line = false
-                let face = !shot.close && s.pieces[owner[i]].stuff.grain == Grain.Face
-                for side in 0u64..4 {
-                    let ok = match side { 0 => x > 0, 1 => x + 1 < PW, 2 => y > 0, _ => y + 1 < PH }
-                    if ok {
-                        let j = match side { 0 => i - 1, 1 => i + 1, 2 => i - PW, _ => i + PW }
-                        if owner[j] != NONE {
-                            let other = s.pieces[owner[j]].group
-                            if depth[j] - depth[i] > jump && !(face && other == mine) { line = true }
-                            else if other > mine && depth[j] >= depth[i] - 0.3 { line = true }
-                        }
-                    }
-                }
-                let edge = x + 1 < PW && (owner[i + 1] == NONE || depth[i] - depth[i + 1] > head * 0.55)
-                if line { t = 0.0 }
+            if b.owner[i] != NONE {
+                let t = steps(b.tone[i])
+                let face = !shot.close && s.pieces[b.owner[i]].stuff.grain == Grain.Face
+                let line = b.line(s, i, jump, face)
+                let edge = x + 1 < PW && (b.owner[i + 1] == NONE || b.depth[i] - b.depth[i + 1] > head * 0.55)
+                // Una figura pequeña necesita manchas claras: sin trazos interiores ni negros.
+                if shot.zoom < 0.5 { t = if line && b.tone[i] < 0.5 { 0.0 } else { 0.22 + b.tone[i] * 1.5 } }
+                else if line { t = 0.0 }
                 else if edge && y % 9 != 4 { t = 1.0 }
                 let level = bnd.render.BAYER[((y0 + y) % 4) * 4 + (x0 + x) % 4].to_f64()
-                px[(y0 + y) * bnd.render.W + x0 + x] = if t > (level + 0.5) / 16.0 { ink[i] } else { bnd.render.NIGHT }
+                px[(y0 + y) * bnd.render.W + x0 + x] = if t > (level + 0.5) / 16.0 { b.ink[i] } else { bnd.render.NIGHT }
             }
         }
     }
-    if !shot.close {
+    if !shot.close && shot.zoom > 0.5 {
         // De lejos, cada rasgo son unos pocos píxeles enteros.
         let marks: Vec<(f64, f64, i64, bool)> = if s.race == bnd.hero.Race.Dragonborn { [(-10.0, -3.0, 2, true), (10.0, -3.0, 2, true), (0.0, 20.0, 5, false)] } else if s.unit < 0.43 { [(-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] } else { [(-9.0, -9.0, 3, false), (9.0, -9.0, 3, false), (-8.5, -1.0, 2, true), (9.0, -1.0, 2, true), (0.0, 17.0, 3, false)] }
         for m in marks {
@@ -487,7 +543,7 @@ pub fn Sculpt.draw(s: Sculpt, mut px: [u32], x0: u64, y0: u64, shot: Shot)
             for k in 0i64..m.2 {
                 let i = cy * 130 + cx + k
                 if i >= 0 && i < 26000 && cx + k >= 0 && cx + k < 130 {
-                    let o = owner[i.to_u64()]
+                    let o = b.owner[i.to_u64()]
                     if o != NONE && s.pieces[o].stuff.grain == Grain.Face {
                         let hot = m.3 && (s.race == bnd.hero.Race.Tiefling || s.race == bnd.hero.Race.Dragonborn)
                         px[(y0 + cy.to_u64()) * bnd.render.W + x0 + (cx + k).to_u64()] = if hot { bnd.render.RED } else { bnd.render.NIGHT }

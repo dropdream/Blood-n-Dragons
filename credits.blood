@@ -16,6 +16,7 @@ pub fn entries() -> Vec<(bool, str)> {
         (true, "Herramientas")
         (false, "Blood 0.0.30 - anomalyco - MIT")
         (false, "https://github.com/anomalyco/blood")
+        (false, "VectorCraft 0.27.0")
         (true, "Tipografía")
         (false, "glcdfont - Adafruit Industries - BSD")
         (false, "https://github.com/adafruit/Adafruit-GFX-Library")

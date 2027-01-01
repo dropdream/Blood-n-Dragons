@@ -3,11 +3,13 @@
 #include <windows.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define KEY_CAP 64
 static HWND g_wnd;
 static int g_closed, g_w, g_h, g_head, g_tail;
 static int g_keys[KEY_CAP];
+static unsigned char g_held[256]; /* bit 0: pulsada; bit 1: pulsada desde la última consulta */
 static const uint32_t *g_px; /* solo válido durante bnd_present */
 
 static void push(int k) {
@@ -40,7 +42,10 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         /* Confirmar, volver y borrar no se repiten al mantener la tecla. */
         if ((lp & (1 << 30)) && (wp == VK_RETURN || wp == VK_ESCAPE || wp == VK_DELETE)) return 0;
         push((int)wp);
+        if (wp < 256) g_held[wp] = 3;
         return 0;
+    case WM_KEYUP: if (wp < 256) g_held[wp] &= 2; return 0;
+    case WM_KILLFOCUS: memset(g_held, 0, sizeof g_held); return 0;
     case WM_CHAR: push(0x10000 + (int)wp); return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
@@ -72,6 +77,8 @@ void bnd_mode(int32_t scale, int32_t full) {
 
 int32_t bnd_open(int32_t w, int32_t h, int32_t scale, int32_t full) {
     WNDCLASSW c = {0};
+    DWORD self;
+    if (GetConsoleProcessList(&self, 1) == 1) FreeConsole(); /* abierto con doble clic: sobra la consola */
     SetProcessDPIAware(); /* sin esto, Windows estira la imagen y la emborrona */
     c.lpfnWndProc = proc;
     c.hInstance = GetModuleHandleW(NULL);
@@ -80,7 +87,7 @@ int32_t bnd_open(int32_t w, int32_t h, int32_t scale, int32_t full) {
     c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     if (!RegisterClassW(&c)) return 0;
     g_w = w; g_h = h;
-    g_wnd = CreateWindowExW(0, c.lpszClassName, L"Blood-n-Dragons", WS_OVERLAPPEDWINDOW,
+    g_wnd = CreateWindowExW(0, c.lpszClassName, L"Blood&Dragons", WS_OVERLAPPEDWINDOW,
                             CW_USEDEFAULT, CW_USEDEFAULT, w, h, NULL, NULL, c.hInstance, NULL);
     if (!g_wnd) return 0;
     bnd_mode(scale, full);
@@ -107,6 +114,14 @@ int32_t bnd_poll(void) {
     int k = g_keys[g_head];
     g_head = (g_head + 1) % KEY_CAP;
     return k;
+}
+
+/* 1 si la tecla está pulsada, o si se pulsó y soltó desde la última consulta. */
+int32_t bnd_held(int32_t key) {
+    if (key < 0 || key > 255) return 0;
+    int on = g_held[key] != 0;
+    g_held[key] &= 1;
+    return on;
 }
 
 void bnd_sleep(int32_t ms) { Sleep((DWORD)ms); }

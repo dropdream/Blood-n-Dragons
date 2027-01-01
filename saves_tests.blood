@@ -10,6 +10,7 @@ test "guardar y cargar conserva la partida" {
             nation: 1
             town: 30
             hero: .Some(bnd.hero.Hero { name: "ÍÑIGO", ..bnd.hero.Hero.new() })
+            spot: .Some(bnd.town.Spot { x: 3, y: 4, face: 5 })
         }
         store(0, s)?
         assert load(0) == Option.Some(s.clone())
@@ -21,7 +22,7 @@ test "guardar y cargar conserva la partida" {
 
 test "se abren las partidas guardadas antes de que hubiera personajes" {
     provide { std.sys.MemFs } {
-        std.sys.write_text("partida.json", r#"{"generator":2,"setup":{"seed":1,"continents":5,"min_nations":6,"max_nations":12},"camera":{"yaw":-2.4,"pitch":0.1,"zoom":0},"nation":8,"town":220}"#)?
+        std.sys.write_text("partida.json", r#"{"generator":3,"setup":{"seed":1,"continents":5,"min_nations":6,"max_nations":12},"camera":{"yaw":-2.4,"pitch":0.1,"zoom":0},"nation":8,"town":220}"#)?
         let s = load(0)
         assert s.is_some()
         if s is .Some(v) { assert v.hero.is_none(); assert v.town == 220 }
@@ -31,7 +32,7 @@ test "se abren las partidas guardadas antes de que hubiera personajes" {
 test "cada partida nueva ocupa una ranura libre y nunca pisa otra" {
     provide { std.sys.MemFs } {
         let s = Save {
-            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None
+            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None
             setup: bnd.world.Setup { seed: 1, continents: 1, min_nations: 1, max_nations: 1 }
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }

@@ -14,7 +14,8 @@ pub struct Body {
     thigh: Vec<bnd.sculpt.V>, knee: Vec<bnd.sculpt.V>, ankle: Vec<bnd.sculpt.V>
 }
 
-pub fn pose(r: bnd.hero.Race, build: u64) -> Body {
+/// `turn` gira el cuerpo entero y `step` adelanta una pierna y el brazo contrario, de -1 a 1; 0 es la pose de retrato.
+pub fn pose(r: bnd.hero.Race, build: u64, turn: f64, step: f64) -> Body {
     // Estatura relativa, cabezas de alto, hombros en cabezas y pierna en estaturas.
     let (size, heads, broad, leg): (f64, f64, f64, f64) = match r {
         .Human => (0.95, 6.6, 2.05, 0.48), .Elf => (1.0, 7.2, 1.90, 0.51), .Dwarf => (0.72, 4.5, 2.25, 0.38)
@@ -26,7 +27,7 @@ pub fn pose(r: bnd.hero.Race, build: u64) -> Body {
     let girth = if r == bnd.hero.Race.Halfling { 1.12 } else if r == bnd.hero.Race.Dwarf { 1.10 } else { 1.0 }
     let wide = broad * head * (if build == 0 { 0.93 } else if build == 1 { 1.0 } else { 1.07 })
     let limb = broad / 2.05 * (if build == 0 { 0.88 } else if build == 1 { 1.0 } else { 1.13 })
-    let f = bnd.sculpt.Frame.world().moved(bnd.sculpt.v(65.0, GROUND - tall, 0.0)).yaw(0.48)
+    let f = bnd.sculpt.Frame.world().moved(bnd.sculpt.v(65.0, GROUND - tall, 0.0)).yaw(turn)
     let neck = head * 1.22
     let hip = tall * (1.0 - leg)
     let arm = tall * 0.172
@@ -37,7 +38,7 @@ pub fn pose(r: bnd.hero.Race, build: u64) -> Body {
     let hx = wide * 0.155
     let free = hip + head * 0.10
     let foot = tall - head * 0.20
-    Body {
+    let b = Body {
         f, tall, head, neck, hip, wide, limb
         waist: girth * (if build == 0 { 0.86 } else if build == 1 { 1.0 } else { 1.2 })
         shoulder: [f.at(-sx, ay, 0.0), f.at(sx, by, 0.0)]
@@ -47,6 +48,20 @@ pub fn pose(r: bnd.hero.Race, build: u64) -> Body {
         knee: [f.at(-hx - head * 0.12, (free + foot) * 0.5 - head * 0.05, head * 0.34), f.at(hx + head * 0.14, (hip + foot) * 0.5, head * 0.05)]
         ankle: [f.at(-hx - head * 0.20, foot, head * 0.28), f.at(hx + head * 0.16, foot, -head * 0.14)]
     }
+    if step == 0.0 { return b }
+    let k = head * 0.75 * step
+    for i in 0u64..2 {
+        let go = if i == 0 { k } else { -k }
+        let hip_x = if i == 0 { -hx } else { hx }
+        // La pierna retrasada levanta el talón.
+        let heel = std.num.max(-go, 0.0) * 0.35
+        b.thigh[i] = f.at(hip_x, free, 0.0)
+        b.knee[i] = f.at(hip_x, (hip + foot) * 0.5, go * 0.5 + head * 0.14)
+        b.ankle[i] = f.at(hip_x, foot - heel, go)
+        b.hand[i] = b.hand[i].plus(f.z, -go * 0.9)
+        b.elbow[i] = b.elbow[i].plus(f.z, -go * 0.45)
+    }
+    b
 }
 
 /// Contorno del torso, ampliado en `e` para la ropa, de `from` a `to` (0 es el hombro y 1 la cadera).

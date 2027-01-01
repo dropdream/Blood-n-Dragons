@@ -6,6 +6,19 @@ namespace bnd.lang
 /// Traducción al inglés, si está en la tabla.
 pub fn english(es: str) -> Option<str> {
     match es {
+        "MAPA" => .Some("MAP"),
+        "PLANO" => .Some("PLAN"),
+        "ENTRAR: VISITAR" => .Some("ENTER: VISIT"),
+        "AÚN NO SE PUEDE VISITAR" => .Some("IT CANNOT BE VISITED YET"),
+        "LLEGANDO AL PUEBLO..." => .Some("ARRIVING IN TOWN..."),
+        "HABLAR CON" => .Some("TALK TO"),
+        "PLANO DEL PUEBLO" => .Some("TOWN PLAN"),
+        "ENTRAR" => .Some("ENTER"),
+        "FLECHAS: ANDAR" => .Some("ARROWS: WALK"),
+        "TÚ" => .Some("YOU"),
+        "GIRAR A LA IZQUIERDA" => .Some("TURN LEFT"),
+        "GIRAR A LA DERECHA" => .Some("TURN RIGHT"),
+        "GIRAR" => .Some("TURN"),
         "HUMANO" => .Some("HUMAN"),
         "ELFO" => .Some("ELF"),
         "ENANO" => .Some("DWARF"),

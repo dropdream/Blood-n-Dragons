@@ -1,0 +1,514 @@
+/// Ilustración del menú: un grupo planta cara a un dragón. Se calcula una vez y se guarda.
+namespace bnd.battle
+
+const W: u64 = bnd.render.W
+const H: u64 = bnd.render.H
+/// Esquina y tamaño del lienzo del dragón.
+const DX: u64 = 196
+const DW: u64 = 284
+const DH: u64 = 250
+
+/// Escena en tonos, antes de tramar.
+struct Canvas { tone: Vec<f64>, ink: Vec<u32>, depth: Vec<f64> }
+
+fn Canvas.set(mut c: Canvas, x: i64, y: i64, tone: f64, ink: u32) {
+    if x >= 0 && y >= 0 && x < W.to_i64() && y < 250 {
+        let i = y.to_u64() * W + x.to_u64()
+        c.tone[i] = tone
+        c.ink[i] = ink
+    }
+}
+
+fn p3(x: f64, y: f64, z: f64) -> bnd.sculpt.V { bnd.sculpt.v(x, y, z) }
+
+fn noise(x: f64, y: f64, seed: u64) -> f64 { bnd.sim.noise(seed, bnd.sim.Vec3 { x: x + 300.0, y: y + 300.0, z: 7.0 }) }
+
+/// Curva suave por puntos con radio: `(x, y, z, r)`.
+struct Path { at: Vec<bnd.sculpt.V>, r: Vec<f64> }
+
+fn Path.new(list: [(f64, f64, f64, f64)], step: f64) -> Path requires list.len() >= 2 {
+    let out = Path { at: [], r: [] }
+    let last = list.len() - 1
+    let rest: f64 = 0.0
+    for i in 0..last {
+        let b = list[i]
+        let c = list[i + 1]
+        let a = if i > 0 { list[i - 1] } else { b }
+        let d = if i + 2 <= last { list[i + 2] } else { c }
+        let old = p3(b.0, b.1, b.2)
+        for k in 1u64..=60 {
+            let t = k.to_f64() / 60.0
+            let p = p3(bnd.sculpt.cubic(a.0, b.0, c.0, d.0, t), bnd.sculpt.cubic(a.1, b.1, c.1, d.1, t), bnd.sculpt.cubic(a.2, b.2, c.2, d.2, t))
+            rest += p.plus(old, -1.0).len()
+            old = p
+            if rest >= step || (i == 0 && k == 1) {
+                out.at.push(p)
+                out.r.push(b.3 + (c.3 - b.3) * t)
+                rest = if rest >= step { rest - step } else { 0.0 }
+            }
+        }
+    }
+    out
+}
+
+/// Hacia dónde mira el vientre en el tramo `i`: a la izquierda al subir y abajo al avanzar.
+fn Path.belly(p: Path, i: u64) -> bnd.sculpt.V {
+    let a = p.at[std.num.max(i, 1) - 1]
+    let b = p.at[std.num.min(i + 1, p.at.len() - 1)]
+    let t = b.plus(a, -1.0).unit()
+    p3(t.y, -t.x, 0.75).unit()
+}
+
+fn tube(mut s: bnd.sculpt.Sculpt, p: Path) {
+    for i in 0..p.at.len() - 1 {
+        s.folds = p.r[i]
+        s.rod(p.at[i], p.at[i + 1], p.belly(i), p.r[i], p.r[i + 1], 1.0)
+        s.run += p.at[i + 1].plus(p.at[i], -1.0).len() / p.r[i]
+    }
+}
+
+/// Garra: dedo con nudillo y uña curva que baja hacia `tip`.
+fn claw(mut s: bnd.sculpt.Sculpt, hide: bnd.sculpt.Stuff, bone: bnd.sculpt.Stuff, a: bnd.sculpt.V, mid: bnd.sculpt.V, tip: bnd.sculpt.V, r: f64) {
+    s.start(hide, r * 0.6)
+    let end = mid.toward(tip, 0.35)
+    s.vine([a, mid, end], p3(0.0, 0.0, 1.0), r, r * 0.8, 1.0)
+    s.start(bone, 0.0)
+    s.vine([end, mid.toward(tip, 0.75).plus(p3(0.0, -1.0, 0.0), r * 0.5), tip], p3(0.0, 0.0, 1.0), r * 0.8, 0.3, 1.0)
+}
+
+/// Cabeza del dragón: `f` va del cráneo al morro, con `x` hacia quien mira y `z` hacia la coronilla.
+fn dragon_head(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, hide: bnd.sculpt.Stuff, bone: bnd.sculpt.Stuff) {
+    // Cráneo, hocico en cuña con giba nasal y mejillas.
+    s.start(hide, 5.0)
+    s.egg(f, 0.0, -2.0, 0.0, 15.0, 18.0, 16.0)
+    s.square = 0.6
+    s.loft(f, [bnd.sculpt.bent(4.0, 13.0, 12.0, 0.0, 4.0), bnd.sculpt.bent(20.0, 11.0, 10.0, 0.0, 4.0), bnd.sculpt.bent(38.0, 8.5, 7.5, 0.0, 3.0), bnd.sculpt.bent(54.0, 8.0, 7.5, 0.0, 2.5), bnd.sculpt.bent(64.0, 5.0, 5.0, 0.0, 0.5)])
+    s.square = 0.0
+    s.k = 3.0
+    for k in [-1.0f64, 1.0f64] {
+        s.egg(f, k * 4.5, 55.0, 7.0, 3.5, 5.0, 3.5)
+        // Ceño.
+        s.rod(f.at(k * 7.0, 26.0, 10.0), f.at(k * 12.0, 4.0, 15.0), f.x, 2.5, 4.5, 1.0)
+        s.rod(f.at(k * 12.0, 4.0, 15.0), f.at(k * 15.0, -10.0, 20.0), f.x, 4.0, 0.6, 1.0)
+        s.egg(f, k * 10.0, 4.0, -6.0, 5.5, 11.0, 7.0)
+        s.rod(f.at(k * 9.0, 12.0, -3.5), f.at(k * 7.0, 54.0, -2.5), f.x, 2.2, 2.0, 1.0)
+    }
+    s.k = 1.0
+    s.hollow(f, 7.5, 58.0, 7.5, 1.6, 2.4, 1.6)
+    s.hollow(f, 12.5, 15.0, 5.0, 4.0, 5.5, 3.6)
+    // Mandíbula abierta.
+    let j = bnd.sculpt.span(f.at(0.0, 2.0, -9.0), f.at(0.0, 42.0, -41.0), f.x)
+    s.start(hide, 4.0)
+    s.square = 0.5
+    s.loft(j, [bnd.sculpt.bent(-5.0, 10.0, 6.0, 0.0, 0.0), bnd.sculpt.bent(8.0, 10.0, 5.0, 0.0, -1.0), bnd.sculpt.bent(28.0, 7.0, 3.6, 0.0, -1.0), bnd.sculpt.bent(44.0, 6.0, 3.6, 0.0, 0.0), bnd.sculpt.bent(50.0, 3.5, 2.5, 0.0, 1.0)])
+    s.square = 0.0
+    s.rod(j.at(0.0, 42.0, -2.0), j.at(0.0, 50.0, -12.0), f.x, 2.6, 0.4, 1.0)
+    // Lengua.
+    s.start(bnd.sculpt.Stuff { shine: 0.5, ..bnd.sculpt.stuff(0.7) }, 2.0)
+    s.vine([j.at(0.0, 6.0, 4.0), j.at(0.0, 22.0, 7.0), j.at(0.0, 36.0, 6.0), j.at(1.0, 46.0, 12.0)], f.x, 3.5, 0.8, 0.5)
+    // Dientes arriba y abajo; los colmillos, delante.
+    s.start(bone, 0.0)
+    for k in [-1.0f64, 1.0f64] {
+        for i in 0u64..5 {
+            let t = i.to_f64()
+            let y = 20.0 + t * 9.0
+            let long = if i == 4 { 15.0 } else if i == 2 { 11.0 } else { 7.0 }
+            let x = k * (9.6 - t * 0.35)
+            // Del lado oculto solo asoma el colmillo.
+            if k > 0.0 || i == 4 { s.rod(f.at(x, y, -3.0), f.at(x, y - 3.0, -4.0 - long), f.x, 2.3, 0.2, 1.0) }
+            if i < 4 && k > 0.0 { s.rod(j.at(k * (7.0 - t * 0.5), 18.0 + t * 8.5, 3.5), j.at(k * (6.6 - t * 0.5), 15.0 + t * 8.5, 4.5 + long * 0.9), f.x, 1.9, 0.2, 1.0) }
+        }
+    }
+    // Cuernos: dos grandes hacia atrás, dos menores y púas en la quijada.
+    let horn = bnd.sculpt.Stuff { grain: .Horn, ..bone }
+    for k in [-1.0f64, 1.0f64] {
+        s.start(horn, 1.0)
+        s.vine([f.at(k * 9.0, -4.0, 12.0), f.at(k * 15.0, -14.0, 24.0), f.at(k * 20.0, -31.0, 27.0), f.at(k * 22.0, -50.0, 21.0), f.at(k * 20.0, -66.0, 9.0)], f.x, 6.5, 0.5, 1.0)
+        s.start(horn, 1.0)
+        s.vine([f.at(k * 13.0, -8.0, 1.0), f.at(k * 20.0, -22.0, 2.0), f.at(k * 24.0, -38.0, -3.0)], f.x, 3.8, 0.4, 1.0)
+        s.start(horn, 1.0)
+        s.vine([f.at(k * 12.0, -2.0, -11.0), f.at(k * 17.0, -14.0, -15.0), f.at(k * 19.0, -25.0, -22.0)], f.x, 3.0, 0.4, 1.0)
+    }
+    s.start(bnd.sculpt.dyed(bnd.render.RED), 0.0)
+    s.egg(f, 10.0, 15.0, 5.2, 3.0, 4.4, 2.4)
+}
+
+fn dragon() -> bnd.sculpt.Sculpt {
+    let s = bnd.sculpt.Sculpt.new(.Human)
+    s.unit = 0.45
+    let hide = bnd.sculpt.Stuff { grain: .Hide, shine: 0.25, ..bnd.sculpt.stuff(0.62) }
+    let skin = bnd.sculpt.Stuff { shine: 0.3, ..bnd.sculpt.stuff(0.72) }
+    let bone = bnd.sculpt.Stuff { shine: 0.4, ..bnd.sculpt.stuff(1.0) }
+    let rock = bnd.sculpt.stuff(0.34)
+    // Suelo: losas rotas, más altas hacia la derecha.
+    let dice = bnd.sim.Rng.new(21)
+    for i in 0u64..13 {
+        let x = 222.0 + i.to_f64() * 22.0
+        let high = 247.0 - std.num.max(x - 410.0, 0.0) * 0.12 + dice.between(-1.0, 4.0)
+        s.start(bnd.sculpt.stuff(dice.between(0.22, 0.42)), 0.0)
+        s.rough = 0.5
+        s.block(bnd.sculpt.Frame.world().moved(p3(x, high, 24.0 - (i % 2).to_f64() * 20.0)).roll(dice.between(-0.16, 0.16)).yaw(dice.between(-0.8, 0.8)).pitch(0.50), 0.0, 0.0, 0.0, dice.between(15.0, 24.0), 8.0, 22.0, 1.0)
+    }
+    // Cuerpo, pecho y cuello en una sola curva.
+    let spine = Path.new([(510.0, 205.0, -80.0, 34.0), (462.0, 180.0, -45.0, 44.0), (420.0, 166.0, -8.0, 41.0), (396.0, 138.0, 6.0, 31.0), (405.0, 106.0, 4.0, 24.0), (415.0, 78.0, 6.0, 21.0), (402.0, 54.0, 14.0, 19.0), (376.0, 49.0, 26.0, 18.0), (353.0, 65.0, 36.0, 16.0)], 6.0)
+    s.start(hide, 5.0)
+    tube(mut s, spine)
+    // Púas del lomo.
+    let n = spine.at.len()
+    for i in 0..n {
+        if i % 2 == 0 && i + 3 < n {
+            let b = spine.belly(i)
+            let up = p3(-b.x, -b.y, -0.25).unit()
+            let back = spine.at[std.num.max(i, 1) - 1].plus(spine.at[i], -1.0).unit()
+            let r = spine.r[i]
+            let root = spine.at[i].plus(up, r * 0.88)
+            s.start(bone, 0.0)
+            s.rod(root, root.plus(up, 5.0 + r * 0.28).plus(back, 6.0), back, 4.5, 0.4, 0.35)
+        }
+    }
+    // Brazo alzado con la garra abierta sobre el grupo.
+    s.start(hide, 6.0)
+    s.folds = 15.0
+    s.egg(bnd.sculpt.Frame.world().moved(p3(398.0, 154.0, 24.0)).roll(0.7), 0.0, 0.0, 0.0, 14.0, 23.0, 14.0)
+    s.rod(p3(398.0, 156.0, 30.0), p3(386.0, 182.0, 42.0), p3(0.3, 0.0, -1.0), 12.0, 8.0, 1.0)
+    s.rod(p3(386.0, 182.0, 42.0), p3(368.0, 152.0, 56.0), p3(0.3, 0.0, -1.0), 9.0, 6.0, 1.0)
+    for q in [(356.0f64, 139.0f64, 58.0f64, 341.0f64, 143.0f64), (350.0, 148.0, 64.0, 336.0, 158.0), (355.0, 160.0, 68.0, 345.0, 174.0), (372.0, 164.0, 64.0, 367.0, 180.0)] {
+        claw(mut s, skin, bone, p3(367.0, 151.0, 57.0), p3(q.0, q.1, q.2), p3(q.3, q.4, q.2 + 4.0), 4.2)
+    }
+    // Brazo de apoyo.
+    s.start(hide, 6.0)
+    s.folds = 17.0
+    s.egg(bnd.sculpt.Frame.world().moved(p3(436.0, 168.0, 24.0)).roll(-0.3), 0.0, 0.0, 0.0, 15.0, 27.0, 15.0)
+    s.rod(p3(432.0, 170.0, 36.0), p3(446.0, 200.0, 32.0), p3(0.3, 0.0, -1.0), 14.0, 9.5, 1.0)
+    s.rod(p3(446.0, 200.0, 32.0), p3(424.0, 226.0, 42.0), p3(0.3, 0.0, -1.0), 10.0, 7.5, 1.0)
+    for q in [(408.0f64, 227.0f64, 48.0f64, 397.0f64, 238.0f64), (414.0, 231.0, 56.0, 406.0, 242.0), (426.0, 232.0, 58.0, 423.0, 243.0)] {
+        claw(mut s, skin, bone, p3(423.0, 227.0, 44.0), p3(q.0, q.1, q.2), p3(q.3, q.4, q.2 + 3.0), 5.0)
+    }
+    // Anca y cola, que asoma enroscada entre las patas.
+    s.start(hide, 6.0)
+    s.folds = 22.0
+    s.egg(bnd.sculpt.Frame.world().moved(p3(488.0, 200.0, -10.0)).roll(-0.5), 0.0, 0.0, 0.0, 24.0, 38.0, 20.0)
+    s.start(hide, 4.0)
+    tube(mut s, Path.new([(486.0, 232.0, -30.0, 11.0), (440.0, 236.0, -14.0, 9.0), (404.0, 232.0, -6.0, 7.0), (380.0, 218.0, 0.0, 5.0), (382.0, 202.0, 4.0, 3.0), (394.0, 196.0, 4.0, 1.5)], 5.0))
+    s.start(bone, 1.0)
+    s.rod(p3(390.0, 198.0, 4.0), p3(406.0, 191.0, 6.0), p3(0.3, 1.0, 0.0), 4.5, 0.4, 0.4)
+    let from = s.pieces.len()
+    let skull = p3(353.0, 67.0, 36.0)
+    dragon_head(mut s, bnd.sculpt.span(skull, p3(291.0, 97.0, 60.0), p3(0.35, 0.1, 1.0)), skin, bone)
+    s.grow(from, skull, 1.32)
+    // Brazos de las alas.
+    for w in wings() {
+        s.start(bnd.sculpt.Stuff { shine: 0.2, ..bnd.sculpt.stuff(0.5) }, 3.0)
+        s.rod(w.root, w.elbow, p3(0.0, 0.0, 1.0), 9.0, 5.5, 1.0)
+        s.rod(w.elbow, w.wrist, p3(0.0, 0.0, 1.0), 6.0, 4.0, 1.0)
+        for i in 0u64..4 {
+            let list: Vec<bnd.sculpt.V> = []
+            for k in 0u64..8 { list.push(w.finger(i, k.to_f64() / 7.0)) }
+            s.vine(list, p3(0.0, 0.0, 1.0), 2.8, 0.6, 1.0)
+        }
+        s.start(bone, 0.0)
+        s.vine([w.wrist, w.wrist.plus(p3(0.0, -7.0, 2.0), 1.0), w.wrist.plus(p3(w.out * 6.0, -11.0, 3.0), 1.0)], p3(0.0, 0.0, 1.0), 2.6, 0.3, 1.0)
+    }
+    s
+}
+
+/// Ala: brazo y cuatro dedos que salen de la muñeca. `out` es el lado hacia el que se abre.
+struct Wing { root: bnd.sculpt.V, elbow: bnd.sculpt.V, wrist: bnd.sculpt.V, tips: Vec<bnd.sculpt.V>, hip: bnd.sculpt.V, out: f64 }
+
+fn wings() -> Vec<Wing> {
+    [
+        Wing { root: p3(412.0, 126.0, -28.0), elbow: p3(378.0, 62.0, -40.0), wrist: p3(372.0, 8.0, -44.0), out: -1.0, hip: p3(404.0, 160.0, -30.0)
+            tips: [p3(262.0, -14.0, -44.0), p3(258.0, 44.0, -44.0), p3(264.0, 97.0, -44.0), p3(350.0, 150.0, -44.0)] }
+        Wing { root: p3(440.0, 130.0, -34.0), elbow: p3(446.0, 66.0, -44.0), wrist: p3(448.0, 14.0, -48.0), out: 1.0, hip: p3(470.0, 170.0, -40.0)
+            tips: [p3(530.0, 2.0, -48.0), p3(534.0, 60.0, -48.0), p3(514.0, 118.0, -48.0), p3(480.0, 156.0, -48.0)] }
+    ]
+}
+
+/// Punto `t` del dedo `i`, arqueado hacia arriba.
+fn Wing.finger(w: Wing, i: u64, t: f64) -> bnd.sculpt.V {
+    let b = w.tips[i]
+    let d = b.plus(w.wrist, -1.0)
+    let bow = 4.0 * t * (1.0 - t) * 0.13
+    w.wrist.plus(d, t).plus(p3(d.y * w.out, -d.x * w.out, 0.0), bow)
+}
+
+/// Tras la cabeza y el cuello las alas se apagan para que la silueta destaque.
+fn behind(x: f64, y: f64) -> f64 {
+    let (hx, hy) = ((x - 340.0) / 72.0, (y - 100.0) / 54.0)
+    std.num.clamp((hx * hx + hy * hy - 0.6) * 1.5, 0.0, 1.0)
+}
+
+/// Membrana entre dos bordes: cóncava, con pliegues que nacen en la muñeca y borde festoneado.
+fn Wing.skin(w: Wing, mut c: Canvas) {
+    for k in 0u64..4 {
+        for a in 0u64..=180 {
+            let u = a.to_f64() / 180.0
+            let reach = 1.0 - 0.20 * 4.0 * u * (1.0 - u)
+            for e in 0u64..=240 {
+                let t = e.to_f64() / 240.0 * reach
+                let p = w.finger(k, t)
+                // El último paño va del dedo interior al brazo y al costado.
+                let q = if k < 3 { w.finger(k + 1, t) } else if t < 0.4 { w.wrist.toward(w.elbow, t / 0.4) } else { w.elbow.toward(w.hip, (t - 0.4) / 0.6) }
+                let m = p.toward(q, u)
+                let fold = std.f64.sin(u * 15.0 + std.f64.sin(t * 5.0) * 1.2)
+                let lit = if w.out < 0.0 { 1.0 - u } else { u }
+                let tone = 0.03 + 0.34 * lit * lit + 0.10 * fold + 0.10 * t
+                if e > 234 { tone = 0.55 }
+                tone = tone * behind(m.x, m.y)
+                c.set(m.x.to_i64(), m.y.to_i64(), tone, bnd.render.INK)
+            }
+        }
+    }
+}
+
+/// Chorro de fuego, de la garganta a la punta.
+const GX: f64 = 322.0
+const GY: f64 = 105.0
+const FX: f64 = 282.0
+const FY: f64 = 165.0
+/// Cúpula de la maga, donde rompe el fuego.
+const MX: f64 = 242.0
+const MY: f64 = 226.0
+const MR: f64 = 73.0
+
+/// Pasa una figura esculpida al lienzo con su contorno; `glow` es la fuerza de la luz del fuego.
+fn lay(mut c: Canvas, s: bnd.sculpt.Sculpt, b: bnd.sculpt.Plate, x0: i64, y0: i64, glow: f64, hero: bool) {
+    let jump = s.unit * 29.0 * 0.20
+    for y in 0..b.h {
+        for x in 0..b.w {
+            let i = y * b.w + x
+            if b.owner[i] >= s.pieces.len() {
+                // Halo negro que despega la figura de lo que tiene detrás.
+                let near = x > 0 && b.owner[i - 1] < s.pieces.len() || x + 1 < b.w && b.owner[i + 1] < s.pieces.len() || y > 0 && b.owner[i - b.w] < s.pieces.len() || y + 1 < b.h && b.owner[i + b.w] < s.pieces.len()
+                if near && hero { c.set(x0 + x.to_i64(), y0 + y.to_i64(), 0.0, bnd.render.INK) }
+            } else {
+                let (sx, sy) = (x0 + x.to_i64(), y0 + y.to_i64())
+                let m = s.pieces[b.owner[i]].stuff
+                let n = b.normal[i]
+                // Luz desde el punto más cercano del chorro.
+                let (lx, ly) = (FX - GX, FY - GY)
+                let k = std.num.clamp(((sx.to_f64() - GX) * lx + (sy.to_f64() - GY) * ly) / (lx * lx + ly * ly), 0.3, 1.0)
+                let (dx, dy, dz) = (GX + lx * k - sx.to_f64(), GY + ly * k - sy.to_f64(), 52.0 - b.depth[i] * (if hero { 0.4 } else { 1.0 }))
+                let far = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+                let warm = std.num.max((n.x * dx + n.y * dy + n.z * dz) / far, 0.0) * glow / (1.0 + far * far / 9000.0)
+                let t = b.tone[i] + warm * m.tone
+                // El cuerpo se hunde en la sombra al alejarse de la cabeza; la base del suelo, también.
+                if hero { t = 0.14 + t * 1.2 } else { t = t * (1.0 - 0.6 * std.num.clamp((sx.to_f64() - 385.0) / 60.0, 0.0, 1.0)) * std.num.clamp((251.0 - sy.to_f64()) / 7.0, 0.0, 1.0) * std.num.clamp((sx.to_f64() - 198.0) / 26.0, 0.0, 1.0) }
+                t = bnd.sculpt.steps(t)
+                let ink = b.ink[i]
+                if hero && ink == bnd.render.RED { ink = bnd.render.INK; t = t * 0.25 }
+                if ink == bnd.render.GOLD || ink == bnd.render.GREEN { ink = bnd.render.INK }
+                let line = b.line(s, i, jump, hero && m.grain == bnd.sculpt.Grain.Face)
+                if line { t = 0.0 }
+                if !hero && b.depth[i] < -30.0 && sx < 400 { t = t * behind(sx.to_f64(), sy.to_f64()) }
+                c.set(sx, sy, t, ink)
+                c.depth[sy.to_u64() * W + sx.to_u64()] = b.depth[i]
+            }
+        }
+    }
+}
+
+fn fire(mut c: Canvas) {
+    let (ax, ay, bx, by) = (GX, GY, FX, FY)
+    let long = std.f64.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+    let (tx, ty) = ((bx - ax) / long, (by - ay) / long)
+    for y in 80u64..240 {
+        for x in 200u64..350 {
+            let (fx, fy) = (x.to_f64() + 0.5, y.to_f64() + 0.5)
+            let along = (fx - ax) * tx + (fy - ay) * ty
+            let side = (fx - ax) * ty - (fy - ay) * tx
+            let wide = 3.0 + along * 0.15
+            let n = noise(side * 0.16, along * 0.05, 3) - 0.5 + (noise(side * 0.34, along * 0.10, 4) - 0.5) * 0.5
+            let heat = if along > -2.0 { 1.25 - std.f64.abs(side + n * wide * 0.9) / wide + n * 0.5 } else { 0.0 }
+            // Al chocar con la cúpula se abre y lame su borde hacia los lados.
+            let (dx, dy) = (fx - MX, fy - MY)
+            let out = std.f64.sqrt(dx * dx + dy * dy) - MR
+            let turn = std.f64.atan2(dx * (by - MY) - dy * (bx - MX), dx * (bx - MX) + dy * (by - MY))
+            let a = std.f64.abs(turn)
+            let lick = noise(turn * 6.0, a * 2.0, 6)
+            let end = if turn < 0.0 { 0.42 } else { 1.0 }
+            let high = (22.0 * (0.2 + lick * lick * 2.0) + 16.0 * std.f64.pow(2.0, -a * a * 30.0)) * (1.0 - a / end)
+            if out > 0.0 && a < end { heat = std.num.max(heat, 1.15 - out / std.num.max(high, 1.0)) }
+            if out < 0.0 { heat = 0.0 }
+            if heat > 0.05 && c.depth[y * W + x] < 54.0 {
+                if heat > 0.72 { c.set(x.to_i64(), y.to_i64(), 1.0, bnd.render.INK) } else { c.set(x.to_i64(), y.to_i64(), 0.25 + heat * 1.3, bnd.render.RED) }
+            }
+        }
+    }
+}
+
+/// Dos flechas clavadas en el pecho y la sangre que cae de ellas.
+fn wounds(mut c: Canvas) {
+    for w in [(374i64, 128i64, 15i64), (383, 112, 9)] {
+        for k in 0i64..12 {
+            c.set(w.0 - k, w.1 + k / 2 + 1, 0.0, bnd.render.INK)
+            c.set(w.0 - k, w.1 + k / 2, 1.0, bnd.render.INK)
+        }
+        for k in 0i64..3 { c.set(w.0 - 10 - k, w.1 + 3 + k / 2, 1.0, bnd.render.INK); c.set(w.0 - 10 - k, w.1 + 7 + k / 2, 1.0, bnd.render.INK) }
+        for k in 0i64..w.2 {
+            c.set(w.0 + 1 - k / 5, w.1 + k, 1.0, bnd.render.RED)
+            if k < w.2 / 2 { c.set(w.0 + 2 - k / 5, w.1 + k, 1.0, bnd.render.RED) }
+        }
+    }
+}
+
+/// Pavesas que suben desde el choque.
+fn embers(mut c: Canvas) {
+    let dice = bnd.sim.Rng.new(5)
+    for i in 0u64..40 {
+        let up = i.to_f64() / 40.0
+        let x = (FX - 14.0 - up * 34.0 + dice.between(-14.0, 26.0)).to_i64()
+        let y = (FY - 4.0 - up * 62.0).to_i64()
+        if c.tone[y.to_u64() * W + x.to_u64()] == 0.0 {
+            c.set(x, y, 1.0, bnd.render.RED)
+            if up < 0.4 { c.set(x + 1, y - 1, 1.0, bnd.render.RED) }
+        }
+    }
+}
+
+/// Cúpula mágica: un borde nítido que se apaga hacia los extremos y hacia dentro.
+fn dome(mut c: Canvas) {
+    for y in 145u64..236 {
+        for x in 186u64..320 {
+            let (dx, dy) = (x.to_f64() + 0.5 - MX, y.to_f64() + 0.5 - MY)
+            let deep = MR - std.f64.sqrt(dx * dx + dy * dy)
+            let a = std.f64.abs(std.f64.atan2(dx * (FY - MY) - dy * (FX - MX), dx * (FX - MX) + dy * (FY - MY)))
+            let t = std.num.clamp((1.12 - a) * 2.2, 0.0, 1.0)
+            if deep > -0.5 && deep < 9.0 && t > 0.0 {
+                let tone = if deep < 1.6 { t } else { t * 0.34 * (1.0 - deep / 9.0) }
+                if deep < 1.6 || c.tone[y * W + x] < 0.05 { c.set(x.to_i64(), y.to_i64(), tone, bnd.render.BLUE) }
+            }
+        }
+    }
+}
+
+/// Lleva brazos y piernas a una postura. Codo y mano, rodilla y tobillo de cada lado, en cabezas: derecha, abajo y adelante.
+/// El torso se inclina `lean` sobre la cadera, que baja `low` cabezas. La figura se hace más recia que en el retrato para que se lea de lejos.
+fn stance(mut b: bnd.figure.Body, lean: f64, low: f64, arms: [(f64, f64, f64)], legs: [(f64, f64, f64)]) requires arms.len() == 4 && legs.len() == 4 {
+    b.head = b.head * 1.2
+    b.wide = b.wide * 1.25
+    b.neck = b.head * 1.15
+    let h = b.head
+    let floor = b.f
+    let f = b.f.pitch(lean)
+    b.f = f.moved(floor.at(0.0, b.hip + low * h, 0.0).plus(f.y, -b.hip))
+    let sx = b.wide * 0.5 - h * 0.23 * b.limb
+    for i in 0u64..2 {
+        let (e, a, k, t) = (arms[i * 2], arms[i * 2 + 1], legs[i * 2], legs[i * 2 + 1])
+        let side = if i == 0 { -1.0 } else { 1.0 }
+        b.shoulder[i] = b.f.at(side * sx, b.neck + h * 0.3, 0.0)
+        b.elbow[i] = b.f.at(e.0 * h, e.1 * h, e.2 * h)
+        b.hand[i] = b.f.at(a.0 * h, a.1 * h, a.2 * h)
+        b.thigh[i] = floor.at(side * b.wide * 0.155, b.hip + low * h, 0.0)
+        b.knee[i] = floor.at(k.0 * h, b.tall - k.1 * h, k.2 * h)
+        b.ankle[i] = floor.at(t.0 * h, b.tall - t.1 * h, t.2 * h)
+    }
+}
+
+fn hero(r: bnd.hero.Race, k: bnd.hero.Calling) -> bnd.hero.Hero {
+    let base = bnd.hero.Hero.new()
+    bnd.hero.Hero { race: r, calling: k, look: bnd.hero.dress(bnd.hero.natural(base.look, r), k), ..base }
+}
+
+const ZOOM: f64 = 0.47
+const SIZE: u64 = 120
+
+/// Coloca una figura con los pies en `x`, `y`.
+fn stand(mut c: Canvas, s: bnd.sculpt.Sculpt, x: i64, y: i64) {
+    let b = s.model(SIZE, SIZE, bnd.sculpt.Shot { x: 65.0, y: bnd.figure.GROUND - 50.0 / ZOOM, zoom: ZOOM, close: false }, p3(0.62, -0.52, 0.58).unit())
+    lay(mut c, s, b, x - 60, y - 110, 0.5, true)
+}
+
+/// Grupo de espaldas, vuelto hacia el dragón.
+fn party(mut c: Canvas) {
+    let lunge: Vec<(f64, f64, f64)> = [(-0.50, 1.35, -0.55), (-0.60, 0.25, -1.55), (0.45, 1.75, 1.15), (0.50, 0.20, 1.25)]
+    let steel = bnd.sculpt.Stuff { shine: 1.0, ..bnd.sculpt.stuff(0.9) }
+    let wood = bnd.sculpt.stuff(0.6)
+
+    // Maga con sombrero de ala ancha y el bastón en alto.
+    let h = hero(.HalfElf, .Wizard)
+    let b = bnd.figure.pose(h.race, 1, -2.05, 0.0)
+    stance(mut b, -0.06, 0.0, [(-1.25, 1.9, 0.75), (-1.0, 1.0, 1.6), (1.0, 1.7, 0.7), (0.9, 0.55, 1.15)], [(-0.3, 1.5, 0.2), (-0.35, 0.2, -0.3), (0.35, 1.5, 0.5), (0.4, 0.2, 0.6)])
+    let s = bnd.portrait.assemble(bnd.hero.Hero { look: bnd.hero.Look { hat: 0, tint: 2, ..h.look }, ..h }, b, 0.35, false, false)
+    let t = s.head.pitch(-0.12)
+    let u = s.unit
+    s.start(bnd.sculpt.stuff(0.95), 3.0)
+    s.egg(t, 0.0, -17.0 * u, 0.0, 40.0 * u, 5.0 * u, 40.0 * u)
+    s.vine([t.at(0.0, -18.0 * u, 0.0), t.at(0.0, -40.0 * u, -3.0 * u), t.at(0.0, -58.0 * u, -12.0 * u), t.at(0.0, -66.0 * u, -27.0 * u)], t.x, 21.0 * u, 2.0 * u, 1.0)
+    let top = b.hand[1].plus(p3(7.0, -36.0, 0.0), 1.0)
+    s.start(steel, 1.0)
+    s.vine([top, b.hand[1], b.hand[1].plus(p3(-16.0, 92.0, 0.0), 1.0)], p3(0.0, 0.0, 1.0), 2.2, 2.2, 1.0)
+    for k in [-1.0f64, 1.0f64] { s.vine([top, top.plus(p3(k * 11.0, -6.0, 0.0), 1.0), top.plus(p3(k * 9.0, -19.0, 0.0), 1.0)], p3(0.0, 0.0, 1.0), 2.0, 0.8, 1.0) }
+    s.start(bnd.sculpt.Stuff { tone: 3.0, ..bnd.sculpt.dyed(bnd.render.BLUE) }, 0.0)
+    s.egg(bnd.sculpt.Frame.world().moved(top.plus(p3(1.0, -14.0, 0.0), 1.0)), 0.0, 0.0, 0.0, 8.0, 8.0, 8.0)
+    stand(mut c, s, 221, 241)
+
+    // Arquera rodilla en tierra, con el arco tenso.
+    let h = hero(.Elf, .Ranger)
+    let b = bnd.figure.pose(h.race, 0, -2.0, 0.0)
+    stance(mut b, 0.05, 1.05, [(-1.35, 1.25, -0.55), (-0.45, 1.25, 0.35), (0.75, 1.2, 1.1), (0.55, 0.75, 2.15)], [(-0.45, 0.25, -0.1), (-0.5, 0.25, -1.5), (0.45, 1.75, 1.2), (0.5, 0.2, 1.2)])
+    let s = bnd.portrait.assemble(h, b, 0.3, false, false)
+    let (o, q) = (b.hand[1], b.hand[0])
+    let d = o.plus(q, -1.0).unit()
+    let up = p3(d.y, -d.x, 0.0).unit()
+    let list: Vec<bnd.sculpt.V> = []
+    for p in [(-44.0f64, -15.0f64), (-36.0, -6.0), (-18.0, 2.0), (0.0, 2.0), (18.0, 2.0), (36.0, -6.0), (44.0, -15.0)] { list.push(o.plus(up, p.0).plus(d, p.1)) }
+    s.start(steel, 0.5)
+    s.vine(list, p3(0.0, 0.0, 1.0), 2.2, 1.8, 1.0)
+    s.start(wood, 0.0)
+    s.rod(list[0], q, p3(0.0, 0.0, 1.0), 0.9, 0.9, 1.0)
+    s.rod(list[6], q, p3(0.0, 0.0, 1.0), 0.9, 0.9, 1.0)
+    s.start(steel, 0.0)
+    s.rod(q, o.plus(d, 12.0), p3(0.0, 0.0, 1.0), 1.3, 1.3, 1.0)
+    // Carcaj a la espalda.
+    let t = b.f.moved(b.f.at(0.0, b.head * 2.2, -b.head * 0.55)).roll(0.4)
+    s.start(bnd.sculpt.stuff(0.35), 0.0)
+    s.loft(t, [bnd.sculpt.cut(-20.0, 5.5, 5.0), bnd.sculpt.cut(22.0, 4.5, 4.0)])
+    s.start(steel, 0.0)
+    for k in [-3.0f64, 0.0f64, 3.0f64] { s.rod(t.at(k, -18.0, 0.0), t.at(k * 1.6, -32.0, 0.0), t.x, 1.6, 1.2, 1.0) }
+    stand(mut c, s, 338, 242)
+
+    // Bárbaro con el hacha sobre la cabeza.
+    let h = hero(.HalfOrc, .Barbarian)
+    let b = bnd.figure.pose(h.race, 2, -2.25, 0.0)
+    stance(mut b, 0.16, 0.1, [(-1.6, 1.0, 0.7), (-0.6, 0.75, 0.9), (1.5, 0.7, 0.4), (0.65, -0.15, 0.6)], lunge)
+    stand(mut c, bnd.portrait.assemble(h, b, 0.3, true, false), 302, 241)
+
+    // Guerrero en cabeza, tras su escudo.
+    let h = hero(.Human, .Fighter)
+    let b = bnd.figure.pose(h.race, 1, -2.2, 0.0)
+    stance(mut b, 0.24, 0.1, [(-1.25, 1.9, 0.75), (-0.75, 1.35, 1.45), (1.65, 0.9, -0.4), (1.25, 0.1, -0.1)], lunge)
+    let s = bnd.portrait.assemble(h, b, 0.3, true, false)
+    let g = b.hand[0].plus(b.f.z, 5.0)
+    let face = bnd.sculpt.span(g, g.plus(p3(0.66, -0.36, 0.66), 1.0), p3(0.0, 0.0, 1.0))
+    s.start(bnd.sculpt.stuff(0.3), 0.0)
+    s.egg(face, 0.0, 0.0, 0.0, 31.0, 5.0, 31.0)
+    s.start(steel, 0.0)
+    s.egg(face, 0.0, 2.0, 0.0, 25.0, 5.5, 25.0)
+    s.start(bnd.sculpt.stuff(0.3), 0.0)
+    s.egg(face, 0.0, 6.0, 0.0, 7.0, 4.0, 7.0)
+    stand(mut c, s, 256, 243)
+}
+
+pub fn scene() -> Vec<u32> {
+    let c = Canvas { tone: Vec.filled<f64>(W * H, 0.0f64), ink: Vec.filled<u32>(W * H, bnd.render.INK), depth: Vec.filled<f64>(W * H, -1000.0f64) }
+    for w in wings() { w.skin(mut c) }
+    let s = dragon()
+    let b = s.model(DW, DH, bnd.sculpt.Shot { x: (DX + DW / 2).to_f64(), y: (DH / 2).to_f64(), zoom: 1.0, close: true }, p3(-0.50, -0.58, 0.64).unit())
+    lay(mut c, s, b, DX.to_i64(), 0, 1.3, false)
+    wounds(mut c)
+    fire(mut c)
+    dome(mut c)
+    embers(mut c)
+    party(mut c)
+    let px = Vec.filled<u32>(W * H, bnd.render.NIGHT)
+    bnd.render.sky(mut px, 7)
+    for y in 0u64..H {
+        for x in 0..W {
+            let i = y * W + x
+            let level = bnd.render.BAYER[(y % 4) * 4 + x % 4].to_f64()
+            if c.tone[i] > (level + 0.5) / 16.0 { px[i] = c.ink[i] } else if c.tone[i] > 0.0 || y >= 250 { px[i] = bnd.render.NIGHT }
+        }
+    }
+    px
+}
