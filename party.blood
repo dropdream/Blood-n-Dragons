@@ -1,0 +1,85 @@
+/// Lo que cambia en los personajes mientras juegan: vida, energía, experiencia, bolsa y progreso de la cripta.
+namespace bnd.party
+
+/// Reglas que elige quien crea la partida.
+@derive(std.Json, Copy, Eq, Show) pub struct Rules {
+    /// Muerte permanente.
+    mortal: bool
+    /// La barra de tiempo se detiene mientras se elige.
+    wait: bool
+}
+
+pub fn Rules.standard() -> Rules { Rules { mortal: false, wait: true } }
+
+@derive(std.Json, Copy, Eq, Show) pub struct Vigor { life: u64, energy: u64, xp: u64 }
+
+/// `blade` y `ward` mejoran las armas y las armaduras del grupo.
+@derive(std.Json, Copy, Eq, Show) pub struct Bag { gold: u64, potions: u64, blade: u64, ward: u64 }
+
+@derive(std.Json, Eq, Show) pub struct Mate { hero: bnd.hero.Hero, vigor: Vigor }
+
+/// Cambios hechos en la cripta: grupos vencidos, cofres abiertos y casillas vistas, un número por fila.
+@derive(std.Json, Eq, Show) pub struct Delve {
+    done: Vec<u64>, open: Vec<u64>, seen: Vec<u64>
+    /// Dónde está el jugador, si está dentro.
+    inside: Option<bnd.town.Spot>
+    /// Quien acompaña al jugador. `along`: baja con el jugador; `gone`: murió en una partida con muerte permanente.
+    mate: Option<Mate>, along: bool, gone: bool
+}
+
+pub fn Bag.new() -> Bag { Bag { gold: 10, potions: 2, blade: 0, ward: 0 } }
+
+pub fn Delve.new() -> Delve { Delve { done: [], open: [], seen: Vec.filled<u64>(bnd.crypt.N, 0u64), inside: .None, mate: .None, along: false, gone: false } }
+
+pub fn Delve.valid(d: Delve) -> bool {
+    if d.seen.len() != bnd.crypt.N { return false }
+    for i in d.open { if i > 99 { return false } }
+    if d.mate is .Some(m) { return m.hero.valid() }
+    true
+}
+
+pub fn energy(h: bnd.hero.Hero) -> u64 { 2 + h.level }
+
+pub fn Vigor.full(h: bnd.hero.Hero, xp: u64) -> Vigor { Vigor { life: h.life(), energy: energy(h), xp } }
+
+/// Un archivo editado a mano no puede dar más de lo que permite la ficha.
+pub fn Vigor.fit(v: Vigor, h: bnd.hero.Hero) -> Vigor { Vigor { life: std.num.clamp(v.life, 1, h.life()), energy: std.num.min(v.energy, energy(h)), xp: v.xp } }
+
+/// Experiencia necesaria para cada nivel, según el SRD 5.1. De momento se llega al quinto.
+pub const TOP: u64 = 5
+
+pub fn goal(level: u64) -> u64 { match level { 1 => 300, 2 => 900, 3 => 2700, 4 => 6500, _ => 0 } }
+
+/// Suma experiencia y sube los niveles que correspondan. Verdadero si subió.
+pub fn learn(mut h: bnd.hero.Hero, mut v: Vigor, xp: u64) -> bool {
+    v.xp += xp
+    let up = false
+    while h.level < TOP && v.xp >= goal(h.level) {
+        let before = h.life()
+        h.level += 1
+        v.life += h.life() - before
+        v.energy += 1
+        up = true
+    }
+    up
+}
+
+/// Descanso corto tras un combate: medio dado de vida y un punto de energía.
+pub fn Vigor.breathe(v: Vigor, h: bnd.hero.Hero) -> Vigor {
+    Vigor { life: std.num.min(std.num.max(v.life, 1) + h.calling.info().die / 2, h.life()), energy: std.num.min(v.energy + 1, energy(h)), xp: v.xp }
+}
+
+fn heals(c: bnd.hero.Calling) -> bool { match c { .Cleric | .Bard | .Paladin => true, _ => false } }
+
+/// Aventurero que espera en la cripta. Cubre lo que le falta al jugador: cura o combate.
+pub fn partner(seed: u64, h: bnd.hero.Hero, tongue: u64) -> Mate {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(seed) ^ 0xA11)
+    let calling: bnd.hero.Calling = if heals(h.calling) { [bnd.hero.Calling.Fighter, bnd.hero.Calling.Ranger, bnd.hero.Calling.Barbarian][r.pick(3)] } else { [bnd.hero.Calling.Cleric, bnd.hero.Calling.Paladin][r.pick(2)] }
+    let race = [bnd.hero.Race.Human, bnd.hero.Race.Elf, bnd.hero.Race.Dwarf, bnd.hero.Race.HalfOrc][r.pick(4)]
+    let base = bnd.hero.Hero.new()
+    let look = bnd.hero.Look { hair: 1 + r.pick(5), ..bnd.hero.dress(bnd.hero.natural(base.look, race), calling) }
+    let name = bnd.names.person(mut r, tongue)
+    let hero = bnd.hero.Hero { name: move name, race, calling, base: bnd.hero.advised(calling), look, ..base }
+    let vigor = Vigor.full(hero, 0)
+    Mate { hero: move hero, vigor }
+}

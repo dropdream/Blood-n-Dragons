@@ -2,6 +2,15 @@
 
 Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, una versión nueva puede dejar de abrir partidas anteriores; cuando ocurra, se dirá aquí.
 
+## Sin publicar
+
+- Primera mazmorra: la cripta vieja, distinta en cada mundo, con luz de antorcha, monstruos que persiguen, cofres y un jefe. Se llega al salir del pueblo.
+- Combate con barra de tiempo, dados a la vista sobre una mesa, doce habilidades de clase, ataques combinados y cinco monstruos.
+- Un aventurero que puede acompañarte, experiencia, niveles hasta el quinto, oro, pociones y mejoras.
+- Al crear la partida se eligen la muerte permanente y si la barra se detiene al elegir.
+- La ventana ya no parpadea en negro al repintar.
+- Las partidas de la v0.1.0 se siguen abriendo.
+
 ## v0.1.0-pre-alpha (1 de enero de 2027)
 
 Primera versión publicada.

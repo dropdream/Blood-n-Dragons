@@ -1,0 +1,109 @@
+namespace bnd.duel
+
+fn make(r: bnd.hero.Race, c: bnd.hero.Calling) -> bnd.hero.Hero {
+    let extra: Vec<u64> = if r == bnd.hero.Race.HalfElf { [1, 2] } else { [] }
+    bnd.hero.Hero { name: "A", race: r, calling: c, base: bnd.hero.advised(c), extra: move extra, ..bnd.hero.Hero.new() }
+}
+
+fn joined(h: bnd.hero.Hero) -> Fighter { Fighter.hero(h, bnd.party.Vigor.full(h, 0), bnd.party.Bag.new()) }
+
+/// Deja pasar el tiempo hasta que alguien del grupo pueda actuar.
+fn until(mut d: Duel) -> Option<u64> {
+    for _ in 0u64..5000 { if d.ready() is .Some(i) { return .Some(i) }; if d.end != End.Open { return .None }; d.pass(20) }
+    .None
+}
+
+test "todas las clases y razas terminan sus combates" {
+    let n: u64 = 0
+    for r in bnd.hero.races() { for c in bnd.hero.callings() {
+        n += 1
+        let d = Duel.new([joined(make(r, c))], [.Rat, .Spider], 2, n)
+        while until(mut d) is .Some(i) {
+            let list = d.acts(i)
+            let a = list[d.log.len() % list.len()]
+            d.act(i, a, d.heroes)
+        }
+        assert d.end != End.Open
+        for f in d.all { assert f.life <= f.top; assert f.bar <= FULL }
+    } }
+    assert n == 108
+}
+
+test "dos personajes listos a la vez pueden combinar" {
+    let d = Duel.new([joined(make(.Human, .Fighter)), joined(make(.Elf, .Ranger))], [.Digger], 0, 5)
+    d.all[0].bar = FULL
+    d.all[1].bar = 0
+    d.all[2].bar = 0
+    assert d.ready() == Option.Some(0)
+    assert !d.acts(0).contains(Act.Join)
+    assert d.acts(0).contains(Act.Hold)
+    d.act(0, .Hold, 2)
+    assert d.ready().is_none()
+    d.all[1].bar = FULL - 100
+    d.pass(1)
+    // Al llenarse la segunda barra vuelve a elegir el primero.
+    assert d.ready() == Option.Some(0)
+    assert d.acts(0).contains(Act.Join)
+    d.act(0, .Join, 2)
+    assert d.all[0].bar == 0
+    assert d.all[1].bar == 0
+    assert d.all[2].life < d.all[2].top
+    assert d.log[0].name == "TENAZA"
+}
+
+test "las órdenes imposibles no hacen nada" {
+    let d = Duel.new([joined(make(.Human, .Wizard))], [.Rat], 0, 5)
+    d.all[0].bar = FULL
+    d.all[0].energy = 0
+    for a in [Act.Skill, Act.Potion, Act.Join, Act.Breath, Act.Hold] { d.act(0, a, 1) }
+    assert d.log.len() == 0
+    assert d.all[0].bar == FULL
+    // Un objetivo que no es enemigo se cambia por uno válido.
+    d.act(0, .Strike, 0)
+    assert d.all[0].life == d.all[0].top
+    assert d.log[0].whom == 1
+}
+
+test "la experiencia sube de nivel" {
+    let h = make(.Human, .Fighter)
+    let v = bnd.party.Vigor.full(h, 0)
+    let before = h.life()
+    assert !bnd.party.learn(mut h, mut v, 299)
+    assert bnd.party.learn(mut h, mut v, 1)
+    assert h.level == 2
+    assert h.valid()
+    assert h.life() > before
+    assert v.life == h.life()
+    assert bnd.party.learn(mut h, mut v, 100000)
+    assert h.level == bnd.party.TOP
+}
+
+test "la mesa enseña las tiradas que deciden el combate" {
+    for seed in 1u64..60 {
+        let d = Duel.new([joined(make(.Human, .Fighter)), joined(make(.Dwarf, .Wizard))], [.Ghoul, .Spider], 2, seed)
+        while until(mut d) is .Some(i) {
+            let list = d.acts(i)
+            let a = list[(d.log.len() + seed) % list.len()]
+            d.act(i, a, d.heroes)
+        }
+        for t in d.throws {
+            assert t.rolls.len() > 0
+            assert t.first < d.log.len()
+            for r in t.rolls {
+                for q in r.dice { assert q.0 % 2 == 0 && q.0 >= 4 && q.0 <= 12; assert q.1 >= 1 && q.1 <= q.0 }
+                if r.dice.len() > 0 {
+                    let sum = r.force
+                    for q in r.dice { sum += q.1.to_i64() }
+                    assert r.total.to_i64() == std.num.max(sum, 1)
+                    // Ese mismo número es el daño que se ve después; la cura puede toparse con la vida máxima.
+                    if r.kind == Kind.Attack || r.kind == Kind.Pain {
+                        let seen = false
+                        for k in t.first..d.log.len() { if d.log[k].who == t.who && d.log[k].amount == r.total { seen = true } }
+                        assert seen
+                    }
+                }
+                if r.kind == Kind.Attack && r.d20 > 1 && r.d20 < 20 { assert r.made == (r.d20.to_i64() + r.bonus >= r.need) }
+            }
+        }
+    }
+}

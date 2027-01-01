@@ -223,7 +223,7 @@ pub fn pick_name(mut px: [u32], h: bnd.hero.Hero, l: bnd.lang.Lang) {
 
 /// Ficha completa. `place` es el pueblo donde empieza.
 pub fn card(mut px: [u32], h: bnd.hero.Hero, place: str, building: bool, close: bool, l: bnd.lang.Lang) {
-    base(mut px, 5, if building { "ENTRAR: EMPEZAR LA AVENTURA   ESC: VOLVER" } else { "ENTRAR O ESC: VOLVER AL MAPA" }, l)
+    base(mut px, 5, if building { "ENTRAR: EMPEZAR LA AVENTURA   ESC: VOLVER" } else { "ENTRAR O ESC: VOLVER" }, l)
     if !building {
         bnd.render.fill(mut px, 0, 4, 480, 24, bnd.render.NIGHT)
         say(mut px, l.t("FICHA DE PERSONAJE"), 14, 12, RED)

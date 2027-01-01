@@ -1,0 +1,424 @@
+/// Combate con barra de tiempo. Solo reglas: recibe acciones y devuelve sucesos; la pantalla los enseña después.
+namespace bnd.duel
+
+/// Barra llena. Cada milisegundo suma la velocidad: con 100 se llena en tres segundos y medio.
+pub const FULL: u64 = 350000
+
+@derive(Copy, Eq, Show) pub enum Act { Strike, Skill, Breath, Join, Potion, Guard, Hold, Flee }
+
+@derive(Copy, Eq, Show) pub enum Sign { Hit, Crit, Miss, Heal, Down, Fled, Caught, Stun, Poison, Guard, Haste, Slow }
+
+/// Suceso: `who` hace algo a `whom`, que se queda con `left` de vida. `move` es el nombre de la acción, o vacío.
+pub struct Event { sign: Sign, who: u64, whom: u64, amount: u64, left: u64, name: str }
+
+/// Para qué es una tirada: acertar contra la defensa, resistir un efecto, huir, o solo dados de daño o de cura.
+@derive(Copy, Eq, Show) pub enum Kind { Attack, Save, Flight, Pain, Cure }
+
+/// Una tirada de la mesa. `d20` es 0 si no hizo falta; `dice` lleva caras y resultado de cada dado de daño o cura.
+pub struct Roll { kind: Kind, hero: bool, d20: u64, bonus: i64, need: i64, made: bool, lucky: bool, dice: Vec<(u64, u64)>, force: i64, total: u64 }
+
+/// Todas las tiradas de una acción, que se ven juntas antes del suceso `first`.
+pub struct Throw { who: u64, first: u64, rolls: Vec<Roll> }
+
+@derive(Copy, Eq, Show) pub enum End { Open, Won, Lost, Fled }
+
+pub struct Fighter {
+    name: str
+    hero: Option<bnd.hero.Hero>
+    beast: Option<bnd.crypt.Beast>
+    life: u64, top: u64, energy: u64
+    armor: i64, aim: i64, die: u64, force: i64
+    speed: u64, bar: u64
+    guard: bool
+    /// Cede el turno hasta que otro compañero esté listo.
+    hold: bool
+    venom: u64
+    /// Ya usó su aguante de semiorco.
+    spent: bool
+    turns: u64
+}
+
+pub struct Duel { all: Vec<Fighter>, heroes: u64, potions: u64, luck: bnd.sim.Rng, log: Vec<Event>, end: End, throws: Vec<Throw>, rolls: Vec<Roll>, dice: Vec<(u64, u64)> }
+
+/// Vida, defensa, puntería, dado, fuerza, velocidad y experiencia. Parten del SRD 5.1, rebajados: es una mazmorra para empezar.
+@derive(Copy) pub struct Kin { life: u64, armor: i64, aim: i64, die: u64, force: i64, speed: u64, xp: u64 }
+
+pub fn kin(b: bnd.crypt.Beast) -> Kin {
+    match b {
+        .Rat => Kin { life: 6, armor: 11, aim: 2, die: 4, force: 0, speed: 105, xp: 25 }
+        .Skeleton => Kin { life: 10, armor: 12, aim: 3, die: 6, force: 0, speed: 85, xp: 50 }
+        .Spider => Kin { life: 9, armor: 12, aim: 3, die: 4, force: 0, speed: 110, xp: 50 }
+        .Ghoul => Kin { life: 17, armor: 12, aim: 3, die: 6, force: 1, speed: 90, xp: 100 }
+        .Digger => Kin { life: 34, armor: 12, aim: 4, die: 8, force: 1, speed: 82, xp: 200 }
+    }
+}
+
+pub fn beast_name(b: bnd.crypt.Beast) -> str {
+    match b { .Rat => "RATA GIGANTE", .Skeleton => "ESQUELETO", .Spider => "ARAÑA DE TUMBA", .Ghoul => "NECRÓFAGO", .Digger => "EL CAVADOR" }
+}
+
+pub fn skill(c: bnd.hero.Calling) -> str {
+    match c {
+        .Barbarian => "GOLPE FURIOSO", .Fighter => "GOLPE DOBLE", .Paladin => "CASTIGO SAGRADO", .Ranger => "LLUVIA DE FLECHAS", .Bard => "CANTO DE ÁNIMO", .Cleric => "CURACIÓN"
+        .Druid => "ZARZAS", .Monk => "RÁFAGA", .Rogue => "ATAQUE FURTIVO", .Warlock => "DRENAR VIDA", .Sorcerer => "LLAMARADA", .Wizard => "PROYECTIL MÁGICO"
+    }
+}
+
+/// Lo que hace la habilidad, para la línea de ayuda.
+pub fn skill_about(c: bnd.hero.Calling) -> str {
+    match c {
+        .Barbarian => "MUCHO DAÑO A UN ENEMIGO", .Fighter => "DOS ATAQUES SEGUIDOS", .Paladin => "DAÑO SAGRADO ADICIONAL", .Ranger => "ALCANZA A TODOS LOS ENEMIGOS"
+        .Bard => "CURA UN POCO Y ACELERA AL GRUPO", .Cleric => "CURA A QUIEN ESTÉ PEOR", .Druid => "HIERE Y RETRASA A TODOS", .Monk => "TRES GOLPES RÁPIDOS"
+        .Rogue => "NUNCA FALLA", .Warlock => "HIERE Y CURA LA MITAD DEL DAÑO", .Sorcerer => "FUEGO SOBRE TODOS LOS ENEMIGOS", .Wizard => "TRES DARDOS QUE NUNCA FALLAN"
+    }
+}
+
+pub fn magic(c: bnd.hero.Calling) -> bool { match c { .Cleric | .Druid | .Warlock | .Sorcerer | .Wizard | .Bard => true, _ => false } }
+
+/// Nombre del ataque combinado según quién lo hace.
+pub fn joint(a: bnd.hero.Calling, b: bnd.hero.Calling) -> str {
+    if magic(a) && magic(b) { "TORMENTA GEMELA" } else if magic(a) || magic(b) { "FILO ENCANTADO" } else { "TENAZA" }
+}
+
+fn weapon(c: bnd.hero.Calling) -> u64 { match c { .Barbarian => 10, .Fighter | .Paladin | .Ranger => 8, .Warlock | .Sorcerer | .Wizard => 8, _ => 6 } }
+
+pub fn Fighter.hero(h: bnd.hero.Hero, v: bnd.party.Vigor, bag: bnd.party.Bag) -> Fighter {
+    let key: i64 = -5
+    for k in h.calling.info().keys { key = std.num.max(key, bnd.hero.modifier(h.total(k))) }
+    let nimble = bnd.hero.modifier(h.total(bnd.hero.DEX))
+    // Ropa de cada clase: las de combate protegen más.
+    let coat: i64 = match h.calling { .Fighter | .Paladin => 4, .Cleric | .Barbarian | .Ranger | .Monk => 3, .Wizard | .Sorcerer => 1, _ => 2 }
+    let pace = h.race.info().pace
+    Fighter {
+        name: h.name.clone(), hero: .Some(h.clone()), beast: .None, life: v.life, top: h.life(), energy: v.energy
+        armor: h.armor() + coat + bag.ward.to_i64(), aim: key + 2 + bag.blade.to_i64(), die: weapon(h.calling), force: key + bag.blade.to_i64()
+        speed: (100 + nimble * 6 + (if h.calling == bnd.hero.Calling.Monk { 12 } else { 0 })).to_u64() - (if pace < 90 { 4 } else { 0 })
+        bar: 0, guard: false, hold: false, venom: 0, spent: false, turns: 0
+    }
+}
+
+pub fn Fighter.beast(b: bnd.crypt.Beast) -> Fighter {
+    let k = kin(b)
+    Fighter {
+        name: beast_name(b), hero: .None, beast: .Some(b), life: k.life, top: k.life, energy: 0, armor: k.armor, aim: k.aim, die: k.die, force: k.force
+        speed: k.speed, bar: 0, guard: false, hold: false, venom: 0, spent: false, turns: 0
+    }
+}
+
+/// Empieza el combate. El primer arranque de cada barra sale del azar; el grupo lleva algo de ventaja.
+pub fn Duel.new(move party: Vec<Fighter>, beasts: [bnd.crypt.Beast], potions: u64, seed: u64) -> Duel {
+    let d = Duel { all: party, heroes: 0, potions, luck: bnd.sim.Rng.new(seed), log: [], end: .Open, throws: [], rolls: [], dice: [] }
+    d.heroes = d.all.len()
+    for b in beasts { d.all.push(Fighter.beast(b)) }
+    for i in 0..d.all.len() { d.all[i].bar = d.luck.pick(FULL / 2) + (if i < d.heroes { FULL / 3 } else { 0 }) }
+    d
+}
+
+fn Duel.roll(mut d: Duel, n: u64, die: u64) -> i64 {
+    let sum: i64 = 0
+    for _ in 0..n {
+        let face = 1 + d.luck.pick(die)
+        d.dice.push((die, face))
+        sum += face.to_i64()
+    }
+    sum
+}
+
+/// Apunta una tirada con los dados lanzados desde la anterior.
+fn Duel.record(mut d: Duel, r: Roll) {
+    let out = r.clone()
+    out.dice = d.dice.clone()
+    d.dice = []
+    d.rolls.push(move out)
+}
+
+fn Duel.dealt(mut d: Duel, who: u64, kind: Kind, force: i64, total: i64) {
+    d.record(Roll { kind, hero: who < d.heroes, d20: 0, bonus: 0, need: 0, made: true, lucky: false, dice: [], force, total: std.num.max(total, 1).to_u64() })
+}
+
+/// Tirada de d20 para resistir o huir.
+fn Duel.check(mut d: Duel, who: u64, kind: Kind, bonus: i64, need: i64) -> bool {
+    let d20 = 1 + d.luck.pick(20)
+    let made = d20.to_i64() + bonus >= need
+    d.record(Roll { kind, hero: who < d.heroes, d20, bonus, need, made, lucky: false, dice: [], force: 0, total: 0 })
+    made
+}
+
+/// Junta en la mesa las tiradas de la acción que acaba de ocurrir.
+fn Duel.table(mut d: Duel, who: u64, first: u64) {
+    if d.rolls.len() > 0 { d.throws.push(Throw { who, first, rolls: d.rolls.clone() }) }
+    d.rolls = []
+}
+
+pub fn Duel.alive(d: Duel, i: u64) -> bool { d.all[i].life > 0 }
+
+pub fn Duel.foes(d: Duel) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in d.heroes..d.all.len() { if d.alive(i) { out.push(i) } }
+    out
+}
+
+fn Duel.friends(d: Duel) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..d.heroes { if d.alive(i) { out.push(i) } }
+    out
+}
+
+/// Primer personaje del grupo que espera órdenes.
+pub fn Duel.ready(d: Duel) -> Option<u64> {
+    if d.end != End.Open { return .None }
+    for i in 0..d.heroes { if d.alive(i) && d.all[i].bar >= FULL && !d.all[i].hold { return .Some(i) } }
+    .None
+}
+
+/// Otro compañero con la barra llena: juntos pueden combinar.
+pub fn Duel.pal(d: Duel, who: u64) -> Option<u64> {
+    for i in 0..d.heroes { if i != who && d.alive(i) && d.all[i].bar >= FULL { return .Some(i) } }
+    .None
+}
+
+fn Duel.calling(d: Duel, i: u64) -> bnd.hero.Calling { if d.all[i].hero is .Some(h) { h.calling } else { .Fighter } }
+fn Duel.is(d: Duel, i: u64, r: bnd.hero.Race) -> bool { if d.all[i].hero is .Some(h) { h.race == r } else { false } }
+
+/// Acciones posibles, en el orden del menú.
+pub fn Duel.acts(d: Duel, who: u64) -> Vec<Act> {
+    let out: Vec<Act> = [.Strike]
+    if d.all[who].energy > 0 {
+        out.push(.Skill)
+        if d.is(who, .Dragonborn) { out.push(.Breath) }
+    }
+    if d.pal(who).is_some() { out.push(.Join) }
+    if d.potions > 0 { out.push(.Potion) }
+    out.push(.Guard)
+    if d.friends().len() > 1 && d.pal(who).is_none() { out.push(.Hold) }
+    out.push(.Flee)
+    out
+}
+
+/// Verdadero si la acción necesita que se elija un enemigo.
+pub fn Duel.aims(d: Duel, who: u64, a: Act) -> bool {
+    match a {
+        .Strike => true,
+        .Skill => match d.calling(who) { .Ranger | .Bard | .Cleric | .Druid | .Sorcerer => false, _ => true },
+        .Join => if d.pal(who) is .Some(p) { !(magic(d.calling(who)) && magic(d.calling(p))) } else { false },
+        _ => false,
+    }
+}
+
+/// Deja pasar `ms`. Se detiene en cuanto un enemigo actúa.
+pub fn Duel.pass(mut d: Duel, ms: u64) {
+    if d.end != End.Open { return }
+    let again = false
+    for i in 0..d.all.len() {
+        if d.alive(i) {
+            let was = d.all[i].bar
+            d.all[i].bar = std.num.min(was + ms * d.all[i].speed, FULL)
+            if i < d.heroes && was < FULL && d.all[i].bar >= FULL { d.all[i].guard = false; again = true }
+        }
+    }
+    // Alguien más está listo: quien cedió el turno puede volver a elegir.
+    if again || d.friends().len() < 2 { for i in 0..d.heroes { d.all[i].hold = false } }
+    for i in d.heroes..d.all.len() {
+        if d.alive(i) && d.all[i].bar >= FULL {
+            let first = d.log.len()
+            d.bite(i)
+            d.table(i, first)
+            d.settle()
+            return
+        }
+    }
+}
+
+fn Duel.note(mut d: Duel, sign: Sign, who: u64, whom: u64, amount: u64, name: str) {
+    let left = d.all[whom].life
+    d.log.push(Event { sign, who, whom, amount, left, name: name.clone() })
+}
+
+/// Quita vida. El semiorco aguanta una vez con un punto.
+fn Duel.hurt(mut d: Duel, who: u64, whom: u64, amount: i64, crit: bool, name: str) -> u64 {
+    let n = std.num.max(amount, 1).to_u64()
+    let life = d.all[whom].life
+    let left = if n >= life { 0 } else { life - n }
+    if left == 0 && !d.all[whom].spent && d.is(whom, .HalfOrc) { left = 1; d.all[whom].spent = true }
+    d.all[whom].life = left
+    d.note(if crit { .Crit } else { .Hit }, who, whom, n, name)
+    if left == 0 { d.note(.Down, who, whom, 0, "") }
+    n
+}
+
+fn Duel.heal(mut d: Duel, who: u64, whom: u64, amount: i64, name: str) {
+    let was = d.all[whom].life
+    d.all[whom].life = std.num.min(was + std.num.max(amount, 1).to_u64(), d.all[whom].top)
+    d.note(.Heal, who, whom, d.all[whom].life - was, name)
+}
+
+/// Un ataque con tirada: `n` dados de `die` más `force`. Con `sure` nunca falla. Devuelve el daño.
+fn Duel.swing(mut d: Duel, who: u64, whom: u64, n: u64, die: u64, force: i64, sure: bool, name: str) -> u64 {
+    if !d.alive(whom) { return 0 }
+    let dice = 1 + d.luck.pick(20)
+    let lucky = dice == 1 && d.is(who, .Halfling)
+    if lucky { dice = 1 + d.luck.pick(20) }
+    let shield: i64 = if d.all[whom].guard { 4 } else { 0 }
+    let (bonus, need) = (d.all[who].aim, d.all[whom].armor + shield)
+    let row = Roll { kind: .Attack, hero: who < d.heroes, d20: dice, bonus, need, made: true, lucky, dice: [], force, total: 0 }
+    if !sure && dice != 20 && (dice == 1 || dice.to_i64() + bonus < need) {
+        row.made = false
+        d.record(row)
+        d.note(.Miss, who, whom, 0, name)
+        return 0
+    }
+    let crit = dice == 20
+    let count = if crit { n * 2 + (if d.is(who, .HalfOrc) { 1 } else { 0 }) } else { n }
+    let pain = d.roll(count, die) + force
+    row.total = std.num.max(pain, 1).to_u64()
+    d.record(row)
+    d.hurt(who, whom, pain, crit, name)
+}
+
+/// Compañero con menos vida en proporción.
+fn Duel.worst(d: Duel) -> u64 {
+    let best: u64 = 0
+    let rate: u64 = 1000000
+    for i in d.friends() {
+        let r = d.all[i].life * 1000 / d.all[i].top
+        if r < rate { rate = r; best = i }
+    }
+    best
+}
+
+/// Cumple una orden. `whom` solo cuenta si la acción pide objetivo.
+pub fn Duel.act(mut d: Duel, who: u64, a: Act, whom: u64) requires who < d.heroes && whom < d.all.len() {
+    if d.end != End.Open || d.ready() != Option.Some(who) || !d.acts(who).contains(a) { return }
+    let goal = whom
+    if d.aims(who, a) && (whom < d.heroes || !d.alive(whom)) { goal = d.foes()[0] }
+    if a == Act.Hold { d.all[who].hold = true; return }
+    let first = d.log.len()
+    let (die, force) = (d.all[who].die, d.all[who].force)
+    let other = d.pal(who)
+    d.all[who].bar = 0
+    d.all[who].hold = false
+    match a {
+        .Strike => { let _ = d.swing(who, goal, 1, die, force, false, "") },
+        .Skill => { d.all[who].energy -= 1; d.cast(who, goal) },
+        .Breath => {
+            d.all[who].energy -= 1
+            for i in d.foes() { let pain = d.roll(2, 6); d.dealt(who, .Pain, 0, pain); let _ = d.hurt(who, i, pain, false, "ALIENTO DE DRAGÓN") }
+        },
+        .Join => if other is .Some(p) {
+            let name = joint(d.calling(who), d.calling(p))
+            let (die2, force2) = (d.all[p].die, d.all[p].force)
+            d.all[p].bar = 0
+            d.all[p].hold = false
+            // Los dos golpes entran a la vez, no fallan y suman un dado más.
+            if name == "TORMENTA GEMELA" { for i in d.foes() { let pain = d.roll(1, die) + d.roll(1, die2) + force; d.dealt(who, .Pain, force, pain); let _ = d.hurt(who, i, pain, false, name) } }
+            else { let pain = d.roll(2, die) + d.roll(1, die2) + force + force2; d.dealt(who, .Pain, force + force2, pain); let _ = d.hurt(who, goal, pain, true, name) }
+            d.tick(p)
+        },
+        .Potion => { d.potions -= 1; let n = d.roll(2, 4) + 3; d.dealt(who, .Cure, 3, n); let i = d.worst(); d.heal(who, i, n, "POCIÓN") },
+        .Guard => { d.all[who].guard = true; d.all[who].bar = FULL * 3 / 10; d.note(.Guard, who, who, 0, "DEFENSA") },
+        .Hold => {},
+        .Flee => {
+            let nimble = (d.all[who].speed.to_i64() - 100) / 6
+            if d.check(who, .Flight, nimble, 9) { d.note(.Fled, who, who, 0, "HUIDA"); d.end = .Fled } else { d.note(.Caught, who, who, 0, "HUIDA") }
+        },
+    }
+    d.tick(who)
+    d.table(who, first)
+    d.settle()
+}
+
+/// El veneno hace daño al final de cada turno, pero no remata.
+fn Duel.tick(mut d: Duel, who: u64) {
+    d.all[who].turns += 1
+    if d.all[who].venom > 0 && d.alive(who) {
+        d.all[who].venom -= 1
+        if d.all[who].life > 1 { d.all[who].life -= 1; d.note(.Poison, who, who, 1, "") }
+    }
+}
+
+fn Duel.cast(mut d: Duel, who: u64, whom: u64) {
+    let c = d.calling(who)
+    let name = skill(c)
+    let (die, force) = (d.all[who].die, d.all[who].force)
+    let more = if d.all[who].hero is .Some(h) { (h.level - 1) / 2 } else { 0 }
+    match c {
+        .Barbarian => { let _ = d.swing(who, whom, 2 + more, 12, force, false, name) },
+        .Fighter => { for _ in 0..2 + more { let _ = d.swing(who, whom, 1, die, force, false, name) } },
+        .Paladin => { let _ = d.swing(who, whom, 3 + more, 8, force, false, name) },
+        .Ranger => { for i in d.foes() { let _ = d.swing(who, i, 1 + more, die, force, false, name) } },
+        .Bard => {
+            for i in d.friends() {
+                let n = d.roll(1 + more, 6) + force
+                d.dealt(who, .Cure, force, n)
+                d.heal(who, i, n, name)
+                if i != who { d.all[i].bar = std.num.min(d.all[i].bar + FULL / 2, FULL) }
+            }
+            d.all[who].bar = FULL / 2
+        },
+        .Cleric => { let n = d.roll(2 + more, 8) + force; d.dealt(who, .Cure, force, n); let i = d.worst(); d.heal(who, i, n, name) },
+        .Druid => {
+            for i in d.foes() {
+                let n = d.roll(1 + more, 6) + 1
+                d.dealt(who, .Pain, 1, n)
+                let _ = d.hurt(who, i, n, false, name)
+                d.all[i].bar = 0
+            }
+        },
+        .Monk => { for _ in 0..3 + more { let _ = d.swing(who, whom, 1, 4, force, false, name) } },
+        .Rogue => { let _ = d.swing(who, whom, 3 + more, 6, force, true, name) },
+        .Warlock => {
+            let n = d.swing(who, whom, 2 + more, 8, force, false, name)
+            if n > 1 { d.heal(who, who, (n / 2).to_i64(), "") }
+        },
+        .Sorcerer => { for i in d.foes() { let n = d.roll(2 + more, 6) + 1; d.dealt(who, .Pain, 1, n); let _ = d.hurt(who, i, n, false, name) } },
+        .Wizard => { for _ in 0..3 + more { if d.alive(whom) { let n = d.roll(1, 4) + 1; d.dealt(who, .Pain, 1, n); let _ = d.hurt(who, whom, n, false, name) } } },
+    }
+}
+
+/// Turno de un enemigo.
+fn Duel.bite(mut d: Duel, who: u64) {
+    d.all[who].bar = 0
+    d.all[who].turns += 1
+    let list = d.friends()
+    if list.len() == 0 { return }
+    let whom = list[d.luck.pick(list.len())]
+    let (die, force) = (d.all[who].die, d.all[who].force)
+    let kind = d.all[who].beast ?? bnd.crypt.Beast.Rat
+    match kind {
+        .Digger if d.all[who].turns % 3 == 0 => { for i in list { let _ = d.swing(who, i, 1, die, 0, false, "PALADA DE TIERRA") } },
+        _ => {
+            let pain = d.swing(who, whom, 1, die, force, false, "")
+            if pain == 0 || !d.alive(whom) { return }
+            let stout = if d.all[whom].hero is .Some(h) { bnd.hero.modifier(h.total(bnd.hero.CON)) } else { 0 }
+            if kind == bnd.crypt.Beast.Spider && d.all[whom].venom == 0 && !d.is(whom, .Dwarf) && !d.check(whom, .Save, stout, 11) {
+                d.all[whom].venom = 3
+                d.note(.Poison, who, whom, 0, "VENENO")
+            }
+            // El elfo no se paraliza, como en el SRD.
+            if kind == bnd.crypt.Beast.Ghoul && !d.is(whom, .Elf) && !d.check(whom, .Save, stout, 10) {
+                d.all[whom].bar = 0
+                d.note(.Stun, who, whom, 0, "PARÁLISIS")
+            }
+        },
+    }
+}
+
+fn Duel.settle(mut d: Duel) {
+    if d.end != End.Open { return }
+    if d.friends().len() == 0 { d.end = .Lost } else if d.foes().len() == 0 { d.end = .Won }
+}
+
+pub fn Duel.xp(d: Duel) -> u64 {
+    let n: u64 = 0
+    for f in d.all { if f.beast is .Some(b) { n += kin(b).xp } }
+    n
+}
+
+/// Oro que llevaban encima.
+pub fn Duel.gold(mut d: Duel) -> u64 {
+    let n: u64 = 0
+    for i in d.heroes..d.all.len() {
+        n += match d.all[i].beast ?? bnd.crypt.Beast.Rat { .Rat | .Spider => d.luck.pick(3), .Skeleton => 2 + d.luck.pick(5), .Ghoul => 5 + d.luck.pick(8), .Digger => 20 + d.luck.pick(11) }
+    }
+    n
+}

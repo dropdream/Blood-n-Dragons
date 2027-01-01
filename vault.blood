@@ -1,0 +1,338 @@
+/// Cripta dibujada. La piedra se calcula una vez; la luz de la antorcha, en cada imagen.
+namespace bnd.vault
+
+const HEAD: u64 = 60
+const N: u64 = bnd.crypt.N
+const NF: f64 = 34.0
+const W: u64 = N * 32
+const H: u64 = N * 16 + HEAD
+
+/// Altura de los muros del fondo y de los que taparían la sala.
+const HIGH: f64 = 1.75
+const LOW: f64 = 0.28
+
+/// La cripta desde un lado: gris, profundidad, casilla y lugar de cada punto, y luz fija de los braseros.
+struct View { tone: Vec<f64>, ink: Vec<u32>, depth: Vec<f64>, cell: Vec<u64>, x: Vec<f64>, y: Vec<f64>, glow: Vec<f64> }
+
+/// Figura en sus ocho giros, con `steps` dibujos en cada uno.
+struct Cast { frames: Vec<Vec<u32>>, w: u64, h: u64, foot: u64, steps: u64 }
+
+pub struct Vault {
+    views: Vec<View>
+    /// Jugador y acompañante.
+    party: Vec<Cast>
+    /// En el orden de `beasts`.
+    beasts: Vec<Cast>
+    chests: Cast
+}
+
+/// Alguien en la imagen: figura, lugar, giro y paso.
+@derive(Copy) struct Actor { who: u64, x: f64, y: f64, frame: u64 }
+
+fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
+fn mat(k: bnd.mesh.Kind, tone: f64) -> bnd.mesh.Mat { bnd.mesh.mat(k, tone) }
+
+/// Bloque que no da sombra: aquí no hay sol.
+fn block(mut c: bnd.mesh.Canvas, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, side: bnd.mesh.Mat, top: bnd.mesh.Mat) {
+    c.face(p(x0, y1, z0), p(x1, y1, z0), p(x0, y1, z1), side)
+    c.face(p(x1, y1, z0), p(x1, y0, z0), p(x1, y1, z1), side)
+    c.face(p(x1, y0, z0), p(x0, y0, z0), p(x1, y0, z1), side)
+    c.face(p(x0, y0, z0), p(x0, y1, z0), p(x0, y0, z1), side)
+    c.face(p(x0, y1, z1), p(x1, y1, z1), p(x0, y0, z1), top)
+}
+
+fn prop(mut c: bnd.mesh.Canvas, q: bnd.crypt.Prop) {
+    c.at = p(q.x.to_f64(), q.y.to_f64(), 0.0)
+    c.swap = q.turn
+    c.group += 1
+    match q.thing {
+        .Coffin => {
+            block(mut c, 0.1, 0.12, 0.0, 1.9, 0.88, 0.12, mat(.Plain, 0.7), mat(.Plain, 0.7))
+            block(mut c, 0.18, 0.2, 0.12, 1.82, 0.8, 0.6, mat(.Stone, 1.5), mat(.Plain, 0.3))
+            c.group += 1
+            block(mut c, 0.1, 0.12, 0.6, 1.9, 0.88, 0.74, mat(.Plain, 1.3), mat(.Plain, 0.85))
+            // Figura yacente.
+            c.group += 1
+            block(mut c, 0.5, 0.36, 0.74, 1.72, 0.64, 0.86, mat(.Plain, 1.0), mat(.Plain, 1.25))
+            c.turned(p(0.34, 0.5, 0.74), [(0.15, 0.0), (0.13, 0.1), (0.0, 0.17)], 10, mat(.Plain, 1.3))
+        },
+        .Pillar => {
+            block(mut c, 0.12, 0.12, 0.0, 0.88, 0.88, 0.2, mat(.Plain, 1.0), mat(.Plain, 0.8))
+            c.turned(p(0.5, 0.5, 0.2), [(0.32, 0.0), (0.27, 0.15), (0.27, 1.35), (0.34, 1.5)], 14, mat(.Stone, 1.5))
+            block(mut c, 0.1, 0.1, 1.7, 0.9, 0.9, 1.9, mat(.Plain, 1.1), mat(.Plain, 0.55))
+        },
+        .Brazier => {
+            for a in [(0.3f64, 0.3f64), (0.64, 0.3), (0.3, 0.64), (0.64, 0.64)] { block(mut c, a.0, a.1, 0.0, a.0 + 0.07, a.1 + 0.07, 0.6, mat(.Plain, 0.8), mat(.Plain, 0.8)) }
+            c.turned(p(0.5, 0.5, 0.5), [(0.12, 0.0), (0.34, 0.14), (0.38, 0.26)], 12, mat(.Plain, 0.9))
+            c.group += 1
+            c.turned(p(0.5, 0.5, 0.74), [(0.34, 0.0), (0.26, 0.2), (0.0, 0.62)], 10, bnd.mesh.Mat { ink: bnd.render.INK, ..mat(.Ember, 1.0) })
+        },
+        .Bones => {
+            for a in [(0.2f64, 0.3f64, 0.75f64, 0.38f64), (0.45, 0.15, 0.53, 0.7), (0.15, 0.62, 0.6, 0.69)] { block(mut c, a.0, a.1, 0.0, a.2, a.3, 0.07, mat(.Plain, 1.1), mat(.Plain, 1.25)) }
+            c.turned(p(0.72, 0.68, 0.0), [(0.11, 0.0), (0.14, 0.1), (0.0, 0.22)], 9, mat(.Plain, 1.3))
+        },
+        .Mound => {
+            c.turned(p(0.5, 0.5, 0.0), [(0.52, 0.0), (0.42, 0.22), (0.2, 0.46), (0.0, 0.52)], 12, mat(.Turf, 1.5))
+            c.group += 1
+            c.turned(p(0.72, 0.8, 0.0), [(0.16, 0.0), (0.13, 0.14), (0.0, 0.2)], 7, mat(.Plain, 0.9))
+        },
+        .Stairs => for i in 0u64..6 {
+            let t = i.to_f64()
+            block(mut c, 0.04, 0.04, 0.0, 0.96, 0.96 - t * 0.15, 0.22 + t * 0.22, mat(.Plain, 0.7), mat(.Plain, 1.25))
+        },
+    }
+    c.swap = false
+}
+
+fn rock(c: bnd.crypt.Crypt, x: i64, y: i64) -> bool { x < 0 || y < 0 || x >= N.to_i64() || y >= N.to_i64() || !c.floor[bnd.crypt.at(x.to_u64(), y.to_u64())] }
+
+/// Losas desiguales y algo de tierra.
+fn slab(x: f64, y: f64) -> f64 {
+    let row = std.f64.floor(y)
+    let u = x + (if row.to_i64() % 2 == 0 { 0.0 } else { 0.5 })
+    let (fu, fv) = (u - std.f64.floor(u), y - row)
+    if fu < 0.06 || fv < 0.06 { return 0.10 }
+    let dust = bnd.sim.noise(31, bnd.sim.Vec3 { x: x * 4.0 + 50.0, y: y * 4.0 + 50.0, z: 2.0 })
+    0.30 + 0.20 * bnd.sim.lattice(7, u.to_i64(), row.to_i64(), 1) + (if dust > 0.66 { -0.14 } else { 0.0 })
+}
+
+fn view(t: bnd.crypt.Crypt, spin: u64) -> View {
+    let c = bnd.mesh.Canvas.new(N, HEAD, spin)
+    for y in 0..N.to_i64() {
+        for x in 0..N.to_i64() {
+            if rock(t, x, y) {
+                // Un muro con suelo detrás, visto desde la cámara, se rebaja para no taparlo.
+                let (edge, back) = (false, false)
+                for j in -1i64..2 { for i in -1i64..2 {
+                    if !rock(t, x + i, y + j) {
+                        edge = true
+                        let (vi, vj) = match spin { 0 => (i, j), 1 => (j, -i), 2 => (-i, -j), _ => (-j, i) }
+                        if vi <= 0 && vj <= 0 { back = true }
+                    }
+                } }
+                if edge {
+                    c.at = p(x.to_f64(), y.to_f64(), 0.0)
+                    let z = if back { LOW } else { HIGH }
+                    block(mut c, 0.0, 0.0, 0.0, 1.0, 1.0, z, mat(.Stone, 1.5), mat(.Plain, if back { 0.42 } else { 0.24 }))
+                }
+            }
+        }
+    }
+    for q in t.props { c.group += 1; prop(mut c, q) }
+    c.ground({ x, y => slab(x, y) })
+    let size = W * H
+    let out = View { tone: c.tone.clone(), ink: c.ink.clone(), depth: c.depth.clone(), cell: Vec.filled<u64>(size, N * N), x: Vec.filled<f64>(size, 0.0f64), y: Vec.filled<f64>(size, 0.0f64), glow: Vec.filled<f64>(size, 0.0f64) }
+    let fires: Vec<(f64, f64, f64)> = []
+    for q in t.props {
+        if q.thing == bnd.crypt.Thing.Brazier { fires.push((q.x.to_f64() + 0.5, q.y.to_f64() + 0.5, 3.4)) }
+        if q.thing == bnd.crypt.Thing.Stairs { fires.push((q.x.to_f64() + 0.5, q.y.to_f64() + 0.5, 3.0)) }
+    }
+    for j in 1..H - 1 {
+        for i in 1..W - 1 {
+            let k = j * W + i
+            let d = c.depth[k]
+            if d > -50.0 {
+                let line = false
+                for q in [k - 1, k + 1, k - W, k + W] { if c.depth[q] - d > 0.55 || c.part[q] > c.part[k] && c.depth[q] >= d - 0.12 { line = true } }
+                if line { out.tone[k] = 0.0 }
+                // De la pantalla y la profundidad se deduce el lugar exacto.
+                let sy = j.to_f64() + 0.5 - c.oy
+                let z = std.num.max((8.0 * d - sy) / 26.4, 0.0)
+                let sum = d - 0.8 * z
+                let gap = (i.to_f64() + 0.5 - c.ox) / 16.0
+                let (wx, wy) = bnd.mesh.turn((sum + gap) * 0.5 - 0.02, (sum - gap) * 0.5 - 0.02, NF, 4 - spin)
+                out.x[k] = wx
+                out.y[k] = wy
+                if wx >= 0.0 && wy >= 0.0 && wx < NF && wy < NF { out.cell[k] = bnd.crypt.at(wx.to_u64(), wy.to_u64()) }
+                for f in fires {
+                    let (dx, dy) = (wx - f.0, wy - f.1)
+                    let far = dx * dx + dy * dy
+                    if far < f.2 * f.2 { out.glow[k] = std.num.max(out.glow[k], 1.25 * (1.0 - std.f64.sqrt(far) / f.2)) }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn chest() -> Cast {
+    let out: Vec<Vec<u32>> = []
+    let (w, h): (u64, u64) = (96, 78)
+    for i in 0u64..8 {
+        for open in [false, true] {
+            let c = bnd.mesh.Canvas.new(3, 30, ((i + 1) / 2) % 4)
+            c.at = p(1.0, 1.0, 0.0)
+            c.group = 1
+            let gold = bnd.mesh.Mat { mark: 0, ink: bnd.render.GOLD, ..mat(.Banner, 1.0) }
+            block(mut c, 0.1, 0.22, 0.0, 0.9, 0.78, 0.4, mat(.Stave, 1.7), mat(.Plain, 0.05))
+            if open {
+                c.group += 1
+                block(mut c, 0.1, 0.16, 0.4, 0.9, 0.26, 0.82, mat(.Stave, 1.5), mat(.Plain, 1.0))
+            } else {
+                c.group += 1
+                block(mut c, 0.08, 0.2, 0.4, 0.92, 0.8, 0.56, mat(.Stave, 1.7), mat(.Stave, 1.9))
+                c.group += 1
+                block(mut c, 0.42, 0.78, 0.28, 0.58, 0.84, 0.5, gold, gold)
+                for x in [0.16f64, 0.76f64] { block(mut c, x, 0.18, 0.0, x + 0.08, 0.83, 0.58, gold, gold) }
+            }
+            let px = c.finish()
+            for k in 0..px.len() { if c.depth[k] < -50.0 { px[k] = 0 } }
+            out.push(move px)
+        }
+    }
+    Cast { frames: move out, w, h, foot: h - 54, steps: 2 }
+}
+
+fn walker(h: bnd.hero.Hero) -> Cast {
+    let out: Vec<Vec<u32>> = []
+    for i in 0u64..8 { for step in [0.0f64, 1.0, -1.0] { out.push(bnd.portrait.sprite(h, -0.785398 * i.to_f64(), step)) } }
+    Cast { frames: move out, w: bnd.portrait.SW, h: bnd.portrait.SH, foot: 3, steps: 3 }
+}
+
+/// Cripta con las figuras listas y ninguna vista dibujada.
+pub fn Vault.new(hero: bnd.hero.Hero, mate: Option<bnd.party.Mate>) -> Vault {
+    let party: Vec<Cast> = [walker(hero)]
+    if mate is .Some(m) { party.push(walker(m.hero)) }
+    let beasts: Vec<Cast> = []
+    for b in bnd.crypt.beasts() {
+        let out: Vec<Vec<u32>> = []
+        for i in 0u64..8 { out.push(bnd.beast.small(b, -0.785398 * i.to_f64())) }
+        beasts.push(Cast { frames: move out, w: bnd.beast.SW, h: bnd.beast.SH, foot: 4, steps: 1 })
+    }
+    let views: Vec<View> = []
+    for _ in 0u64..4 { views.push(View { tone: [], ink: [], depth: [], cell: [], x: [], y: [], glow: [] }) }
+    Vault { views: move views, party: move party, beasts: move beasts, chests: chest() }
+}
+
+pub fn Vault.ready(v: Vault, spin: u64) -> bool { v.views[spin].tone.len() > 0 }
+
+pub fn Vault.prepare(mut v: Vault, t: bnd.crypt.Crypt, spin: u64) { if !v.ready(spin) { v.views[spin] = view(t, spin) } }
+
+/// Casillas a la vista desde `x`, `y`: suelo sin muros por medio y los muros que lo rodean.
+pub fn sight(t: bnd.crypt.Crypt, x: u64, y: u64, reach: u64) -> Vec<bool> {
+    let out = Vec.filled<bool>(N * N + 1, false)
+    for b in (if y > reach { y - reach } else { 0 })..=std.num.min(y + reach, N - 1) {
+        for a in (if x > reach { x - reach } else { 0 })..=std.num.min(x + reach, N - 1) {
+            if t.floor[bnd.crypt.at(a, b)] && t.sees(x, y, a, b) {
+                for j in b - 1..b + 2 { for i in a - 1..a + 2 { if (i == a && j == b) || !t.floor[bnd.crypt.at(i, j)] { out[bnd.crypt.at(i, j)] = true } } }
+            }
+        }
+    }
+    out
+}
+
+pub fn known(seen: [u64], x: u64, y: u64) -> bool { (seen[y] >> x) & 1 == 1 }
+
+fn spot(x: f64, y: f64) -> (i64, i64) { ((NF * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64()) }
+
+fn figure(mut px: [u32], v: View, c: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64, bob: i64) {
+    let (fx, fy) = spot(x, y)
+    let near = x + y + 0.45
+    let (w, h, foot) = (c.w.to_i64(), c.h.to_i64(), c.foot.to_i64())
+    for dy in -3i64..4 { for dx in -8i64..9 { if dx * dx + dy * dy * 6 < 60 && (dx + dy) % 2 == 0 { bnd.render.put(mut px, fx + dx - ox, fy + dy - oy, bnd.render.NIGHT) } } }
+    for j in 0i64..h {
+        for i in 0i64..w {
+            let q = c.frames[frame][(j * w + i).to_u64()]
+            let wx = fx - w / 2 + i
+            let wy = fy - h + foot + j - bob
+            if q != 0 && wx >= 0 && wy >= 0 && wx < W.to_i64() && wy < H.to_i64() {
+                let high = std.num.max((fy - wy).to_f64(), 0.0) / bnd.mesh.TZ
+                if v.depth[wy.to_u64() * W + wx.to_u64()] <= near + high * bnd.mesh.LIFT { bnd.render.put(mut px, wx - ox, wy - oy, q) }
+                else if (wx + wy) % 2 == 0 { bnd.render.put(mut px, wx - ox, wy - oy, if q == bnd.render.NIGHT { q } else { bnd.render.GREY }) }
+            }
+        }
+    }
+}
+
+/// Lugar y paso de quien anda por la cripta.
+@derive(Copy) pub struct Step { x: f64, y: f64, face: u64, step: u64 }
+
+/// Dibuja la parte visible con el jugador en el centro. `reach` es el alcance de su luz en casillas.
+pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, now: u64, me: Step, mate: Option<Step>, reach: f64) {
+    let (ax, ay) = bnd.mesh.turn(me.x + 0.5, me.y + 0.5, NF, spin)
+    let (cx, cy) = spot(ax, ay)
+    let ox = cx - bnd.render.W.to_i64() / 2
+    let oy = cy - 145
+    let lit = sight(t, (me.x + 0.5).to_u64(), (me.y + 0.5).to_u64(), reach.to_u64() + 1)
+    // La llama tiembla un poco, siempre igual a la misma hora.
+    let range = reach * (0.97 + 0.05 * bnd.sim.lattice(3, (now / 140).to_i64(), 0, 0))
+    let see = v.views[spin]
+    for j in 0..bnd.render.H {
+        for i in 0..bnd.render.W {
+            let a = i.to_i64() + ox
+            let b = j.to_i64() + oy
+            let color = bnd.render.NIGHT
+            if a >= 0 && b >= 0 && a < W.to_i64() && b < H.to_i64() {
+                let k = b.to_u64() * W + a.to_u64()
+                let cell = see.cell[k]
+                if cell < N * N && see.tone[k] > 0.0 {
+                    let light = 0.0
+                    if known(d.seen, cell % N, cell / N) { light = std.num.max(see.glow[k], 0.17) }
+                    if lit[cell] {
+                        let (dx, dy) = (see.x[k] - me.x - 0.5, see.y[k] - me.y - 0.5)
+                        light = std.num.max(light, 1.45 * (1.0 - std.f64.sqrt(dx * dx + dy * dy) / range))
+                    }
+                    let level = bnd.render.BAYER[(b.to_u64() % 4) * 4 + a.to_u64() % 4].to_f64()
+                    if see.tone[k] * light > (level + 0.5) / 16.0 { color = see.ink[k] }
+                }
+            }
+            px[j * bnd.render.W + i] = color
+        }
+    }
+    let list: Vec<Actor> = []
+    for i in 0..t.chests.len() {
+        let q = t.chests[i]
+        if known(d.seen, q.x, q.y) {
+            let (x, y) = bnd.mesh.turn(q.x.to_f64() + 0.5, q.y.to_f64() + 0.5, NF, spin)
+            list.push(Actor { who: 2, x, y, frame: ((q.face + spin * 2) % 8) * 2 + (if d.open.contains(i) { 1 } else { 0 }) })
+        }
+    }
+    for i in 0..t.packs.len() {
+        let q = t.packs[i].clone()
+        if !d.done.contains(i) && lit[bnd.crypt.at(q.x, q.y)] {
+            let (wx, wy) = q.place(now)
+            let gap = std.f64.sqrt((wx - me.x) * (wx - me.x) + (wy - me.y) * (wy - me.y))
+            if gap < reach { let (x, y) = bnd.mesh.turn(wx + 0.5, wy + 0.5, NF, spin); list.push(Actor { who: 3 + kind(q.beasts[0]), x, y, frame: (q.face + spin * 2) % 8 }) }
+        }
+    }
+    if mate is .Some(m) { let (x, y) = bnd.mesh.turn(m.x + 0.5, m.y + 0.5, NF, spin); list.push(Actor { who: 1, x, y, frame: ((m.face + spin * 2) % 8) * 3 + m.step }) }
+    list.push(Actor { who: 0, x: ax, y: ay, frame: ((me.face + spin * 2) % 8) * 3 + me.step })
+    for i in 1..list.len() {
+        let j = i
+        while j > 0 && list[j - 1].x + list[j - 1].y > list[j].x + list[j].y { let k = list[j]; list[j] = list[j - 1]; list[j - 1] = k; j -= 1 }
+    }
+    for k in list {
+        let bob: i64 = if k.who > 2 && now / 260 % 2 == 0 { 1 } else { 0 }
+        if k.who == 2 { figure(mut px, see, v.chests, k.frame, k.x, k.y, ox, oy, 0) }
+        else if k.who < 2 { if k.who < v.party.len() { figure(mut px, see, v.party[k.who], k.frame, k.x, k.y, ox, oy, 0) } }
+        else { figure(mut px, see, v.beasts[k.who - 3], k.frame, k.x, k.y, ox, oy, bob) }
+    }
+}
+
+fn kind(b: bnd.crypt.Beast) -> u64 { match b { .Rat => 0, .Skeleton => 1, .Spider => 2, .Ghoul => 3, .Digger => 4 } }
+
+/// Plano de lo visto hasta ahora, con la orientación de la cámara. `cx` es el eje.
+pub fn plan(mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, x: u64, y: u64, cx: i64, y0: i64, k: f64) {
+    let half = (NF * k).to_i64()
+    for j in 0i64..half {
+        for i in -half..half {
+            let u = (j.to_f64() + 0.5) / (k * 0.5)
+            let w = (i.to_f64() + 0.5) / k
+            let (a, b) = bnd.mesh.turn((u + w) * 0.5, (u - w) * 0.5, NF, 4 - spin)
+            if a >= 0.0 && b >= 0.0 && a < NF && b < NF {
+                let (gx, gy) = (a.to_u64(), b.to_u64())
+                if known(d.seen, gx, gy) && t.floor[bnd.crypt.at(gx, gy)] { bnd.render.put(mut px, cx + i, y0 + j, if (i + j) % 2 == 0 { bnd.render.GREY } else { bnd.render.DIM }) }
+            }
+        }
+    }
+    let marks: Vec<(u64, u64, u32, f64)> = []
+    for q in t.props { if q.thing == bnd.crypt.Thing.Stairs { marks.push((q.x, q.y, bnd.render.INK, 1.7)) } }
+    for i in 0..t.chests.len() { if !d.open.contains(i) { marks.push((t.chests[i].x, t.chests[i].y, bnd.render.GOLD, 1.5)) } }
+    marks.push((x, y, bnd.render.GREEN, 1.9))
+    for m in marks {
+        if known(d.seen, m.0, m.1) {
+            let (a, b) = bnd.mesh.turn(m.0.to_f64() + 0.5, m.1.to_f64() + 0.5, NF, spin)
+            bnd.render.disc(mut px, cx.to_f64() + (a - b) * k, y0.to_f64() + (a + b) * k * 0.5, 0.0, m.3, m.2)
+        }
+    }
+}

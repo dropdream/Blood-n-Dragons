@@ -1,0 +1,41 @@
+namespace bnd.crypt
+
+test "las criptas son iguales para la misma semilla y todo es alcanzable" {
+    for seed in 1u64..40 {
+        let c = Crypt.new(seed)
+        assert c.chests.len() == 4
+        assert c.packs.len() == 7
+        let seen = c.reach()
+        for y in 0..N { for x in 0..N { if c.free(x, y) { assert seen[at(x, y)] } } }
+        for k in c.packs { assert c.free(k.x, k.y); assert seen[at(k.x, k.y)]; assert gap(k.x, k.y, c.gate.0, c.gate.1) > 3 }
+        for k in c.chests {
+            assert seen[at(k.x + 1, k.y)] || seen[at(k.x - 1, k.y)] || seen[at(k.x, k.y + 1)] || seen[at(k.x, k.y - 1)]
+        }
+        let way = false
+        for q in c.props { if q.thing == Thing.Stairs { way = true } }
+        assert way
+    }
+    let (a, b) = (Crypt.new(9), Crypt.new(9))
+    assert a.floor == b.floor
+    assert a.gate == b.gate
+}
+
+test "los monstruos persiguen a quien ven y dejan en paz a quien huye" {
+    let c = Crypt.new(3)
+    let k = c.packs[0].clone()
+    let y = k.y
+    // Sin muebles por medio.
+    for x in k.x..k.x + 3 { c.solid[at(x, y)] = false }
+    assert c.free(k.x + 2, y)
+    let (moved, met) = c.hunt(1000, k.x + 2, y, [])
+    assert moved
+    assert met.is_none()
+    assert c.packs[0].x == k.x + 1
+    let (_, met) = c.hunt(1500, k.x + 2, y, [])
+    assert met == Option.Some(0)
+    c.packs[0].wait = 9000
+    let (_, met) = c.hunt(2000, k.x + 2, y, [])
+    assert met.is_none()
+    let (_, met) = c.hunt(9500, k.x + 2, y, [0])
+    assert met.is_none()
+}

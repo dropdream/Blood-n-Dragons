@@ -11,6 +11,10 @@ test "guardar y cargar conserva la partida" {
             town: 30
             hero: .Some(bnd.hero.Hero { name: "ÍÑIGO", ..bnd.hero.Hero.new() })
             spot: .Some(bnd.town.Spot { x: 3, y: 4, face: 5 })
+            rules: .Some(bnd.party.Rules { mortal: true, wait: false })
+            vigor: .Some(bnd.party.Vigor { life: 5, energy: 1, xp: 120 })
+            bag: .Some(bnd.party.Bag { gold: 30, potions: 2, blade: 1, ward: 0 })
+            crypt: .Some(bnd.party.Delve { done: [0, 2], open: [1], inside: .Some(bnd.town.Spot { x: 9, y: 9, face: 1 }), ..bnd.party.Delve.new() })
         }
         store(0, s)?
         assert load(0) == Option.Some(s.clone())
@@ -32,7 +36,7 @@ test "se abren las partidas guardadas antes de que hubiera personajes" {
 test "cada partida nueva ocupa una ranura libre y nunca pisa otra" {
     provide { std.sys.MemFs } {
         let s = Save {
-            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None
+            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None
             setup: bnd.world.Setup { seed: 1, continents: 1, min_nations: 1, max_nations: 1 }
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }

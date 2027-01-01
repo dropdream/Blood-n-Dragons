@@ -1,10 +1,10 @@
 /// El juego visto desde fuera: qué pantalla hay abierta y qué hace cada tecla.
 namespace bnd
 
-@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Credits, Setup, Build, Map, Town, Plan, Card }
+@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Credits, Setup, Build, Map, Town, Plan, Card, Road, Crypt, Duel, Report }
 
 /// Trabajo lento que se hace después de avisar en pantalla.
-@derive(Copy, Eq, Show) enum Task { None, Create, Open(u64), Arrive }
+@derive(Copy, Eq, Show) enum Task { None, Create, Open(u64), Arrive, Brawl }
 
 /// Qué hace una fila del menú inicial.
 @derive(Copy, Eq) enum Choice { Back, New, Saves, Options, Credits, Quit }
@@ -24,6 +24,20 @@ struct App {
     stage: Option<bnd.stage.Stage>
     talk: Option<bnd.talk.Talk>
     walk: Walk
+    /// Cripta abierta, su dibujo y el combate en curso: una entrada o ninguna.
+    crypt: Vec<bnd.crypt.Crypt>
+    vault: Vec<bnd.vault.Vault>
+    clash: Vec<bnd.arena.Clash>
+    /// Posturas de combate del grupo.
+    poses: Vec<Vec<Vec<u32>>>
+    /// Grupo de monstruos del combate.
+    foe: u64
+    /// Casilla del acompañante y la que acaba de dejar.
+    tail: bnd.town.Spot
+    left: (f64, f64)
+    report: Report
+    /// Reglas elegidas para la próxima partida.
+    rules: bnd.party.Rules
     /// Cuartos de vuelta de la cámara del pueblo.
     spin: u64
     /// Hora de la última vuelta, en milisegundos.
@@ -55,10 +69,10 @@ fn App.new(options: bnd.options.Options) -> App {
     App {
         options: options.clone(), mode: .Main, row: 0, setup, game: .None, slot: .None
         save: bnd.saves.Save {
-            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None
+            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
-        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
+        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
         capture: false, task: .None, quit: false, resize: false
     }
 }
@@ -71,7 +85,7 @@ fn App.choices(a: App) -> Vec<Choice> {
 
 fn App.go(mut a: App, mode: Mode, row: u64) {
     a.mode = mode
-    if mode == Mode.Map || mode == Mode.Town { a.home = mode }
+    if mode == Mode.Map || mode == Mode.Town || mode == Mode.Crypt { a.home = mode }
     a.row = row
     a.note = ""
     a.warned = false
@@ -105,6 +119,7 @@ fn App.items(a: App) -> (str, Vec<bnd.menu.Item>) {
             bnd.menu.valued("PANTALLA COMPLETA", if a.options.full { "SÍ" } else { "NO" })
             move back
         ]),
+        .Road => a.roads(),
         .Sound => ("SONIDO", [move back]),
         .Lang => ("IDIOMA", [bnd.menu.item("ESPAÑOL"), bnd.menu.item("ENGLISH"), move back]),
         .Keys => {
@@ -137,21 +152,23 @@ fn App.items(a: App) -> (str, Vec<bnd.menu.Item>) {
 
 fn App.show(a: App, mut px: [u32]) {
     let l = a.options.lang
-    if a.mode == Mode.Setup { bnd.render.create(mut px, a.setup, a.row, a.task != Task.None, l); return }
+    if a.mode == Mode.Setup { bnd.render.create(mut px, a.setup, a.rules, a.row, a.task != Task.None, l); return }
     if a.mode == Mode.Credits { bnd.menu.credits(mut px, a.scene, a.lines, a.scroll, l); return }
     if a.mode == Mode.Splash { splash(mut px); return }
     if a.mode == Mode.Town || a.mode == Mode.Plan { a.show_town(mut px); return }
+    if a.mode == Mode.Crypt || a.mode == Mode.Duel || a.mode == Mode.Report { a.show_crypt(mut px); return }
     if a.mode == Mode.Build || a.mode == Mode.Map || a.mode == Mode.Card {
         if a.game is .Some(g) {
             let place = g.world.settlements[g.world.start].name
             if a.mode == Mode.Build { a.build.show(mut px, place, l) }
-            else if a.mode == Mode.Card && a.save.hero is .Some(h) { bnd.sheet.card(mut px, h, place, false, a.close, l) }
+            else if a.mode == Mode.Card && a.save.hero is .Some(h) { bnd.sheet.card(mut px, h, place, false, a.close, l); a.fortune(mut px, h) }
             else { bnd.render.map(mut px, g.world, g.shades, a.save.camera, a.save.nation, a.save.town, l.t(a.note), a.options) }
         }
         return
     }
     let (title, items) = a.items()
-    let note = if a.task != Task.None { "CREANDO EL MUNDO..." }
+    let note = if a.mode == Mode.Road { a.offer() }
+        else if a.task != Task.None { "CREANDO EL MUNDO..." }
         else if a.capture && a.note.len() == 0 { "PULSA LA NUEVA TECLA" }
         else if a.mode == Mode.Sound { "EL JUEGO TODAVÍA NO TIENE SONIDO." }
         else if a.mode == Mode.Saves && a.entries.len() == 0 && a.note.len() == 0 { "NO HAY PARTIDAS GUARDADAS." }
@@ -166,7 +183,9 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
     a.task = .None
     match task {
         .None => {},
+        .Brawl => a.fight(),
         .Arrive => {
+            if a.mode == Mode.Crypt { a.carve(); return }
             if a.town is .Some(t) && a.save.hero is .Some(h) { 
                 let s = a.stage.clone() ?? bnd.stage.Stage.new(t, h)
                 s.prepare(t, a.spin)
@@ -176,11 +195,14 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
         .Create => {
             let g = Session.new(a.setup)
             a.save = begin(g.world)
+            a.save.rules = .Some(a.rules)
             a.game = .Some(move g)
             a.slot = .None
             a.unsaved = true
             a.build = Builder.new()
             a.town = .None
+            a.crypt = []
+            a.vault = []
             a.go(.Build, 0)
         },
         .Open(slot) => {
@@ -195,8 +217,11 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
             a.slot = .Some(slot)
             a.unsaved = false
             a.town = .None
+            a.crypt = []
+            a.vault = []
             a.go(.Map, 0)
             let _ = a.visit()
+            a.resume()
         },
     }
 }
@@ -270,6 +295,7 @@ fn App.accept(mut a: App, last: bool) needs { std.sys.Fs } {
             if last { a.go(.Options, 0) }
             else { a.options.lang = if a.row == 0 { .Es } else { .En }; a.keep_options() }
         },
+        .Road => a.depart(last),
         .Keys => { if last { a.go(.Options, 0) } else { a.capture = true; a.note = "" } },
         .Saves => {
             if last { a.go(.Main, 0) }
@@ -290,6 +316,7 @@ fn App.menu_key(mut a: App, key: i32) needs { std.sys.Fs } {
         match a.mode {
             .Main => { let home = a.home; if a.game.is_some() { a.go(home, 0) } },
             .New | .Saves | .Options => a.go(.Main, 0),
+            .Road => { let _ = a.visit() },
             _ => a.go(.Options, 0),
         }
     }
@@ -305,7 +332,9 @@ fn App.menu_key(mut a: App, key: i32) needs { std.sys.Fs } {
 
 fn App.setup_key(mut a: App, key: i32, now: u64) {
     if key == 27 { a.go(.New, 0) }
-    else if key == 38 || key == 40 { a.row = turn(a.row, 4, key == 40) }
+    else if key == 38 || key == 40 { a.row = turn(a.row, 6, key == 40) }
+    else if (key == 37 || key == 39) && a.row == 4 { a.rules.mortal = !a.rules.mortal }
+    else if (key == 37 || key == 39) && a.row == 5 { a.rules.wait = !a.rules.wait }
     else if key == 37 || key == 39 { a.setup = adjust(a.setup, a.row, key == 39) }
     else if key == 82 { a.setup.seed = bnd.sim.mix(now) % 1000000 }
     else if key == 8 && a.row == 0 { a.setup.seed = a.setup.seed / 10 }
@@ -357,7 +386,7 @@ fn App.map_key(mut a: App, key: i32) needs { std.sys.Fs } {
 fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
     if a.mode == Mode.Build {
         let result = a.build.press(key, now)
-        if result == Outcome.Done { a.save.hero = .Some(a.build.hero.clone()); a.unsaved = true; a.town = .None }
+        if result == Outcome.Done { a.save.hero = .Some(a.build.hero.clone()); a.renew(); a.unsaved = true; a.town = .None }
         if result != Outcome.Stay { a.go(.Map, 0); let _ = a.visit() }
         return
     }
@@ -367,6 +396,9 @@ fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
         .Map => a.map_key(key),
         .Splash => a.go(.Main, 0),
         .Town => a.town_key(key),
+        .Crypt => a.crypt_key(key),
+        .Duel => { if a.clash.len() > 0 { a.clash[0].press(key) } },
+        .Report => { if key == 13 || key == 27 || key == 32 { a.onward() } },
         .Plan => a.go(.Town, 0),
         .Card => {
             if key == 90 { a.close = !a.close }

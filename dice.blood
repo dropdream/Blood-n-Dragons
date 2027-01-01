@@ -1,0 +1,118 @@
+/// Los dados y la mesa donde ruedan. Enseña tiradas ya hechas: no decide nada.
+namespace bnd.arena
+
+/// Lados del contorno, radio y giro en reposo de un dado.
+fn shape(sides: u64) -> (u64, f64, f64) {
+    match sides { 4 => (3, 13.0, -1.5708), 6 => (4, 12.0, 0.7854), 8 => (4, 12.5, 0.0), 10 => (5, 12.0, 1.5708), 12 => (5, 12.0, -1.5708), _ => (6, 13.0, 0.5236) }
+}
+
+/// Dado de `sides` caras con el centro en (x, y). Los del grupo son claros y los del enemigo, oscuros.
+fn die(mut px: [u32], x: f64, y: f64, sides: u64, face: u64, turn: f64, light: bool, ink: u32) {
+    let (n, r, rest) = shape(sides)
+    let corner: Vec<(f64, f64)> = []
+    for k in 0..n {
+        let a = rest + turn + k.to_f64() * 6.28318 / n.to_f64()
+        corner.push((x + r * std.f64.cos(a), y + r * std.f64.sin(a)))
+    }
+    for j in -14i64..15 {
+        for i in -14i64..15 {
+            let (a, b) = (x + i.to_f64(), y + j.to_f64())
+            let inside = true
+            for k in 0..n {
+                let (p, q) = (corner[k], corner[(k + 1) % n])
+                if (q.0 - p.0) * (b - p.1) - (q.1 - p.1) * (a - p.0) < 0.0 { inside = false }
+            }
+            if inside { bnd.render.put(mut px, a.to_i64(), b.to_i64(), if light { ink } else { bnd.render.NIGHT }) }
+        }
+    }
+    for k in 0..n {
+        let (p, q) = (corner[k], corner[(k + 1) % n])
+        if light {
+            // Aristas que entran hacia la cara de arriba.
+            bnd.render.line(mut px, p.0, p.1, p.0 + (x - p.0) * 0.3, p.1 + (y - p.1) * 0.3, bnd.render.NIGHT)
+        } else { bnd.render.line(mut px, p.0, p.1, q.0, q.1, ink) }
+    }
+    let s = "$face"
+    let low: i64 = if sides == 4 { -2 } else { -3 }
+    bnd.render.text(mut px, s, x.to_i64() - bnd.render.width(s) / 2 + 1, y.to_i64() + low, if light { bnd.render.NIGHT } else { ink })
+}
+
+/// Un dado en camino a su sitio: entra por la derecha, rebota y se para.
+fn toss(mut px: [u32], x: f64, y: f64, sides: u64, face: u64, k: u64, age: u64, light: bool, ink: u32) {
+    let end = ROLL - 160 + (k % 5) * 40
+    if age >= end { die(mut px, x, y, sides, face, 0.0, light, ink); return }
+    let left = 1.0 - age.to_f64() / end.to_f64()
+    let far = left * left
+    let hop = std.f64.abs(std.f64.sin(left * 7.5)) * far * 34.0
+    let any = bnd.sim.mix(age / 60 * 31 + k * 7 + face) % sides + 1
+    die(mut px, x + (424.0 - x) * far, y - hop, sides, any, left * left * 11.0, light, if ink == bnd.render.RED { bnd.render.INK } else { ink })
+}
+
+/// Cifra con signo; el cero no se escribe.
+fn signed(n: i64) -> str { if n == 0 { "" } else if n > 0 { " +$n" } else { " $n" } }
+
+/// La mesa con todas las tiradas de la acción, una por fila.
+fn Clash.table(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
+    let t = c.duel.throws[c.dice]
+    let age = c.last - std.num.min(c.since, c.last)
+    let still = age >= ROLL
+    let rows = t.rolls.len().to_i64()
+    let gap: i64 = if rows > 5 { 158 / rows } else { 30 }
+    let high = 26 + rows * gap + 6
+    let top = std.num.max(104 - high / 2, 4)
+    let (x0, x1): (i64, i64) = (34, 446)
+    bnd.talk.frame(mut px, x0, top, x1, top + high)
+    // Vetas de la madera.
+    for y in top + 7..top + high - 7 {
+        for x in x0 + 7..x1 - 7 {
+            let board = (y - top) / 15
+            let grain = std.f64.sin(x.to_f64() / 23.0 + board.to_f64() * 2.1) * 2.0 + (y - top).to_f64()
+            if (y - top) % 15 == 0 && x % 2 == 0 || (grain.to_i64() % 5 == 0 && (x + y * 3) % 7 == 0) { bnd.render.put(mut px, x, y, bnd.render.DIM) }
+        }
+    }
+    let act = if t.first < c.duel.log.len() { c.duel.log[t.first].name.clone() } else { "" }
+    let title = if act.len() > 0 { "${l.t(c.duel.all[t.who].name)}: ${l.t(act)}" } else { l.t(c.duel.all[t.who].name) }
+    note(mut px, title, 240 - bnd.render.width(title) / 2, top + 10, bnd.render.INK)
+    let k: u64 = 0
+    for i in 0..t.rolls.len() {
+        let r = t.rolls[i]
+        let y = top + 26 + gap / 2 + i.to_i64() * gap
+        let base: i64 = if r.d20 > 0 { 172 } else { 64 }
+        if r.d20 > 0 {
+            let fate = r.kind == bnd.duel.Kind.Attack && (r.d20 == 1 || r.d20 == 20)
+            toss(mut px, 58.0, y.to_f64(), 20, r.d20, k, age, r.hero, if fate { bnd.render.RED } else { bnd.render.INK })
+            k += 1
+            if still {
+                let sum = r.d20.to_i64() + r.bonus
+                note(mut px, "${r.d20}${signed(r.bonus)} = $sum", 80, y - 9, bnd.render.INK)
+                let goal = match r.kind { .Attack => "DEFENSA", .Save => "SALVACIÓN", _ => "DIFICULTAD" }
+                if fate { note(mut px, l.t(if r.d20 == 20 { "¡CRÍTICO!" } else { "PIFIA" }), 80, y + 2, bnd.render.RED) }
+                else { note(mut px, "${l.t(goal)} ${r.need}", 80, y + 2, bnd.render.GREY) }
+                if r.lucky { note(mut px, l.t("SUERTE: REPITE EL 1"), 300, y + 2, bnd.render.GREEN) }
+            }
+        }
+        let n = r.dice.len().to_i64()
+        let step: i64 = if n > 7 { 21 } else { 27 }
+        for j in 0..r.dice.len() {
+            toss(mut px, (base + 14 + j.to_i64() * step).to_f64(), y.to_f64(), r.dice[j].0, r.dice[j].1, k, age, r.hero, bnd.render.INK)
+            k += 1
+        }
+        if still {
+            let x = base + n * step + 8
+            if n > 0 {
+                let cure = r.kind == bnd.duel.Kind.Cure
+                note(mut px, "${signed(r.force)} = ${r.total}", x - 6, y - 9, bnd.render.INK)
+                note(mut px, l.t(if cure { "CURA" } else { "DAÑO" }), x, y + 2, if cure { bnd.render.GREEN } else { bnd.render.RED })
+            } else {
+                let s = match r.kind { .Attack => "FALLA", .Save => if r.made { "RESISTE" } else { "NO RESISTE" }, _ => if r.made { "ESCAPA" } else { "NO LO CONSIGUE" } }
+                note(mut px, l.t(s), base, y - 3, bnd.render.INK)
+            }
+        }
+    }
+}
+
+/// Texto con fondo liso, para que la madera no lo ensucie.
+fn note(mut px: [u32], s: str, x: i64, y: i64, color: u32) {
+    bnd.render.fill(mut px, x - 2, y - 1, x + bnd.render.width(s) + 1, y + 8, bnd.render.NIGHT)
+    bnd.render.text(mut px, s, x, y, color)
+}

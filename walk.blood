@@ -53,6 +53,8 @@ fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
         if now > a.walk.start + INTRO { a.go(.Main, 0); return true }
         return false
     }
+    if a.mode == Mode.Crypt { return a.prowl(now, right, down) }
+    if a.mode == Mode.Duel { return a.battle(now) }
     if a.mode != Mode.Town || a.talk.is_some() || a.task != Task.None { return false }
     let moved = a.walk.on
     if now >= a.beat + 30 {
@@ -82,7 +84,7 @@ fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
         next = t.walk(s.x, s.y, dx, dy)
         out = bnd.town.leaves(s.x, s.y, dx, dy)
     }
-    if out { a.go(.Map, 0); return true }
+    if out { a.go(.Road, 0); return true }
     let turned = s.face != face
     a.save.spot = .Some(bnd.town.Spot { face, ..s })
     if next is .Some(q) {

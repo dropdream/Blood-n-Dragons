@@ -14,6 +14,11 @@ pub const SLOTS: u64 = 8
     hero: Option<bnd.hero.Hero>
     /// Dónde está el jugador en el pueblo inicial.
     spot: Option<bnd.town.Spot>
+    /// Faltan en las partidas de la v0.1.0.
+    rules: Option<bnd.party.Rules>
+    vigor: Option<bnd.party.Vigor>
+    bag: Option<bnd.party.Bag>
+    crypt: Option<bnd.party.Delve>
 }
 
 /// Una ranura ocupada. Sin `save`, el archivo existe pero este programa no puede abrirlo.
@@ -27,6 +32,7 @@ pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
     let .Some(s) = found else { return .None }
     if s.generator != bnd.world.GENERATOR || !s.setup.valid() || s.camera.zoom > 2 { return .None }
     if s.hero is .Some(h) && !h.valid() { return .None }
+    if s.crypt is .Some(d) && !d.valid() { return .None }
     .Some(s.clone())
 }
 

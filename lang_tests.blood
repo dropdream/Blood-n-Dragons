@@ -16,5 +16,7 @@ test "razas, clases, rasgos y teclas tienen traducción" {
         assert english(bnd.sheet.trait_name(i)).is_some()
         for v in 0..bnd.hero.look_count(i) { assert english(bnd.sheet.trait_value(i, v)).is_some() }
     }
+    for c in bnd.hero.callings() { assert english(bnd.duel.skill(c)).is_some(); assert english(bnd.duel.skill_about(c)).is_some() }
+    for b in bnd.crypt.beasts() { assert english(bnd.duel.beast_name(b)).is_some() }
     for i in 0..bnd.options.ACTIONS { assert english(bnd.options.action_name(i)).is_some() }
 }

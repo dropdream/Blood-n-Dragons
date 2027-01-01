@@ -106,7 +106,7 @@ test "todas las pantallas se dibujan en los dos idiomas" {
         let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
         for lang in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
             a.options.lang = lang
-            for m in [Mode.Main, Mode.New, Mode.Saves, Mode.Options, Mode.Window, Mode.Sound, Mode.Lang, Mode.Keys, Mode.Credits, Mode.Setup, Mode.Map, Mode.Card, Mode.Town, Mode.Plan, Mode.Splash] {
+            for m in [Mode.Main, Mode.New, Mode.Saves, Mode.Options, Mode.Window, Mode.Sound, Mode.Lang, Mode.Keys, Mode.Credits, Mode.Setup, Mode.Map, Mode.Card, Mode.Town, Mode.Plan, Mode.Splash, Mode.Road, Mode.Crypt, Mode.Duel, Mode.Report] {
                 a.go(m, 0)
                 a.show(mut px)
             }
@@ -133,8 +133,8 @@ test "andar por el pueblo, salir al mapa y volver" {
         // Hacia abajo se acaba el pueblo.
         let now: u64 = 2000
         while a.mode == Mode.Town && now < 20000 { let _ = a.tick(now, 0, 1); now += 300 }
-        assert a.mode == Mode.Map
-        keys(mut a, [13])
+        assert a.mode == Mode.Road
+        keys(mut a, [27])
         assert a.mode == Mode.Town
         keys(mut a, [27])
         assert a.mode == Mode.Main
@@ -149,7 +149,7 @@ test "andar por el pueblo, salir al mapa y volver" {
         let .Some(s) = a.save.spot else { assert false; return }
         a.task = .None
         let _ = a.tick(now + 1000, 0, -1)
-        assert a.mode == Mode.Map || a.save.spot == Option.Some(bnd.town.Spot { x: s.x + 1, y: s.y + 1, face: 0 })
+        assert a.mode == Mode.Road || a.save.spot == Option.Some(bnd.town.Spot { x: s.x + 1, y: s.y + 1, face: 0 })
         a.go(.Town, 0)
         keys(mut a, [77])
         assert a.mode == Mode.Map

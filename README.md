@@ -2,11 +2,11 @@
 
 # Blood&Dragons
 
-> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Pre-alpha: world generation, the world map, the character creator, a walkable starting town, menus and saved games work on Windows 11; combat, dungeons, sound and multiplayer do not exist yet. Windows builds are on the [releases page](https://github.com/dropdream/Blood-n-Dragons/releases). To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
+> **In English:** a turn-based fantasy RPG with procedurally generated worlds and 1-bit dithered graphics, written from scratch in [Blood](https://blood-lang.org). Pre-alpha: world generation, the world map, the character creator, a walkable starting town, a first dungeon with time-bar combat, menus and saved games work on Windows 11; quests, sound and multiplayer do not exist yet. Windows builds are on the [releases page](https://github.com/dropdream/Blood-n-Dragons/releases). To build it, install Blood 0.0.30, LLVM and the Visual Studio Build Tools, then run `blood build bnd.main -o bnd.exe`. The rest of the documentation is in Spanish; the game itself runs in Spanish and English.
 
 RPG de fantasía por turnos con mundo procedural, escrito en [Blood](https://blood-lang.org). Cada partida nace de una semilla, comienza en un pueblo pequeño y deja que el grupo decida a qué dedicarse.
 
-El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje y pasear por el primer pueblo, pero todavía no hay aventuras. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
+El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pasear por el primer pueblo y explorar su primera mazmorra. Las versiones para Windows están en [Releases](https://github.com/dropdream/Blood-n-Dragons/releases) y sus cambios, en [CAMBIOS.md](CAMBIOS.md). Este documento distingue entre lo que se busca y lo que ya existe.
 
 ## Estado actual
 
@@ -15,6 +15,12 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje y pas
 ![El pueblo inicial en las cuatro culturas](docs/pueblos.png)
 
 ![Conversación en un gremio](docs/gremio.png)
+
+![La cripta vieja a la luz de la antorcha](docs/cripta.png)
+
+![Combate con barra de tiempo](docs/combate.png)
+
+![Los dados de una acción, sobre la mesa](docs/dados.png)
 
 ![Mapa del mundo con una nación seleccionada](docs/mundo.png)
 
@@ -29,10 +35,12 @@ Existe:
 - Naciones con gobierno, gobernante, señoríos, provincias o distritos, y asentamientos de seis tamaños.
 - Creador de personaje con nueve razas, doce clases, rasgos, ropa inicial, atributos y retrato.
 - Pueblo inicial isométrico con cuatro arquitecturas posibles: europea clásica, nórdica, de Oriente Medio y china antigua. Se anda, se habla con la gente y se visitan edificios, con miniatura, plano y una cámara que gira. Por las calles pasean vecinos, grupos y una carreta.
+- Una cripta a las afueras, distinta en cada mundo: nueve salas a oscuras, monstruos que persiguen, cofres y un jefe. Se baja a solas o con otro aventurero.
+- Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
 - Sedes de los tres gremios con tablón de misiones y mesón de recepción, de momento solo para consultar.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay combate, mazmorras, misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
+Todavía **no** hay misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -44,7 +52,7 @@ Todavía **no** hay combate, mazmorras, misiones que se puedan aceptar, otros pu
   - **Comerciantes:** recolectan materiales, venden en los mercados y amplían sus tiendas.
 - **Reinos y repúblicas.** Los reinos tendrán rey o reina y nobleza alta, media y baja. Las repúblicas podrán ser senatoriales o ministeriales.
 - **Tres religiones principales:** la Iglesia del Alba Redentora, el Sendero de Nahar y la Vía del Río Quieto.
-- **Combate con barra de tiempo.** Cada personaje actuará cuando se llene la suya, y varios que estén listos a la vez podrán lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
+- **Combate con barra de tiempo.** Cada personaje actúa cuando se llena la suya, y varios que estén listos a la vez pueden lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
 - **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
 - **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
@@ -54,9 +62,9 @@ El diseño completo está en [DISENO.md](DISENO.md).
 ## Hoja de ruta
 
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y mazmorras.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
+4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero. Faltan las misiones.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y, después, internet.

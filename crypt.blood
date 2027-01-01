@@ -1,0 +1,289 @@
+/// Cripta vieja: salas, pasillos, cofres y habitantes, sacados de la semilla. No sabe nada de dibujo.
+namespace bnd.crypt
+
+/// Casillas por lado: tres por tres salas.
+pub const N: u64 = 34
+const PITCH: u64 = 11
+/// Milisegundos entre dos pasos de un monstruo: más lento que el jugador.
+const CREEP: u64 = 430
+
+@derive(Copy, Eq, Show) pub enum Beast { Rat, Skeleton, Spider, Ghoul, Digger }
+
+pub fn beasts() -> Vec<Beast> { [.Rat, .Skeleton, .Spider, .Ghoul, .Digger] }
+
+@derive(Copy, Eq) pub enum Thing { Coffin, Pillar, Brazier, Bones, Mound, Stairs }
+
+/// Adorno de una casilla; el sarcófago ocupa dos, y `turn` lo pone a lo largo de `y`.
+@derive(Copy) pub struct Prop { thing: Thing, x: u64, y: u64, turn: bool }
+
+@derive(Copy) pub struct Room { x: u64, y: u64, w: u64, h: u64 }
+
+fn Room.mid(r: Room) -> (u64, u64) { (r.x + r.w / 2, r.y + r.h / 2) }
+
+/// Lo que guarda un cofre.
+@derive(Copy, Eq, Show) pub struct Loot { gold: u64, potions: u64, blade: bool, ward: bool }
+
+@derive(Copy) pub struct Chest { x: u64, y: u64, face: u64, loot: Loot }
+
+/// Grupo de monstruos. Se acerca a quien ve; `wait` es la hora hasta la que no molesta.
+pub struct Pack { beasts: Vec<Beast>, x: u64, y: u64, face: u64, from: (u64, u64), start: u64, wait: u64 }
+
+pub struct Crypt {
+    floor: Vec<bool>
+    solid: Vec<bool>
+    rooms: Vec<Room>
+    props: Vec<Prop>
+    chests: Vec<Chest>
+    packs: Vec<Pack>
+    /// Casilla de llegada, junto a la escalera.
+    gate: (u64, u64)
+}
+
+pub fn at(x: u64, y: u64) -> u64 { y * N + x }
+
+fn Crypt.dig(mut c: Crypt, x0: u64, y0: u64, x1: u64, y1: u64) {
+    for y in std.num.min(y0, y1)..=std.num.max(y0, y1) { for x in std.num.min(x0, x1)..=std.num.max(x0, x1) { c.floor[at(x, y)] = true } }
+}
+
+/// Casillas de suelo a las que se llega andando desde la entrada.
+pub fn Crypt.reach(c: Crypt) -> Vec<bool> {
+    let seen = Vec.filled<bool>(N * N, false)
+    let todo: Vec<(u64, u64)> = [c.gate]
+    seen[at(c.gate.0, c.gate.1)] = true
+    let i: u64 = 0
+    while i < todo.len() {
+        let (x, y) = todo[i]
+        i += 1
+        for q in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if c.free(q.0, q.1) && !seen[at(q.0, q.1)] { seen[at(q.0, q.1)] = true; todo.push(q) }
+        }
+    }
+    seen
+}
+
+/// Ocupa una casilla si no corta ningún paso.
+fn Crypt.block(mut c: Crypt, x: u64, y: u64) -> bool {
+    if !c.free(x, y) { return false }
+    // El centro de cada sala es para la entrada o para quien la ocupa.
+    for q in c.rooms { if q.mid() == (x, y) { return false } }
+    c.solid[at(x, y)] = true
+    let seen = c.reach()
+    let bad = !c.touch(x, y)
+    for j in 0..N { for i in 0..N { if c.free(i, j) && !seen[at(i, j)] { bad = true } } }
+    for k in c.chests { if !c.touch(k.x, k.y) { bad = true } }
+    for q in c.props { if q.thing == Thing.Stairs && !c.touch(q.x, q.y) { bad = true } }
+    if bad { c.solid[at(x, y)] = false }
+    !bad
+}
+
+/// Verdadero si se puede estar justo al lado.
+fn Crypt.touch(c: Crypt, x: u64, y: u64) -> bool { c.free(x + 1, y) || c.free(x - 1, y) || c.free(x, y + 1) || c.free(x, y - 1) }
+
+fn Crypt.put(mut c: Crypt, thing: Thing, x: u64, y: u64) -> bool {
+    if thing == Thing.Bones || c.block(x, y) { c.props.push(Prop { thing, x, y, turn: false }); return true }
+    false
+}
+
+fn Crypt.coffin(mut c: Crypt, x: u64, y: u64, turn: bool) {
+    let (a, b) = if turn { (x, y + 1) } else { (x + 1, y) }
+    if !c.block(x, y) { return }
+    if c.block(a, b) { c.props.push(Prop { thing: .Coffin, x, y, turn }) } else { c.solid[at(x, y)] = false }
+}
+
+/// Casilla de sala libre, pegada a una pared y fuera de las líneas de paso.
+fn Crypt.nook(c: Crypt, mut r: bnd.sim.Rng, room: Room) -> (u64, u64) {
+    for _ in 0u64..40 {
+        let (x, y) = if r.pick(2) == 0 { (room.x + r.pick(room.w), if r.pick(2) == 0 { room.y } else { room.y + room.h - 1 }) }
+            else { (if r.pick(2) == 0 { room.x } else { room.x + room.w - 1 }, room.y + r.pick(room.h)) }
+        if c.free(x, y) && (x, y) != c.gate { return (x, y) }
+    }
+    (room.x, room.y)
+}
+
+fn Crypt.chest(mut c: Crypt, mut r: bnd.sim.Rng, room: Room, loot: Loot) {
+    for _ in 0u64..30 {
+        let (x, y) = c.nook(mut r, room)
+        if c.block(x, y) {
+            let (mx, my) = room.mid()
+            let dx = mx.to_i64() - x.to_i64()
+            let dy = my.to_i64() - y.to_i64()
+            // Mira hacia dentro de la sala.
+            let face: u64 = if dx * dx > dy * dy { if dx > 0 { 1 } else { 5 } } else if dy > 0 { 7 } else { 3 }
+            c.chests.push(Chest { x, y, face, loot })
+            return
+        }
+    }
+}
+
+pub fn Crypt.new(seed: u64) -> Crypt {
+    let r = bnd.sim.Rng.new(bnd.sim.mix(seed) ^ 0xC217)
+    let c = Crypt { floor: Vec.filled<bool>(N * N, false), solid: Vec.filled<bool>(N * N, false), rooms: [], props: [], chests: [], packs: [], gate: (0, 0) }
+    for j in 0u64..3 { for i in 0u64..3 {
+        let (w, h) = (5 + r.pick(4), 5 + r.pick(4))
+        let q = Room { x: 1 + i * PITCH + r.pick(11 - w), y: 1 + j * PITCH + r.pick(11 - h), w, h }
+        c.dig(q.x, q.y, q.x + w - 1, q.y + h - 1)
+        c.rooms.push(q)
+    } }
+    // Recorrido al azar que une las nueve salas; `deep` cuenta las puertas desde la entrada.
+    let first: u64 = [0u64, 2, 6, 8][r.pick(4)]
+    let deep = Vec.filled<u64>(9, 99u64)
+    deep[first] = 0
+    let trail: Vec<u64> = [first]
+    while trail.len() > 0 {
+        let a = trail[trail.len() - 1]
+        let next: Vec<u64> = []
+        if a % 3 > 0 && deep[a - 1] == 99 { next.push(a - 1) }
+        if a % 3 < 2 && deep[a + 1] == 99 { next.push(a + 1) }
+        if a >= 3 && deep[a - 3] == 99 { next.push(a - 3) }
+        if a < 6 && deep[a + 3] == 99 { next.push(a + 3) }
+        if next.len() == 0 { let _ = trail.pop() ?? 0 }
+        else {
+            let b = next[r.pick(next.len())]
+            deep[b] = deep[a] + 1
+            c.join(a, b)
+            trail.push(b)
+        }
+    }
+    let last = first
+    for i in 0u64..9 { if deep[i] > deep[last] { last = i } }
+    // Un atajo que no toque la última sala.
+    let extra = r.pick(3) * 3 + r.pick(2)
+    if extra != last && extra + 1 != last { c.join(extra, extra + 1) }
+
+    c.gate = c.rooms[first].mid()
+    let home = c.rooms[first]
+    if !c.put(.Stairs, home.x, home.y) { let (x, y) = c.nook(mut r, home); let _ = c.put(.Stairs, x, y) }
+    // Salas de menos a más hondas, sin la primera ni la última.
+    let order: Vec<u64> = []
+    for d in 1u64..9 { for i in 0u64..9 { if deep[i] == d && i != last { order.push(i) } } }
+    let tomb = c.rooms[last]
+    let prize = 45 + r.pick(20)
+    c.chest(mut r, tomb, Loot { gold: prize, potions: 1, blade: false, ward: true })
+    let gifts: Vec<Loot> = [
+        Loot { gold: 6 + r.pick(8), potions: 2, blade: false, ward: false }, Loot { gold: 10 + r.pick(10), potions: 0, blade: true, ward: false }
+        Loot { gold: 25 + r.pick(15), potions: 1, blade: false, ward: false }
+    ]
+    for k in 0u64..3 { let room = c.rooms[order[k * 2 + r.pick(2)]]; c.chest(mut r, room, gifts[k]) }
+    // Un grupo en todas las salas menos en la primera y en una intermedia.
+    let calm = 2 + r.pick(3)
+    for k in 0..order.len() {
+        let list: Vec<Beast> = match k {
+            0 => [.Rat, .Rat], 1 => if r.pick(2) == 0 { [.Skeleton, .Rat] } else { [.Spider, .Rat] }
+            2 | 3 => if r.pick(2) == 0 { [.Skeleton, .Skeleton] } else { [.Spider, .Spider] }, 4 => [.Skeleton, .Spider], _ => if r.pick(2) == 0 { [.Ghoul, .Rat] } else { [.Ghoul, .Skeleton] },
+        }
+        if k != calm { c.settle(c.rooms[order[k]], move list) }
+    }
+    c.settle(tomb, [.Digger, .Skeleton])
+    for i in 0u64..9 {
+        let q = c.rooms[i]
+        if i != last && r.pick(5) != 0 { let (x, y) = c.nook(mut r, q); let _ = c.put(.Brazier, x, y) }
+        if i == last {
+            for _ in 0u64..3 { let (x, y) = c.nook(mut r, q); let _ = c.put(.Mound, x, y) }
+            let (x, y) = c.nook(mut r, q)
+            let _ = c.put(.Brazier, x, y)
+        }
+        if i != first {
+            for _ in 0u64..(1 + r.pick(2)) {
+                let turn = r.pick(2) == 0
+                c.coffin(q.x + 1 + r.pick(q.w - 3), q.y + 1 + r.pick(q.h - 3), turn)
+            }
+            if q.w > 6 && q.h > 6 { for a in [(1u64, 1u64), (q.w - 2, 1u64), (1u64, q.h - 2), (q.w - 2, q.h - 2)] { let _ = c.put(.Pillar, q.x + a.0, q.y + a.1) } }
+        }
+        let (x, y) = (q.x + r.pick(q.w), q.y + r.pick(q.h))
+        if c.free(x, y) { let _ = c.put(.Bones, x, y) }
+    }
+    c
+}
+
+fn Crypt.join(mut c: Crypt, a: u64, b: u64) {
+    let (ax, ay) = c.rooms[a].mid()
+    let (bx, by) = c.rooms[b].mid()
+    c.dig(ax, ay, bx, ay)
+    c.dig(bx, ay, bx, by)
+}
+
+fn Crypt.settle(mut c: Crypt, room: Room, move list: Vec<Beast>) {
+    let (x, y) = room.mid()
+    c.packs.push(Pack { beasts: list, x, y, face: 0, from: (x, y), start: 0, wait: 0 })
+}
+
+pub fn Crypt.free(c: Crypt, x: u64, y: u64) -> bool { x < N && y < N && c.floor[at(x, y)] && !c.solid[at(x, y)] }
+
+fn Crypt.open(c: Crypt, x: i64, y: i64) -> bool { x >= 0 && y >= 0 && c.free(x.to_u64(), y.to_u64()) }
+
+/// Casilla a la que lleva un paso. Si el camino diagonal está cerrado, resbala por el lado libre.
+pub fn Crypt.walk(c: Crypt, x: u64, y: u64, dx: i64, dy: i64) -> Option<(u64, u64)> {
+    let (ax, ay) = (x.to_i64() + dx, y.to_i64() + dy)
+    if dx == 0 || dy == 0 { return if c.open(ax, ay) { .Some((ax.to_u64(), ay.to_u64())) } else { .None } }
+    let side = c.open(ax, y.to_i64())
+    let other = c.open(x.to_i64(), ay)
+    if side && other && c.open(ax, ay) { .Some((ax.to_u64(), ay.to_u64())) }
+    else if side { .Some((ax.to_u64(), y)) }
+    else if other { .Some((x, ay.to_u64())) }
+    else { .None }
+}
+
+/// Posición guardada, si todavía sirve; si no, la entrada.
+pub fn Crypt.arrive(c: Crypt, s: Option<bnd.town.Spot>) -> bnd.town.Spot {
+    if s is .Some(k) && k.face < 8 && c.free(k.x, k.y) { return k }
+    bnd.town.Spot { x: c.gate.0, y: c.gate.1, face: 0 }
+}
+
+/// Verdadero si nada de piedra corta la línea entre dos casillas. La de llegada no cuenta.
+pub fn Crypt.sees(c: Crypt, ax: u64, ay: u64, bx: u64, by: u64) -> bool {
+    let (dx, dy) = (bx.to_f64() - ax.to_f64(), by.to_f64() - ay.to_f64())
+    let n = (std.num.max(std.f64.abs(dx), std.f64.abs(dy)) * 2.0).to_u64()
+    for i in 1..n {
+        let t = i.to_f64() / n.to_f64()
+        let x = (ax.to_f64() + 0.5 + dx * t).to_u64()
+        let y = (ay.to_f64() + 0.5 + dy * t).to_u64()
+        if (x != bx || y != by) && !c.floor[at(x, y)] { return false }
+    }
+    true
+}
+
+/// Cofre o escalera a un paso. El primer valor dice si es la escalera.
+pub fn Crypt.near(c: Crypt, x: u64, y: u64, open: Vec<u64>) -> Option<(bool, u64)> {
+    for i in 0..c.chests.len() { if gap(c.chests[i].x, c.chests[i].y, x, y) <= 1 && !open.contains(i) { return .Some((false, i)) } }
+    for q in c.props { if q.thing == Thing.Stairs && gap(q.x, q.y, x, y) <= 1 { return .Some((true, 0)) } }
+    .None
+}
+
+pub fn gap(ax: u64, ay: u64, bx: u64, by: u64) -> u64 {
+    std.num.max(std.num.max(ax, bx) - std.num.min(ax, bx), std.num.max(ay, by) - std.num.min(ay, by))
+}
+
+/// Mueve a los monstruos que ven al jugador. Devuelve si hubo cambios y el grupo que lo alcanza.
+pub fn Crypt.hunt(mut c: Crypt, now: u64, x: u64, y: u64, done: Vec<u64>) -> (bool, Option<u64>) {
+    let moved = false
+    for i in 0..c.packs.len() {
+        if !done.contains(i) {
+            let k = c.packs[i].clone()
+            if now < k.start + CREEP { moved = true }
+            if now >= k.wait {
+                let far = gap(k.x, k.y, x, y)
+                if far <= 1 && c.sees(k.x, k.y, x, y) { return (true, .Some(i)) }
+                if far <= 5 && now >= k.start + CREEP && c.sees(k.x, k.y, x, y) {
+                    let dx = std.num.clamp(x.to_i64() - k.x.to_i64(), -1, 1)
+                    let dy = std.num.clamp(y.to_i64() - k.y.to_i64(), -1, 1)
+                    c.packs[i].face = bnd.town.facing(dx, dy)
+                    if c.walk(k.x, k.y, dx, dy) is .Some(q) {
+                        c.packs[i].from = (k.x, k.y)
+                        c.packs[i].x = q.0
+                        c.packs[i].y = q.1
+                        c.packs[i].start = now
+                    }
+                    moved = true
+                }
+            }
+        }
+    }
+    (moved, .None)
+}
+
+/// Lugar exacto del grupo a la hora `now`.
+pub fn Pack.place(k: Pack, now: u64) -> (f64, f64) {
+    let t = if now >= k.start + CREEP { 1.0 } else if now > k.start { (now - k.start).to_f64() / CREEP.to_f64() } else { 0.0 }
+    let (ax, ay) = (k.from.0.to_f64(), k.from.1.to_f64())
+    (ax + (k.x.to_f64() - ax) * t, ay + (k.y.to_f64() - ay) * t)
+}

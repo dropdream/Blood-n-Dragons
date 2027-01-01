@@ -1,0 +1,362 @@
+/// Pantalla de combate: fondo, figuras, órdenes y sucesos. Las reglas están en `bnd.duel`.
+namespace bnd.arena
+
+const AW: u64 = bnd.beast.AW
+const AH: u64 = bnd.beast.AH
+/// Línea donde empieza el panel de órdenes.
+const PANEL: i64 = 206
+/// Milisegundos que dura cada suceso en pantalla.
+const BEAT: u64 = 620
+/// Lo que ruedan los dados y lo que se dejan leer.
+const ROLL: u64 = 560
+const READ: u64 = 560
+
+pub struct Clash {
+    duel: bnd.duel.Duel
+    back: Vec<u32>
+    /// Posturas de cada combatiente, en el orden del combate.
+    poses: Vec<Vec<Vec<u32>>>
+    /// Vida que se enseña: cambia cuando se ve el golpe.
+    life: Vec<u64>
+    who: Option<u64>
+    row: u64
+    /// Acción que espera objetivo.
+    aim: Option<bnd.duel.Act>
+    target: u64
+    /// Sucesos ya enseñados y hora en que empezó el actual.
+    shown: u64, since: u64
+    last: u64
+    /// Mesas de dados ya enseñadas.
+    dice: u64
+}
+
+/// Sala en perspectiva: muro con nichos, dos antorchas y losas.
+fn backdrop(seed: u64) -> Vec<u32> {
+    let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, bnd.render.NIGHT)
+    let edge = 116.0
+    for j in 0u64..PANEL.to_u64() {
+        for i in 0..bnd.render.W {
+            let (x, y) = (i.to_f64(), j.to_f64())
+            let t: f64 = 0.0
+            let light: f64 = 0.0
+            for f in [132.0f64, 348.0f64] {
+                let (dx, dy) = ((x - f) / 120.0, (y - 52.0) / (if y > edge { 95.0 } else { 78.0 }))
+                light += 0.95 / (1.0 + 4.2 * (dx * dx + dy * dy))
+            }
+            if y < edge {
+                // Sillares.
+                let row = std.f64.floor(y / 11.0)
+                let u = x / 23.0 + (if row.to_i64() % 2 == 0 { 0.0 } else { 0.5 })
+                let own = bnd.sim.lattice(seed, std.f64.floor(u).to_i64(), row.to_i64(), 1)
+                let (fu, fv) = (u - std.f64.floor(u), y / 11.0 - row)
+                t = if fu < 0.06 || fv < 0.1 { 0.02 } else { 0.20 + 0.26 * own }
+                // Tres nichos con arco.
+                for n in [40.0f64, 240.0f64, 440.0f64] {
+                    let dx = std.f64.abs(x - n)
+                    let top = 46.0 - std.f64.sqrt(std.num.max(900.0 - dx * dx, 0.0)) * 0.9 + 12.0
+                    if dx < 30.0 && y > top { t = if dx > 25.0 || y < top + 5.0 { 0.8 } else { 0.02 } }
+                    // Calaveras en fila.
+                    let bx = (x - n + 20.0) / 10.0
+                    let skull = bx - std.f64.floor(bx) - 0.5
+                    if dx < 20.0 && y > 82.0 && y < 92.0 {
+                        let r = skull * skull * 100.0 + (y - 87.0) * (y - 87.0)
+                        if r < 19.0 { t = if y > 86.0 && y < 89.0 && std.f64.abs(std.f64.abs(skull) - 0.17) < 0.09 { 0.0 } else { 2.4 } }
+                    }
+                    if dx < 25.0 && y > 92.0 && y < 95.0 { t = 0.8 }
+                }
+                if y > edge - 7.0 { t = if y > edge - 2.0 { 0.0 } else { 0.9 } }
+            } else {
+                let deep = 1900.0 / (y - edge + 22.0)
+                let u = (x - 240.0) * deep / 900.0 + 50.0
+                let w = deep / 9.0 + 50.0
+                let (fu, fv) = (u - std.f64.floor(u), w - std.f64.floor(w))
+                let own = bnd.sim.lattice(seed + 1, std.f64.floor(u).to_i64(), std.f64.floor(w).to_i64(), 2)
+                t = if fu < 0.035 || fv < 0.05 { 0.02 } else { 0.15 + 0.20 * own }
+                light += 0.25
+            }
+            let level = bnd.render.BAYER[(j % 4) * 4 + i % 4].to_f64()
+            if t * light > (level + 0.5) / 16.0 { px[j * bnd.render.W + i] = bnd.render.INK }
+        }
+    }
+    for f in [132i64, 348i64] {
+        bnd.render.fill(mut px, f - 2, 58, f + 3, 80, bnd.render.GREY)
+        bnd.render.fill(mut px, f - 5, 54, f + 6, 59, bnd.render.INK)
+    }
+    px
+}
+
+/// Antorcha que se mueve con la hora.
+fn flame(mut px: [u32], x: i64, now: u64) {
+    for j in 0i64..20 {
+        let sway = std.f64.sin(now.to_f64() / 130.0 + j.to_f64() * 0.5 + x.to_f64()) * j.to_f64() * 0.13
+        let half = 5.0 * (1.0 - j.to_f64() / 20.0) * (0.75 + 0.35 * std.f64.sin(j.to_f64() * 0.5 + 0.9))
+        for i in -6i64..7 { if std.f64.abs(i.to_f64() - sway) < half { bnd.render.put(mut px, x + i, 53 - j, bnd.render.INK) } }
+    }
+}
+
+/// Prepara la pantalla. `cache` guarda las posturas del grupo entre combates.
+pub fn Clash.new(move duel: bnd.duel.Duel, cache: [Vec<Vec<u32>>], seed: u64, now: u64) -> Clash {
+    let poses: Vec<Vec<Vec<u32>>> = []
+    let life: Vec<u64> = []
+    for i in 0..duel.all.len() {
+        life.push(duel.all[i].life)
+        if i < duel.heroes && i < cache.len() { poses.push(cache[i].clone()) }
+        else if duel.all[i].beast is .Some(b) {
+            let same: Option<Vec<Vec<u32>>> = .None
+            for j in duel.heroes..i { if duel.all[j].beast == duel.all[i].beast { same = .Some(poses[j].clone()) } }
+            poses.push(same ?? [bnd.beast.large(b, false), bnd.beast.large(b, true)])
+        } else { poses.push([]) }
+    }
+    Clash { duel: move duel, back: backdrop(seed), poses: move poses, life: move life, who: .None, row: 0, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
+}
+
+pub fn figures(h: bnd.hero.Hero) -> Vec<Vec<u32>> { [bnd.beast.hero(h, 0), bnd.beast.hero(h, 1), bnd.beast.hero(h, 2)] }
+
+/// Ya se ha visto todo lo ocurrido.
+fn Clash.calm(c: Clash) -> bool { c.shown >= c.duel.log.len() }
+
+/// Hay dados sobre la mesa.
+fn Clash.rolling(c: Clash) -> bool { c.dice < c.duel.throws.len() && c.duel.throws[c.dice].first <= c.shown }
+
+/// Terminado y contado: se puede salir.
+pub fn Clash.over(c: Clash) -> bool { c.calm() && c.duel.end != bnd.duel.End.Open && c.last > c.since + 500 }
+
+/// Avanza hasta la hora `now`. Con `wait`, el tiempo se para mientras alguien elige.
+pub fn Clash.tick(mut c: Clash, now: u64, wait: bool) {
+    let ms = std.num.min(now - std.num.min(c.last, now), 60)
+    c.last = now
+    if c.rolling() {
+        if now >= c.since + ROLL + READ + 160 * c.duel.throws[c.dice].rolls.len() { c.dice += 1; c.since = now }
+        return
+    }
+    if !c.calm() {
+        let e = c.duel.log[c.shown].clone()
+        if now >= c.since + BEAT / 2 { c.life[e.whom] = e.left }
+        if now >= c.since + span(e.sign) { c.life[e.whom] = e.left; c.shown += 1; c.since = now }
+        return
+    }
+    c.since = if c.duel.end == bnd.duel.End.Open { now } else { c.since }
+    let who = c.duel.ready()
+    if who.is_none() || !wait { c.duel.pass(ms) }
+    let who = c.duel.ready()
+    if who != c.who || c.row >= c.count() { c.who = who; c.row = 0; c.aim = .None }
+    if c.aim.is_some() && !c.duel.alive(c.target) { c.target = c.first() }
+}
+
+fn span(s: bnd.duel.Sign) -> u64 { match s { .Down => 420, .Poison => 480, _ => BEAT } }
+
+fn Clash.count(c: Clash) -> u64 { if c.who is .Some(w) { c.duel.acts(w).len() } else { 1 } }
+
+fn Clash.first(c: Clash) -> u64 { let f = c.duel.foes(); if f.len() > 0 { f[0] } else { c.duel.heroes } }
+
+/// Aplica una tecla.
+pub fn Clash.press(mut c: Clash, key: i32) {
+    // Entrar para los dados y, si ya están quietos, pasa al golpe.
+    if c.rolling() {
+        if key == 13 || key == 32 { if c.last < c.since + ROLL { c.since = c.last - ROLL } else { c.dice += 1; c.since = c.last } }
+        return
+    }
+    let .Some(w) = c.who else { return }
+    if !c.calm() || !c.duel.alive(w) { return }
+    let acts = c.duel.acts(w)
+    if c.aim is .Some(a) {
+        if key == 27 || key == 8 { c.aim = .None; return }
+        if key == 13 || key == 32 { c.order(w, a, c.target); return }
+        let foes = c.duel.foes()
+        for i in 0..foes.len() {
+            if foes[i] == c.target {
+                if key == 39 || key == 40 { c.target = foes[(i + 1) % foes.len()] }
+                if key == 37 || key == 38 { c.target = foes[(i + foes.len() - 1) % foes.len()] }
+                return
+            }
+        }
+        return
+    }
+    let n = acts.len()
+    if key == 40 { c.row = (c.row + 1) % n }
+    else if key == 38 { c.row = (c.row + n - 1) % n }
+    else if key == 39 || key == 37 { if c.row + 4 < n { c.row += 4 } else if c.row >= 4 { c.row -= 4 } else if n > 4 { c.row = n - 1 } }
+    else if key == 13 || key == 32 {
+        let a = acts[c.row]
+        if c.duel.aims(w, a) && c.duel.foes().len() > 1 { c.aim = .Some(a); c.target = c.first() }
+        else { let goal = c.first(); c.order(w, a, goal) }
+    }
+}
+
+fn Clash.order(mut c: Clash, who: u64, a: bnd.duel.Act, whom: u64) {
+    c.since = c.last
+    c.duel.act(who, a, whom)
+    c.who = .None
+    c.aim = .None
+    c.row = 0
+}
+
+/// Lugar de los pies de cada combatiente.
+fn Clash.feet(c: Clash, i: u64) -> (i64, i64) {
+    if i < c.duel.heroes { if c.duel.heroes == 1 { (365, 184) } else if i == 0 { (340, 190) } else { (416, 172) } }
+    else {
+        let k = i - c.duel.heroes
+        if c.duel.all.len() - c.duel.heroes == 1 { (118, 184) } else if k == 0 { (152, 190) } else { (68, 172) }
+    }
+}
+
+pub fn act_name(d: bnd.duel.Duel, who: u64, a: bnd.duel.Act) -> str {
+    let c: bnd.hero.Calling = d.calling(who)
+    match a {
+        .Strike => "ATACAR", .Skill => bnd.duel.skill(c), .Breath => "ALIENTO DE DRAGÓN", .Potion => "POCIÓN", .Guard => "DEFENDER", .Hold => "ESPERAR", .Flee => "HUIR"
+        .Join => if d.pal(who) is .Some(p) { bnd.duel.joint(c, d.calling(p)) } else { "" }
+    }
+}
+
+fn about(d: bnd.duel.Duel, who: u64, a: bnd.duel.Act) -> str {
+    match a {
+        .Strike => "UN GOLPE CON TU ARMA", .Skill => bnd.duel.skill_about(d.calling(who)), .Breath => "ALCANZA A TODOS LOS ENEMIGOS", .Potion => "CURA A QUIEN ESTÉ PEOR"
+        .Guard => "MÁS DEFENSA HASTA EL PRÓXIMO TURNO", .Hold => "ESPERA A TU COMPAÑERO PARA COMBINAR", .Flee => "SI FALLA, PIERDES EL TURNO", .Join => "GASTA LOS DOS TURNOS Y NUNCA FALLA"
+    }
+}
+
+fn bar(mut px: [u32], x: i64, y: i64, w: i64, now: u64, top: u64, color: u32) {
+    bnd.render.fill(mut px, x, y, x + w, y + 4, bnd.render.DIM)
+    bnd.render.fill(mut px, x + 1, y + 1, x + w - 1, y + 3, bnd.render.NIGHT)
+    let n = (now * (w - 2).to_u64() / std.num.max(top, 1)).to_i64()
+    bnd.render.fill(mut px, x + 1, y + 1, x + 1 + (if now > 0 { std.num.max(n, 1) } else { 0 }), y + 3, color)
+}
+
+/// Color de un suceso sobre la figura.
+fn hue(s: bnd.duel.Sign) -> u32 { match s { .Hit | .Crit | .Down => bnd.render.RED, .Heal | .Poison => bnd.render.GREEN, .Stun | .Slow | .Haste => bnd.render.BLUE, _ => bnd.render.INK } }
+
+pub fn Clash.show(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
+    for i in 0..px.len() { px[i] = c.back[i] }
+    let now = c.last
+    flame(mut px, 132, now)
+    flame(mut px, 348, now)
+    let event: Option<bnd.duel.Event> = if c.calm() || c.rolling() { .None } else { .Some(c.duel.log[c.shown].clone()) }
+    let part: f64 = std.num.clamp((now - std.num.min(c.since, now)).to_f64() / BEAT.to_f64(), 0.0, 1.0)
+    // Primero los de atrás.
+    let order: Vec<u64> = []
+    for i in 0..c.duel.all.len() { if c.feet(i).1 < 180 { order.push(i) } }
+    for i in 0..c.duel.all.len() { if c.feet(i).1 >= 180 { order.push(i) } }
+    for i in order {
+        let hero = i < c.duel.heroes
+        let (x, y) = c.feet(i)
+        let falling = if event is .Some(e) { e.sign == bnd.duel.Sign.Down && e.whom == i } else { false }
+        if c.poses[i].len() > 0 && (hero || c.life[i] > 0 || falling) {
+            let low = c.life[i] * 4 <= c.duel.all[i].top
+            let pose: u64 = if hero && low { 2 } else { 0 }
+            let hit = false
+            if event is .Some(e) {
+                let blow = match e.sign { .Hit | .Crit | .Miss => true, _ => false }
+                if e.who == i && e.sign != bnd.duel.Sign.Down && e.sign != bnd.duel.Sign.Poison && part < 0.8 {
+                    if blow || !hero { pose = 1 } else if !low { pose = 1 }
+                    // Se lanza hacia su objetivo; quien usa magia se queda en su sitio.
+                    let still = if c.duel.all[i].hero is .Some(h) { bnd.duel.magic(h.calling) } else { false }
+                    if blow && !still { let go = (std.f64.sin(std.num.min(part * 1.25, 1.0) * 3.1416) * 46.0).to_i64(); x += if hero { -go } else { go } }
+                }
+                if e.whom == i && (e.sign == bnd.duel.Sign.Hit || e.sign == bnd.duel.Sign.Crit) && part > 0.42 && part < 0.75 {
+                    hit = true
+                    x += if (now / 40) % 2 == 0 { 3 } else { -3 }
+                }
+            }
+            paste(mut px, c.poses[i][pose], x, y, hit, if falling && !hero { part } else { 0.0 }, hero && c.life[i] == 0)
+        }
+    }
+    if event is .Some(e) { c.effect(mut px, e, part, l) }
+    if c.aim.is_some() && c.calm() {
+        let (x, y) = c.feet(c.target)
+        let top = y - 92
+        for j in 0i64..7 { for i in j - 6..7 - j { bnd.render.put(mut px, x + i, top + j + (now / 200 % 3).to_i64(), bnd.render.RED) } }
+    }
+    if c.rolling() { c.table(mut px, l) }
+    c.panel(mut px, l)
+}
+
+/// Copia una figura. `flash` la pinta de rojo; `gone` la deshace; `dark` la deja en penumbra.
+fn paste(mut px: [u32], s: [u32], x: i64, y: i64, flash: bool, gone: f64, dark: bool) {
+    for dy in -5i64..6 { for dx in -26i64..27 { if dx * dx + dy * dy * 26 < 640 && (dx + dy) % 2 == 0 { bnd.render.put(mut px, x + dx, y + dy, bnd.render.NIGHT) } } }
+    for j in 0..AH {
+        for i in 0..AW {
+            let q = s[j * AW + i]
+            let level = bnd.render.BAYER[(j % 4) * 4 + i % 4].to_f64() / 16.0
+            if q != 0 && level >= gone {
+                let (a, b) = (x - (AW / 2).to_i64() + i.to_i64(), y - AH.to_i64() + bnd.beast.FOOT.to_i64() + j.to_i64())
+                if b < PANEL { bnd.render.put(mut px, a, b, if q == bnd.render.NIGHT { q } else if flash { bnd.render.RED } else if dark { bnd.render.DIM } else { q }) }
+            }
+        }
+    }
+}
+
+/// Nombre de la acción, proyectil y cifra que sube.
+fn Clash.effect(c: Clash, mut px: [u32], e: bnd.duel.Event, part: f64, l: bnd.lang.Lang) {
+    if e.name.len() > 0 {
+        let s = l.t(e.name)
+        let w = bnd.render.width(s)
+        bnd.talk.frame(mut px, 232 - w / 2, 6, 248 + w / 2, 27)
+        bnd.render.text(mut px, s, 240 - w / 2, 13, bnd.render.INK)
+    }
+    let (ax, ay) = c.feet(e.who)
+    let (bx, by) = c.feet(e.whom)
+    let caster = if c.duel.all[e.who].hero is .Some(h) { bnd.duel.magic(h.calling) || h.calling == bnd.hero.Calling.Ranger && e.name.len() == 0 } else { false }
+    let blow = match e.sign { .Hit | .Crit | .Miss => true, _ => false }
+    if caster && blow && part < 0.45 {
+        let t = part / 0.45
+        let x = ax.to_f64() - 20.0 + (bx.to_f64() - ax.to_f64() + 20.0) * t
+        let y = ay.to_f64() - 48.0 + (by.to_f64() - ay.to_f64() + 8.0) * t
+        for k in 0i64..4 { bnd.render.disc(mut px, x + k.to_f64() * 6.0, y, 0.0, 5.0 - k.to_f64() * 1.2, bnd.render.BLUE) }
+    }
+    if e.sign == bnd.duel.Sign.Heal {
+        for k in 0i64..7 {
+            let x = bx - 24 + k * 8
+            let y = by - 10 - ((part * 60.0).to_i64() + k * 23) % 70
+            bnd.render.fill(mut px, x - 2, y, x + 3, y + 1, bnd.render.GREEN)
+            bnd.render.fill(mut px, x, y - 2, x + 1, y + 3, bnd.render.GREEN)
+        }
+    }
+    if part < 0.42 && blow || e.sign == bnd.duel.Sign.Down { return }
+    let s = match e.sign {
+        .Hit => "${e.amount}", .Crit => "${e.amount}!", .Miss => l.t("FALLA"), .Heal => "+${e.amount}", .Poison => if e.amount == 0 { l.t("VENENO") } else { "${e.amount}" }
+        .Stun => l.t("PARÁLISIS"), .Caught => l.t("NO LO CONSIGUE"), .Fled => l.t("ESCAPA"), .Guard => l.t("EN GUARDIA"), _ => ""
+    }
+    let y = by - 88 - (part * 10.0).to_i64()
+    let w = bnd.render.width(s)
+    bnd.render.fill(mut px, bx - w / 2 - 3, y - 3, bx + w / 2 + 3, y + 10, bnd.render.NIGHT)
+    bnd.render.text(mut px, s, bx - w / 2, y, hue(e.sign))
+}
+
+fn Clash.panel(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
+    let d = c.duel
+    bnd.talk.frame(mut px, 0, PANEL, 266, 270)
+    bnd.talk.frame(mut px, 266, PANEL, 480, 270)
+    if c.who is .Some(w) && c.calm() {
+        let acts = d.acts(w)
+        if c.aim.is_some() {
+            bnd.render.text(mut px, l.t("ELIGE ENEMIGO"), 14, PANEL + 11, bnd.render.INK)
+            bnd.render.text(mut px, l.t(d.all[c.target].name), 14, PANEL + 26, bnd.render.RED)
+            bnd.render.text(mut px, l.t("FLECHAS: CAMBIAR   ESC: VOLVER"), 14, PANEL + 48, bnd.render.DIM)
+        } else {
+            for i in 0..acts.len() {
+                let x: i64 = if i < 4 { 20 } else { 152 }
+                let y = PANEL + 9 + (i % 4).to_i64() * 10
+                let hot = i == c.row
+                let extra = if acts[i] == bnd.duel.Act.Potion { " ${d.potions}" } else { "" }
+                bnd.render.text(mut px, "${l.t(act_name(d, w, acts[i]))}$extra", x, y, if hot { bnd.render.RED } else { bnd.render.INK })
+                if hot { bnd.render.disc(mut px, x.to_f64() - 7.0, y.to_f64() + 3.0, 0.0, 2.0, bnd.render.RED) }
+            }
+            bnd.render.text(mut px, l.t(about(d, w, acts[c.row])), 14, PANEL + 51, bnd.render.DIM)
+        }
+    } else {
+        let y = PANEL + 11
+        for i in d.heroes..d.all.len() { if c.life[i] > 0 { bnd.render.text(mut px, l.t(d.all[i].name), 14, y, bnd.render.GREY); y += 13 } }
+    }
+    for i in 0..d.heroes {
+        let f = d.all[i]
+        let y = PANEL + 9 + i.to_i64() * 27
+        let mine = c.who == Option.Some(i) && c.calm()
+        bnd.render.text(mut px, f.name, 278, y, if c.life[i] == 0 { bnd.render.DIM } else if mine { bnd.render.RED } else { bnd.render.INK })
+        let s = "${c.life[i]}/${f.top}"
+        bnd.render.text(mut px, s, 466 - bnd.render.width(s), y, if c.life[i] * 4 <= f.top { bnd.render.RED } else { bnd.render.INK })
+        // Energía en puntos y las dos barras: vida y tiempo.
+        for k in 0..f.energy { bnd.render.disc(mut px, 281.0 + k.to_f64() * 7.0, y.to_f64() + 14.0, 0.0, 2.0, bnd.render.BLUE) }
+        bar(mut px, 326, y + 10, 140, c.life[i], f.top, if f.venom > 0 { bnd.render.GREEN } else { bnd.render.INK })
+        bar(mut px, 326, y + 16, 140, f.bar, bnd.duel.FULL, if f.bar >= bnd.duel.FULL { bnd.render.INK } else { bnd.render.GREY })
+    }
+}

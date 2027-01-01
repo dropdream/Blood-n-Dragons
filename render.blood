@@ -359,25 +359,25 @@ pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation
 }
 
 /// Pantalla de creación. `row` es la fila activa.
-pub fn create(mut px: [u32], s: bnd.world.Setup, row: u64, busy: bool, l: bnd.lang.Lang) {
+pub fn create(mut px: [u32], s: bnd.world.Setup, rules: bnd.party.Rules, row: u64, busy: bool, l: bnd.lang.Lang) {
     sky(mut px, s.seed)
-    fill(mut px, 126, 50, 350, 236, NIGHT)
-    text(mut px, l.t("CREAR MUNDO"), 150, 62, RED)
-    let names: Vec<str> = ["SEMILLA", "CONTINENTES", "NACIONES: MÍNIMO", "NACIONES: MÁXIMO"]
+    fill(mut px, 120, 30, 362, 250, NIGHT)
+    text(mut px, l.t("CREAR MUNDO"), 150, 42, RED)
+    let names: Vec<str> = ["SEMILLA", "CONTINENTES", "NACIONES: MÍNIMO", "NACIONES: MÁXIMO", "MUERTE PERMANENTE", "BARRA AL ELEGIR"]
     let values: Vec<u64> = [s.seed, s.continents, s.min_nations, s.max_nations]
     for i in 0..names.len() {
-        let y = 92 + i.to_i64() * 18
+        let y = 66 + i.to_i64() * 18
         let hot = i == row
-        let v = "${values[i]}"
+        let v = if i < 4 { "${values[i]}" } else if i == 4 { l.t(if rules.mortal { "SÍ" } else { "NO" }) } else { l.t(if rules.wait { "SE DETIENE" } else { "SIGUE" }) }
         text(mut px, l.t(names[i]), 150, y, if hot { INK } else { GREY })
-        text(mut px, v, 330 - width(v), y, if hot { RED } else { INK })
+        text(mut px, v, 340 - width(v), y, if hot { RED } else { INK })
         if hot { disc(mut px, 140.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
     }
-    if busy { text(mut px, l.t("CREANDO EL MUNDO..."), 150, 178, RED) }
+    if busy { text(mut px, l.t("CREANDO EL MUNDO..."), 150, 184, RED) }
     else {
-        text(mut px, l.t("ENTRAR: CREAR"), 150, 178, INK)
-        text(mut px, l.t("FLECHAS: ELEGIR Y CAMBIAR"), 150, 196, DIM)
-        text(mut px, l.t("CIFRAS: ESCRIBIR SEMILLA"), 150, 208, DIM)
-        text(mut px, l.t("R: SEMILLA AL AZAR"), 150, 220, DIM)
+        text(mut px, l.t("ENTRAR: CREAR"), 150, 184, INK)
+        text(mut px, l.t("FLECHAS: ELEGIR Y CAMBIAR"), 150, 204, DIM)
+        text(mut px, l.t("CIFRAS: ESCRIBIR SEMILLA"), 150, 216, DIM)
+        text(mut px, l.t("R: SEMILLA AL AZAR"), 150, 228, DIM)
     }
 }

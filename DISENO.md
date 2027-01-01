@@ -62,7 +62,7 @@ El escenario del pueblo son triángulos con profundidad en proyección isométri
 
 Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla. El guardado contiene la semilla, la versión del generador y los cambios hechos por los jugadores.
 
-**Hecho (generador 3):** continentes, relieve, climas, ríos, naciones con su cultura, fronteras, gobiernos, religión de cada nación, división política, asentamientos y pueblo inicial. Faltan caminos, recursos, facciones y mazmorras.
+**Hecho (generador 3):** continentes, relieve, climas, ríos, naciones con su cultura, fronteras, gobiernos, religión de cada nación, división política, asentamientos y pueblo inicial. Faltan caminos, recursos, facciones y más mazmorras: solo existe la cripta del pueblo inicial.
 
 - Límites: de 1 a 8 continentes y de 1 a 24 naciones. Con menos naciones que continentes, los sobrantes quedan como tierra salvaje.
 - Las montañas y los ríos frenan la expansión de las naciones, así que muchas fronteras los siguen.
@@ -105,7 +105,7 @@ En todos hay personas fijas que atienden los edificios y otras que recorren las 
 - Cada acción ante un NPC será individual o exigirá una votación del grupo.
 - En el mundo habrá casas en venta. Se podrán decorar con muebles, arte y otros objetos.
 
-**[Propuesta]** Hablar, comprar para uno mismo y entrar en una casa son acciones individuales. Aceptar misiones de grupo, gastar la bolsa común, viajar y empezar una pelea requieren votación. Con empate no se hace nada.
+**[Pedido]** Votaciones aprobadas: hablar, comprar para uno mismo y entrar en una casa son acciones individuales. Aceptar misiones de grupo, gastar la bolsa común, viajar y empezar una pelea requieren votación. Con empate no se hace nada.
 
 ### Gobiernos [Pedido]
 
@@ -135,7 +135,7 @@ Ninguna es «la mala»: todas tienen gente virtuosa, corrupta y corriente.
 
 **[Pedido]** La religión se elige al crear el personaje y da afinidad en el lugar donde aparece. Durante la partida puede cambiar mediante misiones, decisiones y dados. Hay que definir cómo funcionan los grupos mixtos y los de una sola religión, entre ellos, en los lugares que visitan y con los NPC.
 
-**[Propuesta]** Por revisar:
+**[Pedido]** Reglas aprobadas el 1 de enero de 2027, todavía sin programar:
 
 - **Elección.** Las tres religiones o ninguna. El mundo ya está creado, así que el juego dice cuál es la del pueblo inicial antes de elegir.
 - **Devoción de 0 a 100.** Sube con misiones del templo, peregrinaciones y actos acordes; baja con los contrarios. Nadie queda excluido de ningún sitio solo por su religión.
@@ -158,8 +158,8 @@ Ninguna es «la mala»: todas tienen gente virtuosa, corrupta y corriente.
 - **[Pedido]** El personaje se ve de cuerpo entero, con selector de rasgos y ropa inicial, y un acercamiento para la fotografía de retrato.
 - Rasgos: piel, complexión, peinado, color de pelo, barba, ropa y tocado. No cambian las reglas. La raza y la clase proponen un aspecto de partida.
 - **[Propuesta]** Atributos: 27 puntos para repartir entre 8 y 15, con un reparto recomendado por clase.
-- Por ahora solo tienen efecto las bonificaciones, la vida, la defensa, el paso, la carga y las salvaciones de la ficha. Los demás pros y contras son texto hasta que exista el sistema al que afectan.
-- Cada partida tiene un solo personaje.
+- En la cripta ya cuentan los atributos, la vida, la defensa, el paso lento, la visión en la oscuridad y estos rasgos: suerte del mediano, aguante y críticos del semiorco, aliento del dracónido, resistencia al veneno del enano y a la parálisis del elfo. Los demás pros y contras son texto hasta que exista el sistema al que afectan.
+- Cada partida tiene un solo personaje propio, más el acompañante de la cripta.
 
 ### Razas
 
@@ -198,7 +198,54 @@ Datos del [SRD de 2014](https://www.dnd5eapi.co/api/2014/classes). Los papeles s
 | Hechicero | d6 | CAR | Magia innata |
 | Mago | d6 | INT | Magia estudiada |
 
-## 5. Gremios
+## 5. Mazmorras, combate y objetos
+
+### La cripta vieja
+
+**Hecho.** Al salir del pueblo se elige el camino: la cripta, el mapa o volver. La cripta sale de la semilla: nueve salas unidas por pasillos, siete grupos de monstruos, cuatro cofres y, en la sala más honda, el Cavador, que es quien pica piedra por las noches.
+
+- Solo se ve lo que alumbra la antorcha; las razas que ven en la oscuridad alcanzan más lejos. Lo ya visto queda en penumbra y en la miniatura.
+- Los monstruos se ven antes de pelear y persiguen a quien ven. Andan más despacio, así que se pueden esquivar.
+- Tras cada victoria se recupera algo de vida y un punto de energía. Volver al pueblo lo recupera todo. Lo vencido y lo abierto no reaparece.
+
+**[Propuesta]** Por revisar tras jugarla:
+
+- **Acompañante.** Un aventurero espera en la cripta y cubre lo que falta al personaje: cura o combate. Lo maneja el jugador, pide la mitad del oro y permite los ataques combinados. También se puede bajar a solas; entonces cada grupo tiene un monstruo menos.
+- **Derrota.** Sin muerte permanente, se despierta en el templo con la mitad del oro. Con ella, se pierden el personaje y su acompañante cuando cae todo el grupo; el mundo sigue y se crea otro. Quien cae en un combate que el grupo gana, se levanta con poca vida.
+- **Niveles.** La experiencia necesaria es la del SRD. De momento se llega al quinto.
+
+### Combate
+
+**Hecho** con las reglas pedidas: barra de tiempo, ataques combinados y pausa al elegir, que se decide al crear la partida junto con la muerte permanente.
+
+- **Dados [Pedido].** Al confirmar una acción, sus dados ruedan sobre una mesa, se paran con el resultado y entonces se ve el golpe. Son las tiradas que deciden el combate: un d20 más la bonificación contra la defensa, y los dados de daño o de cura. El 20 natural es crítico y el 1, pifia. También ruedan para resistir venenos y parálisis, para huir y en los ataques del enemigo, cuyos dados son oscuros. Entrar acelera la tirada.
+- La Destreza llena antes la barra. Acciones: atacar, habilidad de clase, poción, defender, esperar y huir.
+- **Esperar** cede el turno hasta que el compañero esté listo. Con las dos barras llenas aparece el ataque combinado, que gasta ambos turnos y nunca falla: Tenaza (dos de armas), Filo encantado (armas y magia) o Tormenta gemela (dos de magia, contra todos).
+- Cada clase tiene una habilidad, que gasta un punto de energía.
+- Los monstruos parten del SRD, rebajados. En una simulación de 300 criptas por clase, sin volver nunca a descansar, a solas termina entre el 46 % y el 98 % según la clase, y acompañado, entre el 89 % y el 99 %. Bardo, clérigo y hechicero son los que más agradecen la compañía.
+
+### Objetos y enciclopedia
+
+Por ahora el botín es oro, pociones y mejoras de +1 para todas las armas o armaduras.
+
+**[Pedido]** Después de la cripta:
+
+- Objetos, ropa, pociones y muebles generados por combinación, tantos que sea casi imposible reunirlos todos. De sus características salen la rareza y dónde aparecen: lo genérico, al principio; lo mejor, en misiones y mazmorras difíciles. Lo mismo para las tiendas.
+- Dibujo por piezas que se combinan.
+- **Diez objetos únicos** en la cúspide: los más fuertes del juego, rotos en sus funciones y dificilísimos de conseguir. Solo existe uno de cada uno. El resto de los objetos se crea desde esa base hacia abajo.
+- **Enciclopedia de objetos** dentro del juego. Empiezan ocultos, con datos básicos sacados de textos antiguos y rumores, y se revelan al encontrarlos.
+
+**[Propuesta]** Cómo hacerlo:
+
+- Primero se fijan rareza y nivel, y de ellos sale un presupuesto de poder que se reparte entre características y habilidades. Así, la rareza y las características siempre concuerdan.
+- Cada objeto es una combinación de tipo, material, grado, habilidad, cultura y nombre. Sale de la semilla del mundo, así que el guardado solo apunta los encontrados.
+- Las habilidades tienen una lista de tipos compatibles, y cada tienda, cofre, misión y mazmorra, su tabla de aparición.
+- Un arma se dibuja con hoja, guarda, mango y pomo, con formas propias de cada cultura. Ropa y muebles siguen la misma idea.
+- Los diez únicos se hacen a mano, con historia, aspecto y función propios, y marcan el techo del presupuesto de poder. Lo roto está en lo que permiten hacer más que en números enormes, para que siga habiendo reto.
+- «Único» significa uno por mundo, porque cada partida es independiente. En multijugador, solo un jugador del grupo puede tener cada uno.
+- En la enciclopedia, lo oculto se ve como silueta. Los rumores pueden equivocarse.
+
+## 6. Gremios
 
 **[Pedido]** Tres oficios, cada uno con reputación por nación. Todos pueden explorar mazmorras por su cuenta.
 
@@ -240,6 +287,8 @@ El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las mis
 | La mitad o más | x1 |
 | Menos de la mitad | x0,5 |
 
+  En un grupo mixto de dos, cada gremio es la mitad y cobra x1. Quien juega solo cuenta como el grupo entero y cobra x1,5. No hay excepciones.
+
 - **[Pedido]** Cada jugador puede usar siempre los edificios de su gremio, también en un grupo mixto.
 - **[Propuesta]** Las misiones normales del gremio se pagan completas en un grupo mixto.
 
@@ -264,7 +313,7 @@ El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las mis
 
 **[Propuesta]** La riqueza personal suma dinero, bienes y propiedades. La del grupo es una bolsa común, a la que cada jugador aporta lo que quiere, más lo que compren juntos. Las dos influyen en el trato de los NPC y en los encargos que se ofrecen.
 
-## 6. Multijugador
+## 7. Multijugador
 
 **[Pedido]** Sin servidor dedicado: un PC hostea y guarda.
 
@@ -273,7 +322,7 @@ El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las mis
 - El host tiene la única versión válida del mundo, tira los dados y guarda.
 - Primero, red local. Por internet hará falta abrir un puerto o usar una VPN tipo Tailscale: sin ningún servidor, no siempre se puede conectar directamente.
 
-## 7. Menús y opciones
+## 8. Menús y opciones
 
 **[Pedido]** Al abrir, una presentación con el logotipo, «a Indie Game by DropDream» y «Look the repo on Github». Pasa sola o con cualquier tecla.
 
@@ -288,7 +337,7 @@ El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las mis
 
 **[Pedido]** El juego está en **pre-alpha**. Cada entrega se etiqueta `v0.N.0-pre-alpha`, se anota en `CAMBIOS.md` y se publica en GitHub como versión preliminar con el ejecutable de Windows. Los arreglos suben la última cifra.
 
-## 8. Tecnología: Blood
+## 9. Tecnología: Blood
 
 Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a código nativo y a WebAssembly y usa licencia MIT.
 
@@ -303,29 +352,29 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 
 **[Propuesta]** Arquitectura:
 
-- Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo) y `crowd` (gente que pasea).
-- Dibujo: `render` (planeta e interfaz), `mesh` y `arch` (edificios), `stage` (pueblo), `sculpt` y `portrait` (personajes), `battle` (escena del menú) y `logo`.
-- Pantallas: `app`, `menu`, `walk` (pueblo) y `talk` (conversaciones).
+- Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo), `crowd` (gente que pasea), `crypt` (trazado de la cripta), `duel` (combate) y `party` (vida, experiencia y bolsa).
+- Dibujo: `render` (planeta e interfaz), `mesh` y `arch` (edificios), `stage` (pueblo), `vault` (cripta), `sculpt` y `portrait` (personajes), `beast` (monstruos y figuras de combate), `battle` (escena del menú) y `logo`.
+- Pantallas: `app`, `menu`, `walk` (pueblo), `talk` (conversaciones), `delve` (cripta), `arena` (combate) y `dice` (mesa de dados).
 - `platform`: ventana, teclado y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
 - `net`: más adelante.
 
 **Prueba de viabilidad: superada el 1 de enero de 2027** con Blood 0.0.30 en Windows 11. Abre una ventana, dibuja el planeta tramado a partir de una semilla, lee el teclado, guarda y recupera la partida. La ventana usa un archivo propio en C (`platform/window_win.c`), sin raylib. Faltan por probar sonido y red.
 
-## 9. Etapas
+## 10. Etapas
 
 1. **Viabilidad:** superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo caminos, recursos y mazmorras.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo caminos, recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; los edificios se visitan hablando, sin interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
+4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero. Hecho, salvo las misiones.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y después internet.
 
-## 10. Licencia del contenido
+## 11. Licencia del contenido
 
 Las reglas del SRD 5.1 y 5.2 se publican con [CC-BY-4.0](https://www.dndbeyond.com/srd), que exige atribución. El texto de atribución está en `CREDITOS.md`. Usaremos solo contenido del SRD o propio, sin la marca «Dungeons & Dragons».
 
-## 11. Música
+## 12. Música
 
 Se necesita música distinta para pueblo, exploración, mazmorra, combate, jefe y victoria. Fuentes revisadas el 1 de enero de 2027:
 
@@ -340,7 +389,7 @@ Se necesita música distinta para pueblo, exploración, mazmorra, combate, jefe 
 
 Por cada tema que entre al juego se guardarán autor, enlace, licencia y fecha de descarga en `CREDITOS.md`.
 
-## 12. Créditos
+## 13. Créditos
 
 - **[Pedido]** El juego tendrá una ventana de créditos con todo lo que usemos: música, reglas, herramientas y cualquier otro recurso.
 - **[Pedido]** Si el proyecto se publica en GitHub, incluirá a quienes colaboren.
