@@ -1,0 +1,163 @@
+# Qué monstruos hay, qué hacen y qué se puede intentar con ellos. / The monsters, what they do and what can be tried.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+# Qué hacen cuando llega el grupo. / What they are doing when the party arrives.
+
+
+ACTITUD Dormidos
+TEXTO: La sala duerme, o lo finge.
+EN: The room is asleep, or pretends to be.
+SIGILO 9
+
+
+ACTITUD Comiendo
+TEXTO: Se oye masticar los restos de otro aventurero.
+EN: Something is chewing the remains of another adventurer.
+SIGILO 11
+
+
+ACTITUD Alerta
+TEXTO: Al menor ruido, algo levanta la cabeza.
+EN: At the slightest noise, something raises its head.
+SIGILO 14
+
+OPCIÓN Hacer ruido en otra parte (Destreza 12)
+EN: Make noise elsewhere
+  BIEN: {} lanza una piedra, y todo mira hacia el lado equivocado.
+  EN: {} throws a stone, and everything looks the wrong way.
+    sorprender
+  MAL: La piedra de {} rebota y vuelve a sus pies.
+  EN: The stone bounces back to {}'s feet.
+    sorprendidos
+
+
+ACTITUD Pelea por un hueso
+TEXTO: Hay una pelea por un hueso, y nadie mira la puerta.
+EN: There is a fight over a bone, and nobody watches the door.
+SI varios
+SIGILO 11
+
+OPCIÓN Esperar a que se hieran (Sabiduría 12)
+EN: Let them hurt each other
+  BIEN: {} espera. Cuando la pelea acaba, queda poco que vencer.
+  EN: {} waits. When the fight ends, there is little left to beat.
+    debilitar
+  MAL: La pelea se detiene de golpe. Todos miran a {}.
+  EN: The fight stops dead. Everyone looks at {}.
+    sorprendidos
+
+
+ACTITUD De guardia
+TEXTO: Algo vigila la entrada sin parpadear.
+EN: Something watches the entrance without blinking.
+SIGILO 13
+
+OPCIÓN Hacer ruido en otra parte (Destreza 12)
+EN: Make noise elsewhere
+  BIEN: {} lanza una piedra, y todo mira hacia el lado equivocado.
+  EN: {} throws a stone, and everything looks the wrong way.
+    sorprender
+  MAL: La piedra de {} rebota y vuelve a sus pies.
+  EN: The stone bounces back to {}'s feet.
+    sorprendidos
+
+
+# Cada monstruo, con su ardid. AYUDA lo hace más fácil. / Each monster and its trick. HELP makes it easier.
+
+
+MONSTRUO Rata
+TEXTO: Se oyen dientes contra el hueso: aquí anidan las ratas gigantes.
+EN: Teeth grind on bone: giant rats nest here.
+TEXTO: Algo peludo y gordo corre pegado a la pared.
+EN: Something fat and furry runs along the wall.
+AYUDA grasa 4: La grasa del taller prenderá enseguida.
+EN: The grease from the workshop will catch at once.
+
+OPCIÓN Espantarlas con fuego (Sabiduría 12)
+EN: Scare them with fire
+  BIEN: {} agita la antorcha, y las ratas se pierden por una grieta.
+  EN: {} waves the torch, and the rats vanish into a crack.
+    vencer
+  MAL: {} se acerca demasiado, y las ratas saltan.
+  EN: {} gets too close, and the rats leap.
+    sorprendidos
+
+
+MONSTRUO Esqueleto
+TEXTO: Un montón de huesos se levanta despacio, como si recordara cómo.
+EN: A pile of bones gets up slowly, as if remembering how.
+TEXTO: Un esqueleto con escudo monta guardia desde hace siglos.
+EN: A skeleton with a shield has stood guard for centuries.
+AYUDA campana 4: Los muertos todavía escuchan la campana.
+EN: The dead are still listening to the bell.
+
+OPCIÓN Mandarles descansar (Sabiduría 14)
+EN: Bid them rest
+  BIEN: Los huesos escuchan a {} y se deshacen en polvo.
+  EN: The bones listen to {} and crumble into dust.
+    reducir
+  MAL: Los muertos no obedecen a {}.
+  EN: The dead do not obey {}.
+    sorprendidos
+
+
+MONSTRUO Araña
+TEXTO: Hilos gruesos cruzan la sala, y en ellos se mueve una araña de tumba.
+EN: Thick threads cross the room, and a tomb spider moves along them.
+TEXTO: Del techo cuelgan capullos del tamaño de una persona.
+EN: Cocoons the size of a person hang from the ceiling.
+AYUDA aire seco 4: Sin humedad, los hilos arderán como paja.
+EN: With no damp, the threads will burn like straw.
+
+OPCIÓN Quemar las telas (Inteligencia 13)
+EN: Burn the webs
+  BIEN: {} prende los hilos, y el fuego corre por toda la sala.
+  EN: {} lights the threads, and fire runs across the room.
+    debilitar
+  MAL: El fuego no agarra, y los hilos avisan a la araña.
+  EN: The fire does not catch, and the threads warn the spider.
+    sorprendidos
+
+
+MONSTRUO Necrófago
+TEXTO: Un necrófago come de espaldas a la puerta.
+EN: A ghoul is eating with its back to the door.
+TEXTO: Huele a carne vieja. Unos ojos rojos parpadean en el rincón.
+EN: It smells of old meat. Red eyes blink in the corner.
+AYUDA esporas 4: Las esporas huelen justo a lo que come.
+EN: The spores smell just like what it eats.
+
+OPCIÓN Tentarlo con un cebo (Carisma 13)
+EN: Tempt it with bait
+  BIEN: El necrófago sigue el cebo y le da la espalda a {}.
+  EN: The ghoul follows the bait and turns its back on {}.
+    sorprender
+    debilitar
+  MAL: El necrófago huele el engaño de {}.
+  EN: The ghoul smells {}'s trick.
+    sorprendidos
+
+
+MONSTRUO Cavador
+TEXTO: El Cavador hunde la pala una y otra vez. Busca algo entre las tumbas.
+EN: The Digger sinks his shovel again and again. He is looking for something among the graves.
+
+OPCIÓN Decirle la verdad (Carisma 11)
+EN: Tell him the truth
+SI pista
+  BIEN: {verdad}
+  EN: {verdad}
+    vencer
+  MAL: «¡Mentira!», grita el Cavador, y levanta la pala.
+  EN: «Lies!», the Digger shouts, and raises his shovel.
+    sorprendidos
+
+OPCIÓN Preguntarle qué busca (Carisma 14)
+EN: Ask what he seeks
+SI no pista
+  BIEN: {ruego}
+  EN: {ruego}
+    debilitar
+  MAL: «¡Esta tumba es mía!», grita el Cavador, y levanta la pala.
+  EN: «This grave is mine!», the Digger shouts, and raises his shovel.
+    sorprendidos

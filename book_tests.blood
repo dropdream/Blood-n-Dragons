@@ -1,0 +1,96 @@
+namespace bnd.book
+
+fn read(text: str) -> Book {
+    let b = Book.new()
+    b.read("x.txt", text)
+    b.review()
+    b
+}
+
+/// The only fault is in that line and mentions that word.
+fn wrong(text: str, line: u64, word: str) -> bool {
+    let b = read(text)
+    if b.count().0 != 1 { return false }
+    for f in b.faults { if !f.hint { return f.line == line && f.text.en.contains(word) && f.file == "x.txt" } }
+    false
+}
+
+test "the files of the repository have no faults, and the game carries the same ones" {
+    provide { std.sys.Host } {
+        assert bnd.embed.source()? == std.sys.Fs.read_text("base.blood")?.replace("\r", "")
+    }
+    let b = basic()
+    b.review()
+    assert b.faults.len() == 0
+    assert b.missing().is_none()
+    assert b.files.len() == bnd.embed.FILES.len()
+}
+
+test "the examples of both guides work" {
+    provide { std.sys.Host } {
+        for f in ["aventuras/README.md", "aventuras/README.en.md"] {
+            let rest = std.sys.Fs.read_text(f)?.replace("\r", "").split("```text\n")[1].clone()
+            let example = rest.split("```")[0].clone()
+            let b = read(example)
+            assert b.faults.len() == 0
+            assert b.pieces.len() == 2
+            assert b.pieces[0].choices[0].gain == [Effect.Gold(8), Effect.Fact(if f == "aventuras/README.md" { "cancion" } else { "song" })]
+            assert b.pieces[0].texts[0].en == "A musician sleeps with his arms around his lute."
+        }
+    }
+}
+
+test "each mistake is reported on its line" {
+    assert wrong("TEXTO: a", 1, "start with a piece")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oor 5", 8, "gold") == false
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oor 5", 8, "oro")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oro 50", 8, "between 2 and 20")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c (Fuersa 12)\nEN: c\n  BIEN: d\n  EN: d", 4, "roll")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c (Fuerza 12)\nEN: c\n  BIEN: d\n  EN: d", 1, "FAILURE")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    combate", 8, "cannot be used")
+    assert wrong("LUGAR a\nTEXTO: 漢\nEN: b", 2, "cannot draw")
+    assert wrong("LUGAR a\nTEXTO: {otro}\nEN: b", 2, "braces")
+    assert wrong("MONSTRUO Dragón\nTEXTO: a\nEN: a\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d", 1, "does not exist")
+    assert wrong("LUGAR a\nTEXTO: b\nEN: b\nLUGAR Á\nTEXTO: b\nEN: b", 4, "already a piece")
+    assert wrong("LUGAR a\nTEXTO: b\nEN: b\nOPCIÓN ${"c".repeat(29)}\nEN: c\n  BIEN: d\n  EN: d", 4, "limit is 28")
+    assert wrong("SUCESO a\nEN: b", 2, "right below")
+    assert wrong("LUGAR", 1, "needs a name")
+}
+
+test "a bad piece is left out and the rest of the file is used" {
+    let b = read("LUGAR a\nTEXTO: b\nEN: b\nvolar\nLUGAR c\nTEXTO: d\nEN: d")
+    assert b.pieces.len() == 1 && b.pieces[0].name == "c"
+}
+
+test "a missing translation and a fact nobody remembers are only hints" {
+    let b = read("SUCESO a\nTEXTO: b\n\nSI recuerda nada\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d")
+    assert b.count() == (0, 2)
+    for f in b.faults { assert f.line == if f.text.en.contains("translation") { 2 } else { 1 } }
+    assert b.pieces.len() == 1
+    assert b.pieces[0].texts[0].en == "b"
+}
+
+test "byte order marks, Windows line ends, tabs, capitals and accents do not matter" {
+    let b = read("\u{FEFF}suceso  A\r\n\ttéxto: b\r\n\ten: b\r\nopcion c (FUE 12)\r\nEN: c\r\nbien: d\r\nEN: d\r\nMal: e\r\nEN: e\r\nHERIDA 4\r\n")
+    assert b.faults.len() == 0
+    assert b.pieces[0].choices[0].stat == bnd.hero.STR && b.pieces[0].choices[0].loss == [Effect.Hurt(4)]
+}
+
+test "the folder adds pieces, replaces a basic file and never breaks the game" {
+    provide { std.sys.MemFs } {
+        // Without the folder, the game's own copy is used.
+        let n = basic().pieces.len()
+        assert load().pieces.len() == n && load().faults.len() == 0
+        std.sys.Fs.make_dir_all(DIR)?
+        std.sys.write_text("$DIR/mio.txt", "LUGAR Fuente\nTEXTO: a\nEN: a")?
+        std.sys.write_text("$DIR/README.md", "no")?
+        assert load().pieces.len() == n + 1 && load().faults.len() == 0
+        std.sys.write_text("$DIR/pasos.txt", "")?
+        assert load().pieces.len() == n - 1 && load().faults.len() == 0
+        // Without stories there is no crypt: the original pieces come back and the player's file stays.
+        std.sys.write_text("$DIR/historias.txt", "")?
+        assert load().pieces.len() == n + 1 && load().count().0 == 1
+        std.sys.Fs.write("$DIR/raro.txt", [255, 254, 0])?
+        assert load().pieces.len() == n + 1 && load().count().0 == 2
+    }
+}

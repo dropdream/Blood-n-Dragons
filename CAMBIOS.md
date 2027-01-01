@@ -2,6 +2,13 @@
 
 Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, una versión nueva puede dejar de abrir partidas anteriores; cuando ocurra, se dirá aquí.
 
+## Sin publicar
+
+- Las escenas de la cripta están en archivos de texto, en la carpeta `aventuras/`. Cualquiera puede añadir las suyas sin programar; hay una guía en español y en inglés.
+- Un comprobador dice qué falla en esos archivos y en qué línea, desde Opciones › Aventuras o con `bnd.exe revisar`.
+- Seis sucesos nuevos pueden ocurrir en las salas tranquilas, y algunos dependen de lo que hizo antes el grupo.
+- El juego ya dibuja las comillas « » y la Ü.
+
 ## v0.2.0-pre-alpha (1 de enero de 2027)
 
 - Primera mazmorra: la cripta vieja, distinta en cada mundo, con luz de antorcha, cofres y un jefe. Se llega al salir del pueblo.

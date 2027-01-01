@@ -2,15 +2,20 @@ namespace bnd.tale
 
 fn hero(c: bnd.hero.Calling) -> bnd.hero.Hero { bnd.hero.Hero { name: "A", calling: c, base: bnd.hero.advised(c), ..bnd.hero.Hero.new() } }
 
-fn spoken(s: str) -> bool { s.len() == 0 || bnd.lang.english(s).is_some() }
+/// A text is ready when it exists in both languages.
+fn ready(w: bnd.book.Words) -> bool { (w.es.len() == 0) == (w.en.len() == 0) && !w.es.contains("{clue}") && !w.es.contains("{truth}") && !w.es.contains("{plea}") }
 
-test "every scene offers a way on, and every line has its translation" {
+test "every scene offers a way on, and every line is in both languages" {
+    let book = bnd.book.basic()
     let kinds = bnd.hero.callings()
     for seed in 1u64..40 {
         let c = bnd.crypt.Crypt.new(seed)
-        let p = Plot.new(c, seed)
+        let p = Plot.new(c, seed, book)
         // The hint that lets the boss be talked down is always somewhere.
-        assert p.place.contains(2) || p.place.contains(9)
+        let told = false
+        for i in p.place { if book.pieces[i].telling() { told = true } }
+        assert told
+        assert p.restore(book, p.names(book)) == p
         for room in 0u64..9 { for clear in [false, true] { for known in [false, true] {
             let d = bnd.party.Delve.new()
             d.along = seed % 2 == 0
@@ -18,24 +23,104 @@ test "every scene offers a way on, and every line has its translation" {
             let s = Saga.new(c.first)
             s.room = room
             s.clue = known
-            if known { s.facts = [BELL, DRY, OIL, SPORE]; s.known = [0, 1, 2, 3, 4, 5, 6, 7, 8]; s.alert = [room] }
-            let list = deeds(c, p, s, d, [hero(kinds[seed % 12]), hero(kinds[(seed + 5) % 12])], [1, 1])
+            if known { s.notes = .Some(["campana", "aire seco", "grasa", "esporas", "palabra antigua"]); s.known = [0, 1, 2, 3, 4, 5, 6, 7, 8]; s.alert = [room] }
+            let _ = summon(book, c, p, mut s, d)
+            let list = deeds(book, c, p, s, d, [hero(kinds[seed % 12]), hero(kinds[(seed + 5) % 12])], [1, 1])
             assert list.len() > 0
             for e in list {
-                for t in [e.label.clone(), e.win.clone(), e.lose.clone()] { assert spoken(t) }
+                for t in [e.label.clone(), e.win.clone(), e.lose.clone()] { assert ready(t) }
                 assert e.stat == FREE || e.stat < bnd.hero.STATS
             }
-            for t in describe(c, p, s, d) { assert spoken(t) }
+            for t in describe(book, c, p, s, d) { assert ready(t) }
             // With every one-off attempt spent there is still something to do.
-            for e in list { if once(e) { s.tried.push(room * 1000 + e.id) } }
-            assert deeds(c, p, s, d, [hero(.Bard)], [0]).len() > 0
+            for e in list { if once(e) { s.spend(e) } }
+            assert deeds(book, c, p, s, d, [hero(.Bard)], [0]).len() > 0
         } } }
     }
 }
 
+/// Position of a piece among those of its kind.
+fn at(book: bnd.book.Book, kind: bnd.book.Kind, piece: u64) -> str {
+    let all = book.of(kind)
+    for i in 0..all.len() { if all[i] == piece { return "$i" } }
+    "none"
+}
+
+test "the files tell the same crypts as v0.2.0, so its saves go on where they were" {
+    let book = bnd.book.basic()
+    let old: [str; 20] = [
+        "3 9 3 1 7 4 2 8 5 6 1 1 3 0 3 2 0 4 1 7 1 6 4 1 5 4 1 6 6 2 5 2 0 1 1 5 2"
+        "3 6 3 5 9 1 7 8 2 4 2 3 1 2 2 3 2 4 4 1 0 3 2 0 7 5 2 6 1 7 1 2 6 7 2 7"
+        "2 7 5 2 3 9 4 1 6 8 2 4 1 4 4 0 3 3 3 2 7 2 1 5 5 0 6 0 3 7 7 5 0 4 6 1"
+        "1 2 8 3 4 9 7 5 1 0 0 1 4 4 4 1 0 2 0 7 1 1 4 7 5 2 4 0 4 6 7 2 6 5 4 5"
+        "3 2 1 7 9 8 6 5 4 0 0 0 3 3 0 3 2 1 2 3 2 2 5 6 7 3 7 1 6 0 6 7 1 3 7 6 7"
+        "0 3 9 6 4 5 1 2 0 7 4 4 2 4 3 4 2 2 3 2 4 6 2 0 4 6 3 3 0 3 3 4 1 1 2 6"
+        "2 3 7 1 8 4 2 6 0 9 3 1 2 2 4 4 2 1 2 0 5 1 1 6 1 5 1 5 5 2 7 4 4 0 4 4"
+        "1 8 9 2 6 1 4 7 0 5 3 1 0 0 4 2 0 3 1 2 4 6 3 0 0 7 0 4 4 2 6 6 3 2 5 7 5"
+        "2 6 1 5 0 3 7 9 2 4 1 4 0 0 4 2 3 0 4 6 1 5 1 3 3 5 5 2 5 2 4 4 5 3 3 6"
+        "1 5 6 3 4 8 1 7 9 2 2 1 4 4 3 0 4 3 1 3 1 4 5 5 5 6 7 6 3 3 0 6 2 5 3 6 6"
+        "0 7 5 8 9 1 4 6 0 2 2 4 3 1 0 4 1 2 3 1 0 3 6 5 3 7 4 3 2 2 6 5 7 4 5 1"
+        "3 7 9 2 8 3 4 0 6 5 3 2 3 0 0 4 0 0 3 2 3 7 3 3 6 2 3 6 7 6 5 2 1 5 2 0"
+        "0 5 9 7 3 1 2 6 0 4 2 1 2 1 0 3 0 2 0 4 5 3 1 7 5 1 2 4 1 0 4 2 2 0 5 0"
+        "2 6 0 3 7 1 2 8 9 4 0 4 1 0 1 1 3 1 2 1 3 4 1 4 5 6 0 0 2 6 0 6 5 1 5 4"
+        "3 9 5 0 6 2 7 3 4 1 3 3 4 2 4 3 3 2 0 7 1 6 5 3 2 7 0 6 2 0 0 6 6 7 0 1"
+        "1 1 3 7 9 4 8 6 0 2 1 0 4 1 3 3 3 0 1 4 5 2 0 0 4 3 3 4 4 7 1 0 5 3 3 7"
+        "3 9 2 4 8 7 1 6 3 0 4 3 0 0 3 3 1 2 0 4 0 4 0 4 3 0 6 3 2 3 6 6 5 6 5 6"
+        "0 0 7 9 6 8 4 2 5 3 3 3 3 4 4 0 3 1 3 2 1 1 1 6 0 2 2 6 4 4 6 6 5 6 6 6"
+        "1 5 8 6 1 4 3 2 9 0 1 2 0 1 0 2 1 0 1 4 6 3 1 3 3 6 6 3 3 5 2 2 5 5 3 4"
+        "3 9 3 0 5 7 6 1 4 8 1 0 4 0 1 3 2 0 1 3 4 7 3 2 3 2 0 4 3 0 1 0 1 2 7 4"
+    ]
+    for i in 0..old.len() {
+        let seed = i + 1
+        let p = Plot.new(bnd.crypt.Crypt.new(seed), seed, book)
+        let now = at(book, .Story, p.story)
+        for k in p.place { now.push(" ${at(book, .Place, k)}") }
+        for k in p.mood { now.push(" ${at(book, .Attitude, k)}") }
+        for k in p.shade { now.push(" ${at(book, .Ambience, k)}") }
+        let was = old[i].split(" ")
+        let all = now.split(" ")
+        for k in 0..all.len() { assert all[k] == was[k] }
+        for k in 0..p.rocks.len() {
+            let r = was[all.len() + k].clone()
+            assert if r == "0" || r == "1" { at(book, .Passage, p.rocks[k]) == r } else { p.rocks[k] == CLEAR }
+        }
+    }
+}
+
+test "a v0.2.0 adventure keeps what the party remembers" {
+    let s = std.json.decode<Saga>("{\"room\":3,\"from\":0,\"been\":[0,3],\"tried\":[3010],\"alert\":[],\"known\":[1],\"facts\":[1,4],\"clue\":true,\"rests\":1}")?.modern()
+    assert s.recalls("campana") && s.recalls("esporas") && !s.recalls("grasa")
+    assert s.clue && s.room == 3 && s.facts.len() == 0
+}
+
+test "an event happens in a calm room, closes when answered and does not come back" {
+    let book = bnd.book.basic()
+    let seen: u64 = 0
+    for seed in 1u64..40 {
+        let c = bnd.crypt.Crypt.new(seed)
+        let p = Plot.new(c, seed, book)
+        let d = bnd.party.Delve.new()
+        for i in 0..c.packs.len() { d.done.push(i) }
+        let s = Saga.new(c.first)
+        assert !summon(book, c, p, mut s, d)
+        for room in 0u64..9 {
+            s.room = room
+            if !summon(book, c, p, mut s, d) { continue }
+            seen += 1
+            assert !summon(book, c, p, mut s, d)
+            let list = deeds(book, c, p, s, d, [hero(.Bard)], [0])
+            assert list[0].key.starts_with("event/")
+            s.spend(list[0])
+            for e in deeds(book, c, p, s, d, [hero(.Bard)], [0]) { assert !e.key.starts_with("event/") }
+            assert !summon(book, c, p, mut s, d)
+        }
+    }
+    assert seen > 30
+}
+
 test "advantage keeps the best die, and natural 20 and 1 always decide" {
     let luck = bnd.sim.Rng.new(4)
-    let e = place_deeds(5, 0)[0].clone()
+    let e = deed(7, "FORZAR EL COFRE", bnd.hero.STR, 13, "", "", [], [])
     let (plain, edge): (u64, u64) = (0, 0)
     for _ in 0u64..4000 {
         let a = attempt(hero(.Wizard), e, false, mut luck)

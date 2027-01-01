@@ -1,0 +1,200 @@
+# Las salas de la cripta. / The rooms of the crypt.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+
+LUGAR Osario
+TEXTO: Los huesos llenan las paredes hasta el techo, ordenados por tamaño.
+EN: Bones fill the walls up to the ceiling, sorted by size.
+
+OPCIÓN Buscar entre los huesos (Sabiduría 12)
+EN: Search the bones
+  BIEN: Entre los huesos, {} encuentra una bolsa que nadie reclamó.
+  EN: Among the bones, {} finds a purse nobody claimed.
+    oro 12
+  MAL: La pila se vence con estruendo sobre {}.
+  EN: The pile comes crashing down on {}.
+    herida 4
+    ruido
+
+
+LUGAR Capilla
+TEXTO: Un altar partido mira hacia una campana sin cuerda.
+EN: A broken altar faces a bell with no rope.
+
+OPCIÓN Tocar la campana (Fuerza 10)
+EN: Ring the bell
+  BIEN: La campana suena limpia. En toda la cripta, los muertos se paran a escuchar.
+  EN: The bell rings clear. All over the crypt, the dead stop to listen.
+    recordar campana
+  MAL: La campana cae y rueda. Ya saben que hay alguien aquí.
+  EN: The bell falls and rolls. Now they know someone is here.
+    ruido
+
+OPCIÓN Rezar ante el altar (Sabiduría 12)
+EN: Pray at the altar
+  BIEN: Una luz tibia sale del altar y cierra las heridas.
+  EN: A warm light leaves the altar and closes the wounds.
+    curar
+  MAL: El altar no responde a {}.
+  EN: The altar does not answer {}.
+
+
+LUGAR Columbario
+TEXTO: Cientos de nichos guardan urnas, cada una con su nombre.
+EN: Hundreds of niches hold urns, each with its name.
+
+OPCIÓN Leer los nombres (Inteligencia 12)
+EN: Read the names
+  BIEN: {pista}
+  EN: {pista}
+    pista
+  MAL: Los nombres se deshacen bajo los dedos de {}.
+  EN: The names crumble under {}'s fingers.
+
+
+LUGAR Cisterna
+TEXTO: El agua negra cubre media sala y no refleja la antorcha.
+EN: Black water covers half the room and does not reflect the torch.
+
+OPCIÓN Abrir el desagüe (Fuerza 13)
+EN: Open the drain
+  BIEN: El agua baja con un gemido y descubre unas monedas. En toda la cripta, el aire se vuelve seco.
+  EN: The water drains with a groan and uncovers some coins. All over the crypt, the air turns dry.
+    recordar aire seco
+    oro 8
+  MAL: El desagüe escupe agua helada y piedras sobre {}.
+  EN: The drain spits icy water and stones at {}.
+    herida 4
+
+
+LUGAR Taller del embalsamador
+TEXTO: Hay frascos, vendas y una mesa con correas de cuero.
+EN: There are jars, bandages and a table with leather straps.
+
+OPCIÓN Mezclar los frascos (Inteligencia 13)
+EN: Mix the jars
+  BIEN: {} acierta con la mezcla: huele a menta y cierra un corte al momento.
+  EN: {} gets the mixture right: it smells of mint and closes a cut at once.
+    poción
+  MAL: El frasco estalla en las manos de {}.
+  EN: The jar bursts in {}'s hands.
+    herida 6
+
+OPCIÓN Guardar la grasa
+EN: Take the grease
+  BIEN: {} llena un odre con grasa de embalsamar. Arde muy bien.
+  EN: {} fills a skin with embalming grease. It burns very well.
+    recordar grasa
+
+
+LUGAR Derrumbe
+TEXTO: El techo se vino abajo hace años, y la tierra sigue cayendo.
+EN: The ceiling caved in years ago, and earth is still falling.
+
+OPCIÓN Cavar entre las piedras (Fuerza 12)
+EN: Dig in the rubble
+  BIEN: Bajo la última piedra, {} encuentra lo que alguien quiso salvar.
+  EN: Under the last stone, {} finds what someone tried to save.
+    oro 12
+  MAL: El techo suelta otra carga sobre {}.
+  EN: The ceiling drops another load on {}.
+    herida 6
+    ruido
+
+
+LUGAR Cuerpo de guardia
+TEXTO: Quedan lanzas oxidadas, un banco y una partida de dados a medias.
+EN: Rusty spears, a bench and an unfinished game of dice remain.
+
+OPCIÓN Terminar la partida (Carisma 12)
+EN: Finish the game
+  BIEN: Una mano invisible empuja sus monedas hacia {}.
+  EN: An invisible hand pushes its coins towards {}.
+    oro 10
+  MAL: Los dados ruedan solos. Un frío le atraviesa el pecho a {}.
+  EN: The dice roll by themselves. A chill runs through {}'s chest.
+    herida 4
+
+
+LUGAR Sala de los espejos
+TEXTO: Unos espejos de cobre repiten la luz hasta marear.
+EN: Copper mirrors repeat the light until it makes you dizzy.
+
+OPCIÓN Seguir los reflejos (Inteligencia 11)
+EN: Follow the reflections
+  BIEN: {} ve en el cobre lo que hay en las salas vecinas.
+  EN: In the copper, {} sees what lies in the nearby rooms.
+    mostrar
+  MAL: {} pierde la cuenta de los reflejos.
+  EN: {} loses count of the reflections.
+
+
+LUGAR Jardín de hongos
+TEXTO: Hongos pálidos crecen sobre la piedra y respiran a la vez.
+EN: Pale mushrooms grow on the stone and breathe in unison.
+
+OPCIÓN Probar un hongo (Constitución 13)
+EN: Taste a mushroom
+  BIEN: El hongo sabe a pan. El cansancio se va.
+  EN: The mushroom tastes of bread. The weariness fades.
+    curar
+  MAL: El hongo le quema la garganta a {}.
+  EN: The mushroom burns {}'s throat.
+    herida 6
+
+OPCIÓN Guardar esporas (Sabiduría 11)
+EN: Gather spores
+  BIEN: {} llena una bolsa de esporas. Huelen a carne cruda.
+  EN: {} fills a pouch with spores. They smell of raw meat.
+    recordar esporas
+  MAL: Los hongos tosen a la vez sobre {}.
+  EN: The mushrooms all cough at once on {}.
+    herida 4
+
+
+LUGAR Archivo
+TEXTO: Los libros de la cripta se pudren en sus estantes.
+EN: The books of the crypt rot on their shelves.
+
+OPCIÓN Buscar el registro (Inteligencia 12)
+EN: Find the records
+  BIEN: {pista}
+  EN: {pista}
+    pista
+  MAL: Falta una página. {} no logra saber cuál.
+  EN: A page is missing. {} cannot tell which one.
+
+
+# Detalles para cuando la sala está tranquila. / Details for when the room is calm.
+
+AMBIENTE Tierra removida
+TEXTO: El aire huele a tierra removida.
+EN: The air smells of freshly dug earth.
+
+AMBIENTE Goteras
+TEXTO: El techo gotea, y el eco repite cada gota.
+EN: The ceiling drips, and the echo repeats every drop.
+
+AMBIENTE Frío
+TEXTO: Hace más frío que en el pasillo.
+EN: It is colder here than in the passage.
+
+AMBIENTE Huellas
+TEXTO: Un polvo fino cubre el suelo, y hay huellas en él.
+EN: Fine dust covers the floor, and there are footprints in it.
+
+AMBIENTE Raíces
+TEXTO: Las raíces han partido las losas.
+EN: Roots have split the flagstones.
+
+AMBIENTE Vela apagada
+TEXTO: Alguien apagó aquí una vela hace poco.
+EN: Someone put out a candle here not long ago.
+
+AMBIENTE Silencio
+TEXTO: El silencio pesa más que la piedra.
+EN: The silence is heavier than the stone.
+
+AMBIENTE Corriente
+TEXTO: La llama de la antorcha se inclina, aunque no hay viento.
+EN: The torch flame leans, though there is no wind.

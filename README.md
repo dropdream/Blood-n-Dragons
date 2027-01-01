@@ -53,7 +53,7 @@ There are **no** quests to accept, other towns to visit, sound or multiplayer ye
 - **Kingdoms and republics.** Kingdoms have a king or queen and high, middle and low nobility. Republics can be senatorial or ministerial.
 - **Three main religions**, original to the game.
 - **Time-bar combat.** Each character acts when their bar fills, and several who are ready at once can launch combined attacks. Final Fantasy and Chrono Trigger are the inspiration.
-- **Narrated adventures.** As at a tabletop game, a narrator describes, the party chooses and the dice decide. The plan is for anyone to add events, missions and consequences with plain text files.
+- **Narrated adventures.** As at a tabletop game, a narrator describes, the party chooses and the dice decide. Anyone can already add crypt events, rooms and stories with [plain text files](aventuras/README.en.md); missions will come later.
 - **Isometric camera** and optional permanent death, chosen when creating the game.
 - **1 to 6 players.** Local first; later, multiplayer without a dedicated server, where one player's PC hosts and saves the game.
 - **Near-monochrome dithering:** light dots on black, with a few colours of fixed meaning.
@@ -99,6 +99,8 @@ Ideas, bug reports and code changes are welcome.
 3. For large changes, open an issue and discuss them before writing code.
 4. Fork the repository, work on a branch and check that `blood test` passes before opening the pull request.
 5. If you add a third-party resource, record its author, licence and link in [CREDITOS.md](CREDITOS.md) and in `credits.blood`. Nothing enters the game without its line there.
+
+**You do not need to program to contribute:** you can [write your own adventure](aventuras/README.en.md) in a text file, and the game tells you if something is wrong and on which line.
 
 Contributors will be listed in [CREDITOS.md](CREDITOS.md) and in the in-game credits.
 

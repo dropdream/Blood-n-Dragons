@@ -83,13 +83,25 @@ test "options are changed and kept" {
         assert a.options.scale == 3
         assert a.options.full
         // Keys: action 0 accepts neither a taken key nor a reserved one, and does accept B.
-        keys(mut a, [38, 38, 13, 13, 65, 13])
+        keys(mut a, [38, 38, 38, 13, 13, 65, 13])
         assert a.capture
         assert a.options.keys[0] == 9
         keys(mut a, [66])
         assert !a.capture
         assert a.options.keys[0] == 66
         assert bnd.options.load() == a.options
+        // Adventures: the screen lists the files, and a file added meanwhile is read.
+        keys(mut a, [27, 40, 40, 40, 40, 13])
+        assert a.mode == Mode.Tales
+        let n = a.book.pieces.len()
+        std.sys.Fs.make_dir_all(bnd.book.DIR)?
+        std.sys.write_text("${bnd.book.DIR}/mine.txt", "PLACE Well\nTEXT: a\nES: b\nPLACE Bad")?
+        keys(mut a, [27, 13])
+        assert a.book.pieces.len() == n + 1 && a.book.count().0 == 1
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        a.show(mut px)
+        keys(mut a, [27])
+        assert a.mode == Mode.Options && a.row == 4
         // A file with the former seven keys gains the two new ones.
         std.sys.write_text("opciones.json", "{\"lang\":\"En\",\"scale\":3,\"full\":true,\"keys\":[66,65,73,80,71,90,88]}")?
         assert bnd.options.load() == a.options

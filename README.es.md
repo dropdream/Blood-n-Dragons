@@ -55,6 +55,7 @@ Todavía **no** hay misiones que se puedan aceptar, otros pueblos visitables, so
 - **Reinos y repúblicas.** Los reinos tendrán rey o reina y nobleza alta, media y baja. Las repúblicas podrán ser senatoriales o ministeriales.
 - **Tres religiones principales:** la Iglesia del Alba Redentora, el Sendero de Nahar y la Vía del Río Quieto.
 - **Combate con barra de tiempo.** Cada personaje actúa cuando se llena la suya, y varios que estén listos a la vez pueden lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
+- **Aventuras narradas.** Como en una partida de mesa, un narrador describe, el grupo elige y los dados deciden. Cualquiera puede añadir ya sucesos, salas e historias a la cripta con [archivos de texto](aventuras/README.md); las misiones llegarán después.
 - **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
 - **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
@@ -100,6 +101,8 @@ Las ideas, los informes de errores y los cambios de código son bienvenidos.
 3. Para cambios grandes, abre primero una incidencia y coméntalos antes de programar.
 4. Haz un fork, trabaja en una rama y comprueba que `blood test` pasa antes de abrir el pull request.
 5. Si añades un recurso de terceros, anota su autoría, licencia y enlace en [CREDITOS.md](CREDITOS.md) y en `credits.blood`. Nada entra al juego sin su línea en ese archivo.
+
+**Para colaborar no hace falta programar:** puedes [escribir tu propia aventura](aventuras/README.md) en un archivo de texto, y el juego te dice si algo falla y en qué línea.
 
 Quien colabore aparecerá en [CREDITOS.md](CREDITOS.md) y en la ventana de créditos del juego.
 

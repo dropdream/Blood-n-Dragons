@@ -1,0 +1,24 @@
+# Obstáculos entre dos salas. / Obstacles between two rooms.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+
+PASO Piedras
+OPCIÓN Apartar las piedras (Fuerza 13)
+EN: Clear the rocks
+  BIEN: {} abre paso sin hacer ruido.
+  EN: {} clears the way without a sound.
+  MAL: Las piedras caen sobre {}, y el ruido llega lejos.
+  EN: The stones fall on {}, and the noise carries far.
+    herida 4
+    ruido
+
+
+PASO Raíces
+OPCIÓN Pasar entre raíces (Destreza 12)
+EN: Squeeze through roots
+  BIEN: {} encuentra el hueco entre las raíces.
+  EN: {} finds the gap between the roots.
+  MAL: Las raíces arañan a {} y crujen como huesos.
+  EN: The roots scratch {} and creak like bones.
+    herida 4
+    ruido

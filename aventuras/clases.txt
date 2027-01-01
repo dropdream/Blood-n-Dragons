@@ -1,0 +1,146 @@
+# Lo que solo puede intentar cada clase: gasta un punto de energía y tiene ventaja. / What only each class can try: it costs one energy point and has advantage.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+
+CLASE Bárbaro
+OPCIÓN Rugir como una bestia (Fuerza 13)
+EN: Roar like a beast
+  BIEN: El rugido de {} deja la sala paralizada.
+  EN: {}'s roar freezes the whole room.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Guerrero
+OPCIÓN Tomar la mejor posición (Fuerza 13)
+EN: Take the best position
+  BIEN: {} elige el sitio exacto para el primer golpe.
+  EN: {} picks the exact spot for the first blow.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Paladín
+OPCIÓN Alzar el símbolo sagrado (Carisma 13)
+EN: Raise the holy symbol
+  BIEN: La luz del símbolo de {} ciega a toda la sala.
+  EN: The light of {}'s symbol blinds the whole room.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Explorador
+OPCIÓN Disparar desde lejos (Destreza 13)
+EN: Shoot from afar
+  BIEN: La flecha de {} llega antes que el ruido.
+  EN: {}'s arrow arrives before the sound.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Bardo
+OPCIÓN Cantar para distraer (Carisma 13)
+EN: Sing a distraction
+  BIEN: Nadie en la sala puede dejar de escuchar a {}.
+  EN: Nobody in the room can stop listening to {}.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Clérigo
+OPCIÓN Rezar por los muertos (Sabiduría 13)
+EN: Pray for the dead
+  BIEN: La oración de {} pesa como una losa sobre la sala.
+  EN: {}'s prayer weighs on the room like a slab.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Druida
+OPCIÓN Llamar a las raíces (Sabiduría 13)
+EN: Call the roots
+  BIEN: Las raíces salen del suelo y sujetan lo que encuentran.
+  EN: Roots rise from the floor and hold whatever they find.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Monje
+OPCIÓN Cruzar sin pisar el suelo (Destreza 13)
+EN: Never touch the floor
+  BIEN: {} cruza por las paredes y cae detrás.
+  EN: {} crosses along the walls and lands behind.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Pícaro
+OPCIÓN Golpear desde la sombra (Destreza 13)
+EN: Strike from the shadows
+  BIEN: Nadie ve a {} hasta que es tarde.
+  EN: Nobody sees {} until it is too late.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Brujo
+OPCIÓN Susurrar en la oscuridad (Carisma 13)
+EN: Whisper in the dark
+  BIEN: La voz de {} suena en todos los rincones a la vez.
+  EN: {}'s voice sounds in every corner at once.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Hechicero
+OPCIÓN Soltar una chispa (Carisma 13)
+EN: Let a spark fly
+  BIEN: La chispa de {} estalla en el centro de la sala.
+  EN: {}'s spark bursts in the middle of the room.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos
+
+
+CLASE Mago
+OPCIÓN Tejer una ilusión (Inteligencia 13)
+EN: Weave an illusion
+  BIEN: Toda la sala ataca a un {} que no existe.
+  EN: The whole room attacks a {} who is not there.
+    sorprender
+    debilitar
+  MAL: La idea de {} sale mal, y la sala entera se vuelve.
+  EN: {}'s idea goes wrong, and the whole room turns around.
+    sorprendidos

@@ -1,0 +1,42 @@
+# Por qué cava el Cavador. Cada cripta tiene una historia. / Why the Digger digs.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+HISTORIA La hija del enterrador
+PRESAGIO: En el primer escalón alguien dejó un zapato de niña.
+EN: Someone left a little girl's shoe on the first step.
+PISTA: {} encuentra un nombre repetido tres veces: Alma, hija del enterrador.
+EN: {} finds a name repeated three times: Alma, the gravedigger's daughter.
+VERDAD: «Alma», repite el Cavador. Suelta la pala y se sienta a llorar junto a la tumba abierta.
+EN: «Alma», the Digger repeats. He drops the shovel and sits down to weep by the open grave.
+RUEGO: «Busco a mi hija», dice, y la pala le tiembla en las manos.
+EN: «I am looking for my daughter», he says, and the shovel trembles in his hands.
+
+HISTORIA La campana de plata
+PRESAGIO: Del techo cuelga una cadena sin campana.
+EN: A chain with no bell hangs from the ceiling.
+PISTA: Una nota acusa al enterrador de robar la campana de plata. {} lee al margen, con otra letra: «Fue el prior».
+EN: A note accuses the gravedigger of stealing the silver bell. {} reads in the margin, in another hand: «It was the prior».
+VERDAD: «Fue el prior», oye el Cavador. Se ríe, se quita la capucha y deja la pala en el suelo.
+EN: «It was the prior», the Digger hears. He laughs, takes off his hood and lays the shovel down.
+RUEGO: «Yo no la robé», murmura, y baja la guardia.
+EN: «I did not steal it», he mutters, and lowers his guard.
+
+HISTORIA La última tumba
+PRESAGIO: Junto a la escalera hay una lápida sin nombre.
+EN: By the stairs there is a gravestone with no name.
+PISTA: {} encuentra al enterrador entre los muertos, con fecha de hace cien años.
+EN: {} finds the gravedigger among the dead, dated a hundred years ago.
+VERDAD: El Cavador oye su propio nombre, asiente y se tumba en la fosa que estaba cavando.
+EN: The Digger hears his own name, nods and lies down in the grave he was digging.
+RUEGO: «Solo me falta una tumba», dice, sin saber para quién.
+EN: «Only one grave left», he says, not knowing for whom.
+
+HISTORIA Los tres hermanos
+PRESAGIO: En la pared hay marcas de uñas.
+EN: There are fingernail marks on the wall.
+PISTA: {} hace cuentas: tres hermanos bajaron a la cripta, y solo se enterró a dos.
+EN: {} does the sums: three brothers went down to the crypt, and only two were buried.
+VERDAD: «Tu hermano salió vivo», oye el Cavador. Cae la pala, y con ella cien años de ruido.
+EN: «Your brother got out alive», the Digger hears. The shovel falls, and with it a hundred years of noise.
+RUEGO: «Todavía los oigo golpear», dice, y se tapa los oídos.
+EN: «I still hear them knocking», he says, and covers his ears.

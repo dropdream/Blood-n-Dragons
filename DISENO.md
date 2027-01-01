@@ -107,6 +107,47 @@ En todos hay personas fijas que atienden los edificios y otras que recorren las 
 
 **[Pedido]** Votaciones aprobadas: hablar, comprar para uno mismo y entrar en una casa son acciones individuales. Aceptar misiones de grupo, gastar la bolsa común, viajar y empezar una pelea requieren votación. Con empate no se hace nada.
 
+### Lore del mundo [Pedido]
+
+- **Dioses primordiales.** Crearon a los dragones y a los demonios para equilibrar el universo.
+- **Dragones de la creación.** Cada uno habla un lenguaje antiguo del que nacieron las religiones.
+- **Demonios.** Se oponen a la creación.
+- **Naciones.** Guerras, alianzas y otros conflictos entre ellas.
+
+El gran lore es **fijo**: dioses, dragones, demonios y creación son los mismos en todas las partidas. Lo que cambia es qué misiones, rutas y textos salen en cada una.
+
+Las misiones se escriben siempre a partir de este lore y en cantidad suficiente, con tantas rutas y textos que sea casi imposible jugar dos partidas iguales.
+
+Este lore da forma a las misiones y aventuras, que llevan a varios **finales de juego**:
+
+- Finales económicos.
+- Finales de lore.
+- Otros finales.
+
+**[Propuesta]** Como hay tres religiones, habría tres dragones de la creación, uno por lengua antigua. Aprender esa lengua permitiría leer los textos que llevan a la misión oculta de cada religión. Alcanzar un final no cerraría la partida: se podría seguir jugando en el mismo mundo.
+
+### Generación de lugares [Pedido]
+
+Mazmorras, escenarios, pueblos, ciudades y metrópolis se generan al visitarlos por primera vez, y su distribución queda guardada.
+
+Cada tipo sigue sus propias reglas. Una ciudad, por ejemplo, tiene siempre casas señoriales o un centro cívico, una catedral, iglesias, mercado, casas de gremios, casas a la venta y un corredor de propiedades.
+
+**[Propuesta]** Como el lugar sale de una semilla, basta con guardar la semilla y lo que cambie: casas vendidas, cofres abiertos o decoración. Además de los edificios obligatorios, cada lugar tendría otros opcionales que lo hagan distinto. Los más pequeños siguen teniendo solo el «Tablón del pueblo».
+
+### Misiones y aventuras [Pedido]
+
+Las misiones se agrupan en cinco conjuntos:
+
+- **Básicas**, que encargan los habitantes.
+- **De historia.**
+- **Políticas.**
+- **Económicas.**
+- **Religiosas.**
+
+Una **aventura** es una sucesión de misiones que narra una historia hasta un objetivo final económico, político, religioso o de lore. Todo se puede entrelazar.
+
+**[Propuesta]** Una misma misión puede servir a varias aventuras, y lo que se hace en una línea tiene consecuencias en las demás.
+
 ### Gobiernos [Pedido]
 
 | Tipo | Autoridad | División |
@@ -225,26 +266,33 @@ Las reglas siguen el SRD 5.1: el director elige atributo y dificultad, ayudar da
 
 **[Pedido]** Que cualquiera pueda añadir sucesos, misiones y consecuencias al juego, casi como mods, y que el repertorio crezca siempre para que no se agote.
 
-**[Propuesta]** Una carpeta `aventuras/` con archivos de texto que el juego lee al arrancar:
+**Hecho.** Las escenas de la cripta están en `aventuras/`, en archivos de texto que el juego lee al arrancar:
 
 ```text
-SUCESO campana de la capilla
-LUGAR cripta, capilla
-SI no recuerda campana
+SUCESO El perro del enterrador
+TEXTO: Un perro flaco vigila una puerta que ya no existe.
+EN: A thin dog guards a door that is no longer there.
 
-Un altar partido mira hacia una campana sin cuerda.
-
-OPCIÓN Tocar la campana (Fuerza 10)
-  BIEN: La campana suena limpia. Los muertos se paran a escuchar.
-    recordar campana
-  MAL: La campana cae y rueda.
-    ruido
+OPCIÓN Ganarse su confianza (Sabiduría 12)
+EN: Earn its trust
+  BIEN: El perro lame la mano de {} y olfatea cada salida.
+  EN: The dog licks {}'s hand and sniffs at every exit.
+    mostrar
+  MAL: El perro muerde a {} y se pierde en la oscuridad.
+  EN: The dog bites {} and vanishes into the dark.
+    herida 4
 ```
 
+- Hay ocho tipos de pieza: historia, lugar, ambiente, actitud, monstruo, clase, paso y suceso. La guía está en [aventuras/README.md](aventuras/README.md), en español y en inglés.
 - Condiciones y consecuencias salen de una lista que el juego conoce: no se ejecuta código ajeno.
-- Un comprobador avisa de los errores con su línea. Las aventuras del repositorio se revisan en cada pull request.
-- Las escenas de la cripta ya están hechas de piezas con esta forma, pero todavía dentro del código (`tale.blood`). El primer paso es pasarlas a archivos.
-- El juego recordaría qué piezas han salido ya, para tardar en repetirlas.
+- El comprobador dice qué falla y en qué línea, desde **Opciones › Aventuras** o con `bnd.exe revisar`. `blood test` revisa también las aventuras del repositorio.
+- El juego lleva dentro una copia de los archivos originales (`base.blood`), por si la carpeta falta. Se actualiza con `blood run bnd.embed.main`.
+- Una cripta empezada conserva sus salas aunque se añadan archivos. Las partidas de la v0.2.0 siguen donde estaban.
+
+**[Propuesta]** Después:
+
+- Que el juego recuerde qué piezas han salido ya, para tardar en repetirlas.
+- Misiones y aventuras con este mismo formato.
 
 **[Propuesta]** Por revisar tras jugarla:
 
@@ -260,7 +308,7 @@ OPCIÓN Tocar la campana (Fuerza 10)
 - La Destreza llena antes la barra. Acciones: atacar, habilidad de clase, poción, defender, esperar y huir.
 - **Esperar** cede el turno hasta que el compañero esté listo. Con las dos barras llenas aparece el ataque combinado, que gasta ambos turnos y nunca falla: Tenaza (dos de armas), Filo encantado (armas y magia) o Tormenta gemela (dos de magia, contra todos).
 - Cada clase tiene una habilidad, que gasta un punto de energía.
-- Los monstruos parten del SRD, rebajados. En una simulación de 100 criptas narradas por clase, sin volver al pueblo, a solas se completa entre el 51 % y el 97 % según la clase, y en compañía, entre el 90 % y el 100 %, con unas veinte decisiones por cripta. Hechicero, bardo, mago y clérigo son los que más agradecen la compañía.
+- Los monstruos parten del SRD, rebajados. En una simulación de 100 criptas narradas por clase, sin volver al pueblo, a solas se completa entre el 50 % y el 96 % según la clase, y en compañía, entre el 90 % y el 99 %, con unas veinte decisiones por cripta. Hechicero, mago, bardo, clérigo y druida son los que más agradecen la compañía.
 
 ### Objetos y enciclopedia
 
@@ -271,6 +319,8 @@ Por ahora el botín es oro, pociones y mejoras de +1 para todas las armas o arma
 - Objetos, ropa, pociones y muebles generados por combinación, tantos que sea casi imposible reunirlos todos. De sus características salen la rareza y dónde aparecen: lo genérico, al principio; lo mejor, en misiones y mazmorras difíciles. Lo mismo para las tiendas.
 - Dibujo por piezas que se combinan.
 - **Diez objetos únicos** en la cúspide: los más fuertes del juego, rotos en sus funciones y dificilísimos de conseguir. Solo existe uno de cada uno. El resto de los objetos se crea desde esa base hacia abajo.
+  - Uno por cada religión: tres en total. Solo se descubren con textos antiguos, ruinas y pistas parecidas, que desbloquean misiones ocultas muy difíciles.
+  - Los otros siete se reparten entre misiones de naciones, monstruos de muy alto rango y retos parecidos.
 - **Enciclopedia de objetos** dentro del juego. Empiezan ocultos, con datos básicos sacados de textos antiguos y rumores, y se revelan al encontrarlos.
 
 **[Propuesta]** Cómo hacerlo:
@@ -453,21 +503,23 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Gremios | Aventureros, mercenarios y comerciantes, con razas y clases afines. Las misiones propias pagan x1,5, x1 o x0,5 según cuántos del grupo sean del gremio, y las bonificaciones tienen tope. Sedes desde poblado mediano y en el pueblo inicial; en el resto, un Tablón del pueblo |
 | Naciones | Cuatro arquitecturas y tres religiones. Reglas de afinidad religiosa aprobadas |
 | Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
-| Objetos | Generados por combinación, con enciclopedia y diez objetos únicos en la cúspide |
-| Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos |
+| Objetos | Generados por combinación, con enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
+| Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
+| Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final |
+| Lugares | Se generan al visitarlos, con reglas propias de cada tipo, y su distribución queda guardada |
+| Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos, con comprobador. Hecho para la cripta |
 | Código y versiones | Código en inglés, juego y README en español e inglés. Licencia MIT, releases en GitHub y todavía en pre-alpha |
 
 ### Pendiente
 
 Orden **[Propuesta]**; puedes cambiarlo:
 
-1. **Aventuras en archivos.** Pasar las escenas de la cripta a `aventuras/`, con su comprobador y una guía para colaborar. El formato está por aprobar.
-2. **Misiones.** Aceptarlas en el tablón y el mesón, y jugarlas con el narrador.
-3. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
-4. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
-5. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
-6. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
-7. **Interiores que recorrer**, casas en venta y decoración.
-8. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
+1. **Misiones.** Aceptarlas en el tablón y el mesón, y jugarlas con el narrador. Cinco conjuntos y aventuras que los enlazan, siempre a partir del lore fijo.
+2. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
+3. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
+4. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
+5. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
+6. **Interiores que recorrer**, casas en venta y decoración.
+7. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
 
-También falta revisar, jugando, al acompañante, la derrota, los niveles y la dificultad a solas: hechicero, bardo, mago y clérigo completan la cripta entre el 51 % y el 60 % de las veces. Solo se ha probado en Windows 11.
+También falta revisar, jugando, al acompañante, la derrota, los niveles y la dificultad a solas: hechicero, mago, bardo, clérigo y druida completan la cripta entre el 50 % y el 61 % de las veces. Solo se ha probado en Windows 11.

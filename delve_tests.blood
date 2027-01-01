@@ -145,6 +145,32 @@ test "the party walks to the chest by itself, and the stairs lead home" {
     }
 }
 
+test "an event is always told when its options appear" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        delved(mut a, 0)
+        until_asked(mut a)
+        let d = a.delve()
+        for i in 0u64..7 { d.done.push(i) }
+        a.save.crypt = .Some(move d)
+        let told: u64 = 0
+        for room in 0u64..9 {
+            a.travel(room, [])
+            let s = a.saga()
+            // The one that needs the bell may begin later, right after an attempt.
+            for turn in 0u64..2 {
+                if turn == 1 { s = a.saga(); s.note("campana"); a.recall(move s); a.narrate([bnd.book.own("VENTAJA")]) }
+                if a.scene_now[0].deeds.len() > 0 && a.scene_now[0].deeds[0].key.starts_with("event/") && turn == 0 || turn == 1 && a.scene_now[0].say.len() > 1 {
+                    let w = bnd.tale.happening(a.book, a.crypt[0], a.scene_now[0].plot, a.saga(), a.delve())
+                    assert w is .Some(t) && a.scene_now[0].say.contains(t)
+                    told += 1
+                }
+            }
+        }
+        assert told > 1
+    }
+}
+
 test "knowing the truth can end the last fight before it starts" {
     provide { std.sys.MemFs } {
         let won = false
@@ -157,7 +183,7 @@ test "knowing the truth can end the last fight before it starts" {
             a.recall(move s)
             stand(mut a, a.crypt[0].last)
             for e in a.scene_now[0].deeds {
-                if e.id == 34 {
+                if e.label.es == "DECIRLE LA VERDAD" {
                     // A natural 20, so that luck does not decide the test.
                     a.scene_now[0].trial = .Some((e.clone(), Way { who: 0, help: false }))
                     a.scene_now[0].roll = [bnd.tale.attempt(bnd.hero.Hero.new(), bnd.tale.Deed { need: -50, ..e.clone() }, true, mut bnd.sim.Rng.new(3))]

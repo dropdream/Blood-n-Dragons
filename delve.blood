@@ -227,7 +227,7 @@ fn App.finish(mut a: App) {
         s.alert.push(s.room)
         let back = s.from
         a.recall(move s)
-        a.travel(back, ["El grupo escapa por donde vino. Detrás, algo sigue despierto."])
+        a.travel(back, [bnd.book.own("El grupo escapa por donde vino. Detrás, algo sigue despierto.")])
     }
     if won { a.report = Report { title: l.t("VICTORIA"), color: bnd.render.INK, lines: move lines, next: .Crypt }; a.go(.Report, 0) }
     else { a.go(.Crypt, 0) }
@@ -322,7 +322,7 @@ fn App.show_crypt(a: App, mut px: [u32]) {
         if a.scene_now.len() > 0 {
             a.tell(mut px)
             if a.scene_now[0].roll.len() > 0 && a.scene_now[0].trial is .Some(t) {
-                let title = "${a.party()[t.1.who].0.name}: ${l.t(t.0.label)}"
+                let title = "${a.party()[t.1.who].0.name}: ${t.0.label.get(l)}"
                 bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), l)
             }
         }

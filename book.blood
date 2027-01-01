@@ -1,0 +1,528 @@
+/// Adventure book: the pieces the narrator combines, read from text files. Nothing in a file is ever executed.
+namespace bnd.book
+
+/// A text in both languages.
+@derive(Eq, Show) pub struct Words { es: str, en: str }
+
+pub fn Words.get(w: Words, l: bnd.lang.Lang) -> str { if l == bnd.lang.Lang.Es { w.es.clone() } else { w.en.clone() } }
+
+/// A text of the game itself, with its translation from `lang`.
+pub fn own(es: str) -> Words { Words { es: es.clone(), en: bnd.lang.english(es) ?? es.clone() } }
+
+fn same(s: str) -> Words { Words { es: s.clone(), en: s.clone() } }
+
+/// Consequence of an attempt. The figures are the sides of the die rolled.
+@derive(Eq, Show) pub enum Effect {
+    Gold(u64), Hurt(u64), Fact(str), Reveal, Clue, Heal, Potion, Noise
+    /// Combat starts. `Mine`: the party surprises; `Theirs`: it is surprised; `Wound`: they start wounded; `Fewer`: one less.
+    Fight, Mine, Theirs, Wound, Fewer
+    /// The monster group stops being a problem without a fight.
+    Clear
+    /// Opens the chest; `Smash` breaks the potions.
+    Open, Smash
+    Go, Leave
+}
+
+/// No roll.
+pub const FREE: u64 = 9
+
+@derive(Copy, Eq, Show) pub enum Kind { Story, Place, Ambience, Attitude, Monster, Calling, Passage, Event }
+
+/// What has to be true: a remembered fact, having the clue, or facing several monsters.
+@derive(Eq, Show) pub enum Ask { Fact(str), Clue, Many }
+
+@derive(Eq, Show) pub struct Cond { ask: Ask, not: bool }
+
+/// Something the party can attempt.
+pub struct Choice {
+    label: Words, stat: u64, need: i64
+    win: Words, lose: Words
+    gain: Vec<Effect>, loss: Vec<Effect>
+    conds: Vec<Cond>
+}
+
+/// Fact that makes a monster easier to trick, by how much, and how the narrator tells it.
+pub struct Aid { fact: str, ease: i64, text: Words }
+
+pub struct Piece {
+    kind: Kind, name: str
+    /// A story has four: omen, clue, truth and plea.
+    texts: Vec<Words>
+    conds: Vec<Cond>, choices: Vec<Choice>
+    stealth: i64
+    aid: Option<Aid>
+    file: str, line: u64
+}
+
+/// Something wrong in a file. A hint does not stop the piece from being used.
+pub struct Fault { file: str, line: u64, text: Words, hint: bool }
+
+pub struct Book { pieces: Vec<Piece>, faults: Vec<Fault>, files: Vec<(str, u64)> }
+
+pub const LABEL_MAX: u64 = 28
+pub const TEXT_MAX: u64 = 120
+
+/// Lowercase and without accents, to compare what people write.
+pub fn fold(s: str) -> str {
+    let out = ""
+    let gap = false
+    for c: u32 in s.trim().chars() {
+        let k: u32 = match c { 0xC1 | 0xE1 => 97, 0xC9 | 0xE9 => 101, 0xCD | 0xED => 105, 0xD3 | 0xF3 => 111, 0xDA | 0xFA | 0xDC | 0xFC => 117, 0xD1 | 0xF1 => 0xF1, _ => if c >= 65 && c <= 90 { c + 32 } else { c } }
+        if k == 32 || k == 9 { gap = true } else { if gap { out.push(" ") }; gap = false; out.push_scalar(k) }
+    }
+    out
+}
+
+/// Capital letters, for the options.
+fn upper(s: str) -> str {
+    let out = ""
+    for c: u32 in s.chars() { out.push_scalar(if c >= 97 && c <= 122 || c >= 0xE0 && c <= 0xFE && c != 0xF7 { c - 32 } else { c }) }
+    out
+}
+
+fn size(s: str) -> u64 { (bnd.render.width(s) / 6).to_u64() }
+
+fn kind_of(k: str) -> Option<Kind> {
+    match k {
+        "historia" | "story" => .Some(.Story), "lugar" | "place" => .Some(.Place), "ambiente" | "ambience" => .Some(.Ambience), "actitud" | "attitude" => .Some(.Attitude)
+        "monstruo" | "monster" => .Some(.Monster), "clase" | "class" => .Some(.Calling), "paso" | "passage" => .Some(.Passage), "suceso" | "event" => .Some(.Event)
+        _ => .None
+    }
+}
+
+fn stat_of(k: str) -> Option<u64> {
+    match k {
+        "fuerza" | "fue" | "strength" | "str" => .Some(bnd.hero.STR), "destreza" | "des" | "dexterity" | "dex" => .Some(bnd.hero.DEX)
+        "constitucion" | "con" | "constitution" => .Some(bnd.hero.CON), "inteligencia" | "int" | "intelligence" => .Some(bnd.hero.INT)
+        "sabiduria" | "sab" | "wisdom" | "wis" => .Some(bnd.hero.WIS), "carisma" | "car" | "charisma" | "cha" => .Some(bnd.hero.CHA)
+        _ => .None
+    }
+}
+
+/// Key of the beast or class a piece talks about.
+fn subject(kind: Kind, k: str) -> Option<str> {
+    let key = match k {
+        "rata" | "rat" => "rat", "esqueleto" | "skeleton" => "skeleton", "arana" | "araña" | "spider" => "spider", "necrofago" | "ghoul" => "ghoul", "cavador" | "digger" => "digger"
+        "barbaro" | "barbarian" => "barbarian", "guerrero" | "fighter" => "fighter", "paladin" => "paladin", "explorador" | "ranger" => "ranger", "bardo" | "bard" => "bard", "clerigo" | "cleric" => "cleric"
+        "druida" | "druid" => "druid", "monje" | "monk" => "monk", "picaro" | "rogue" => "rogue", "brujo" | "warlock" => "warlock", "hechicero" | "sorcerer" => "sorcerer", "mago" | "wizard" => "wizard"
+        _ => return .None
+    }
+    let beast = ["rat", "skeleton", "spider", "ghoul", "digger"]
+    for b in beast { if b == key { return if kind == Kind.Monster { .Some(key) } else { .None } } }
+    if kind == Kind.Calling { .Some(key) } else { .None }
+}
+
+pub fn beast_key(b: bnd.crypt.Beast) -> str { match b { .Rat => "rat", .Skeleton => "skeleton", .Spider => "spider", .Ghoul => "ghoul", .Digger => "digger" } }
+
+pub fn calling_key(c: bnd.hero.Calling) -> str {
+    match c {
+        .Barbarian => "barbarian", .Fighter => "fighter", .Paladin => "paladin", .Ranger => "ranger", .Bard => "bard", .Cleric => "cleric"
+        .Druid => "druid", .Monk => "monk", .Rogue => "rogue", .Warlock => "warlock", .Sorcerer => "sorcerer", .Wizard => "wizard"
+    }
+}
+
+/// Splits a line into its first word, already folded, and the rest. A colon after the word is optional.
+fn head(line: str) -> (str, str) {
+    let cut: u64 = line.len()
+    let rest: u64 = line.len()
+    for i in 0..line.len() {
+        let b = line.byte(i)
+        if b == 58 || b == 32 || b == 9 { cut = i; rest = i + 1; break }
+    }
+    let tail = line[rest..line.len()].trim()
+    if tail.starts_with(":") { tail = tail[1..tail.len()].trim() }
+    (fold(line[0..cut]), tail)
+}
+
+/// What the last text read was, so that `EN` or `ES` can complete it.
+@derive(Copy, Eq) enum Last { Nothing, Text, Label, Win, Lose, Aid }
+
+struct Reader {
+    file: str, line: u64
+    out: Vec<Piece>, faults: Vec<Fault>
+    piece: Option<Piece>
+    /// The current piece or option has an error and will not be used.
+    bad: bool
+    last: Last
+    /// Line of the last text, while it has no translation; zero otherwise.
+    lacks: u64
+    /// Which outcome the consequences belong to: 0 none, 1 success, 2 failure.
+    side: u64
+}
+
+fn Reader.say(mut r: Reader, line: u64, es: str, en: str, hint: bool) {
+    r.faults.push(Fault { file: r.file.clone(), line, text: Words { es: es.clone(), en: en.clone() }, hint })
+    if !hint { r.bad = true }
+}
+
+fn Reader.fail(mut r: Reader, es: str, en: str) { let n = r.line; r.say(n, es, en, false) }
+
+/// Checks the letters, the length and the braces of a text, and leaves the names of the braces in English.
+fn Reader.clean(mut r: Reader, s: str, max: u64) -> str {
+    let t = s.replace("{nombre}", "{}").replace("{name}", "{}").replace("{pista}", "{clue}").replace("{verdad}", "{truth}").replace("{ruego}", "{plea}")
+    if t.len() == 0 { r.fail("falta el texto", "the text is missing") }
+    let n = size(t)
+    if n > max { r.fail("el texto tiene $n letras y el máximo es $max", "the text has $n letters and the limit is $max") }
+    for c: u32 in t.chars() { if !bnd.render.known(c) {
+        let odd = ""
+        odd.push_scalar(c)
+        r.fail("el juego no puede dibujar el signo $odd", "the game cannot draw the character $odd")
+        break
+    } }
+    let bare = t.replace("{}", "").replace("{clue}", "").replace("{truth}", "").replace("{plea}", "")
+    if bare.contains("{") || bare.contains("}") { r.fail("entre llaves solo puede ir nombre, pista, verdad o ruego", "only name, clue, truth or plea can go in braces") }
+    if bare.contains("#") { r.fail("el signo # está reservado", "the character # is reserved") }
+    t
+}
+
+/// The text before this line was left without its translation.
+fn Reader.pending(mut r: Reader) {
+    if r.lacks > 0 { let n = r.lacks; r.say(n, "falta la traducción: añade debajo una línea EN", "the translation is missing: add an EN line below (or ES if this is English)", true) }
+    r.lacks = 0
+}
+
+/// Closes the current piece and keeps it if it is complete.
+fn Reader.close(mut r: Reader) {
+    r.pending()
+    let .Some(p) = r.piece.clone() else { return }
+    r.piece = .None
+    // With a mistake inside, what is missing is usually its consequence.
+    if r.bad { return }
+    let at = p.line
+    for c in p.choices {
+        if c.win.es.len() == 0 && c.stat != FREE || c.win.es.len() == 0 && c.gain.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale BIEN", "the option «${c.label.en}» does not say what happens on SUCCESS", false) }
+        if c.stat != FREE && c.lose.es.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale MAL", "the option «${c.label.en}» does not say what happens on FAILURE", false) }
+        if c.stat == FREE && c.lose.es.len() > 0 { r.say(at, "la opción «${c.label.es}» tiene MAL pero no tirada, como (Fuerza 12)", "the option «${c.label.en}» has FAILURE but no roll, such as (Strength 12)", false) }
+    }
+    let n = p.choices.len()
+    match p.kind {
+        .Story => for i in 0u64..4 { if p.texts[i].es.len() == 0 { r.say(at, "a la historia le falta ${["PRESAGIO", "PISTA", "VERDAD", "RUEGO"][i]}", "the story lacks ${["OMEN", "CLUE", "TRUTH", "PLEA"][i]}", false) } },
+        .Calling => if n == 0 { r.say(at, "falta al menos una OPCIÓN", "at least one OPTION is needed", false) },
+        .Passage => if n != 1 || p.choices[0].stat == FREE { r.say(at, "un paso lleva una sola OPCIÓN, con tirada", "a passage has a single OPTION, with a roll", false) },
+        _ => if p.texts.len() == 0 { r.say(at, "falta la línea TEXTO", "the TEXT line is missing", false) },
+    }
+    if p.kind == Kind.Monster && n == 0 { r.say(at, "falta al menos una OPCIÓN", "at least one OPTION is needed", false) }
+    if p.kind == Kind.Attitude && p.stealth == 0 { r.say(at, "falta la línea SIGILO con su dificultad", "the STEALTH line with its difficulty is missing", false) }
+    for q in r.out { if q.kind == p.kind && q.name == p.name && p.kind != Kind.Monster && p.kind != Kind.Calling { r.say(at, "ya hay otra pieza con ese nombre en ${q.file}:${q.line}", "there is already a piece with that name in ${q.file}:${q.line}", false); break } }
+    if !r.bad { r.out.push(p.clone()) }
+}
+
+fn Reader.open(mut r: Reader, kind: Kind, rest: str) {
+    r.close()
+    r.bad = false
+    r.side = 0
+    r.last = .Nothing
+    let name = fold(rest)
+    if name.len() == 0 { r.fail("la pieza necesita un nombre", "the piece needs a name") }
+    if kind == Kind.Monster || kind == Kind.Calling {
+        if subject(kind, name) is .Some(k) { name = k.clone() } else { r.fail("no existe «$rest» en el juego", "«$rest» does not exist in the game") }
+    }
+    let none = same("")
+    r.piece = .Some(Piece { kind, name, texts: if kind == Kind.Story { [none.clone(), none.clone(), none.clone(), none.clone()] } else { [] }, conds: [], choices: [], stealth: 0, aid: .None, file: r.file.clone(), line: r.line })
+}
+
+/// A whole number within limits.
+fn Reader.number(mut r: Reader, s: str, lo: u64, hi: u64) -> u64 {
+    let n = std.text.parse_u64(s.trim()) ?? 9999
+    if n < lo || n > hi { r.fail("hace falta un número entre $lo y $hi", "a number between $lo and $hi is needed"); return lo }
+    n
+}
+
+/// Reads `Ring the bell (Strength 10)`.
+fn Reader.option(mut r: Reader, mut p: Piece, rest: str) {
+    let (label, stat, need): (str, u64, i64) = (rest.clone(), FREE, 0)
+    if rest.ends_with(")") {
+        let at = std.text.rfind(rest, "(") ?? 0
+        let roll = rest[at + 1..rest.len() - 1].trim()
+        label = rest[0..at].trim()
+        let cut = std.text.rfind(roll, " ") ?? 0
+        if stat_of(fold(roll[0..cut])) is .Some(k) { stat = k; need = r.number(roll[cut..roll.len()], 5, 25).to_i64() }
+        else { r.fail("no entiendo la tirada ($roll); un ejemplo: (Fuerza 12)", "the roll ($roll) is not understood; an example: (Strength 12)") }
+    }
+    let text = r.clean(label, LABEL_MAX)
+    let none = same("")
+    p.choices.push(Choice { label: same(upper(text)), stat, need, win: none.clone(), lose: none.clone(), gain: [], loss: [], conds: [] })
+    r.side = 0
+    r.last = .Label
+    r.lacks = r.line
+}
+
+fn Reader.cond(mut r: Reader, mut p: Piece, rest: str) {
+    let (w, tail) = head(rest)
+    let not = w == "no" || w == "not"
+    if not { let (a, b) = head(tail); w = a; tail = b }
+    let ask: Ask = match w {
+        "recuerda" | "remembers" => {
+            if tail.len() == 0 { r.fail("di qué se recuerda", "say what is remembered"); return }
+            .Fact(fold(tail))
+        },
+        "pista" | "clue" => .Clue, "varios" | "many" => .Many
+        _ => { r.fail("no conozco la condición «$rest»", "unknown condition «$rest»"); return },
+    }
+    let c = Cond { ask: move ask, not }
+    let n = p.choices.len()
+    if n > 0 { p.choices[n - 1].conds.push(move c) }
+    else if p.kind == Kind.Event || p.kind == Kind.Attitude { p.conds.push(move c) }
+    else { r.fail("aquí SI va dentro de una OPCIÓN", "here IF goes inside an OPTION") }
+}
+
+/// Consequence written in a line, or none if the word is not one.
+fn Reader.effect(mut r: Reader, w: str, rest: str) -> Option<Effect> {
+    .Some(match w {
+        "oro" | "gold" => .Gold(r.number(rest, 2, 20)), "herida" | "hurt" => .Hurt(r.number(rest, 2, 12))
+        "recordar" | "remember" => { if rest.len() == 0 { r.fail("di qué hay que recordar", "say what to remember") }; .Fact(fold(rest)) },
+        "mostrar" | "reveal" => .Reveal, "pista" | "clue" => .Clue, "curar" | "heal" => .Heal, "pocion" | "potion" => .Potion, "ruido" | "noise" => .Noise
+        "combate" | "fight" => .Fight, "sorprender" | "surprise" => .Mine, "sorprendidos" | "surprised" => .Theirs, "debilitar" | "weaken" => .Wound, "reducir" | "reduce" => .Fewer, "vencer" | "defeat" => .Clear
+        _ => return .None,
+    })
+}
+
+fn Reader.apply(mut r: Reader, mut p: Piece, e: Effect) {
+    let n = p.choices.len()
+    if n == 0 || r.side == 0 { r.fail("las consecuencias van debajo de BIEN o de MAL", "consequences go below SUCCESS or FAILURE"); return }
+    let foes = p.kind == Kind.Monster || p.kind == Kind.Attitude || p.kind == Kind.Calling
+    let ok = match e {
+        .Fight | .Mine | .Theirs | .Wound | .Fewer | .Clear => foes
+        .Fact(_) | .Hurt(_) => true
+        .Noise => !foes
+        _ => !foes && p.kind != Kind.Passage
+    }
+    if !ok { r.fail("esa consecuencia no se puede usar en este tipo de pieza", "that consequence cannot be used in this kind of piece"); return }
+    let list: Vec<Effect> = [e.clone()]
+    // Starting a fight in some special way is starting a fight.
+    match e { .Mine | .Theirs | .Wound | .Fewer => list.push(.Fight), _ => {} }
+    for x in list {
+        if r.side == 1 { if !p.choices[n - 1].gain.contains(x) { p.choices[n - 1].gain.push(x.clone()) } }
+        else if !p.choices[n - 1].loss.contains(x) { p.choices[n - 1].loss.push(x.clone()) }
+    }
+}
+
+/// `w` with one of its languages changed.
+fn joined(w: Words, t: str, english: bool) -> Words { if english { Words { es: w.es.clone(), en: t.clone() } } else { Words { es: t.clone(), en: w.en.clone() } } }
+
+/// Completes the last text with the other language.
+fn Reader.translate(mut r: Reader, mut p: Piece, rest: str, english: bool) {
+    if r.last == Last.Nothing { r.fail("la traducción va justo debajo de un texto", "a translation goes right below a text"); return }
+    let label = r.last == Last.Label
+    let t = r.clean(rest, if label { LABEL_MAX } else { TEXT_MAX })
+    if label { t = upper(t) }
+    let n = p.choices.len()
+    match r.last {
+        .Label => { p.choices[n - 1].label = joined(p.choices[n - 1].label, t, english) },
+        .Win => { p.choices[n - 1].win = joined(p.choices[n - 1].win, t, english) },
+        .Lose => { p.choices[n - 1].lose = joined(p.choices[n - 1].lose, t, english) },
+        .Aid => if p.aid is .Some(a) { p.aid = .Some(Aid { fact: a.fact.clone(), ease: a.ease, text: joined(a.text, t, english) }) },
+        _ => { let k = if p.kind == Kind.Story { r.side } else { p.texts.len() - 1 }; p.texts[k] = joined(p.texts[k], t, english) },
+    }
+    r.lacks = 0
+}
+
+/// One line inside a piece.
+fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
+    if w == "en" || w == "es" { r.translate(mut p, rest, w == "en"); return }
+    r.pending()
+    let n = p.choices.len()
+    if p.kind == Kind.Story {
+        let k: u64 = match w { "presagio" | "omen" => 0, "pista" | "clue" => 1, "verdad" | "truth" => 2, "ruego" | "plea" => 3, _ => 9 }
+        if k == 9 { r.fail("una historia lleva PRESAGIO, PISTA, VERDAD y RUEGO", "a story has OMEN, CLUE, TRUTH and PLEA"); return }
+        p.texts[k] = same(r.clean(rest, TEXT_MAX))
+        r.side = k
+        r.last = .Text
+        r.lacks = r.line
+        return
+    }
+    match w {
+        "texto" | "text" => {
+            if n > 0 { r.fail("TEXTO va antes de las opciones", "TEXT goes before the options"); return }
+            if p.texts.len() > 0 && p.kind != Kind.Monster { r.fail("esta pieza lleva un solo TEXTO", "this piece has a single TEXT"); return }
+            p.texts.push(same(r.clean(rest, TEXT_MAX)))
+            r.last = .Text
+            r.lacks = r.line
+        },
+        "opcion" | "option" => if p.kind == Kind.Ambience { r.fail("un ambiente solo lleva TEXTO", "an ambience only has TEXT") } else { r.option(mut p, rest) },
+        "bien" | "success" | "mal" | "failure" => {
+            if n == 0 { r.fail("BIEN y MAL van dentro de una OPCIÓN", "SUCCESS and FAILURE go inside an OPTION"); return }
+            let good = w == "bien" || w == "success"
+            let t = same(r.clean(rest, TEXT_MAX))
+            if good { p.choices[n - 1].win = move t } else { p.choices[n - 1].lose = move t }
+            r.side = if good { 1 } else { 2 }
+            r.last = if good { .Win } else { .Lose }
+            r.lacks = r.line
+        },
+        "si" | "if" => r.cond(mut p, rest),
+        "sigilo" | "stealth" => if p.kind != Kind.Attitude { r.fail("SIGILO solo va en una ACTITUD", "STEALTH only goes in an ATTITUDE") } else { p.stealth = r.number(rest, 5, 25).to_i64() },
+        "ayuda" | "help" => {
+            if p.kind != Kind.Monster { r.fail("AYUDA solo va en un MONSTRUO", "HELP only goes in a MONSTER"); return }
+            // `grease 4: The grease will catch at once.`
+            let at = std.text.find(rest, ":") ?? 0
+            let left = rest[0..at].trim()
+            let cut = std.text.rfind(left, " ") ?? 0
+            if cut == 0 { r.fail("un ejemplo: AYUDA grasa 4: La grasa prenderá enseguida.", "an example: HELP grease 4: The grease will catch at once."); return }
+            let ease = r.number(left[cut..left.len()], 1, 10).to_i64()
+            p.aid = .Some(Aid { fact: fold(left[0..cut]), ease, text: same(r.clean(rest[at + 1..rest.len()].trim(), TEXT_MAX)) })
+            r.last = .Aid
+            r.lacks = r.line
+        },
+        _ => {
+            if r.effect(w, rest) is .Some(e) { r.apply(mut p, e) }
+            else { let near = guess(w); r.fail("no conozco la palabra «$w»${if near.len() > 0 { "; ¿querías decir «$near»?" } else { "" }}", "unknown word «$w»${if near.len() > 0 { "; did you mean «$near»?" } else { "" }}") }
+        },
+    }
+}
+
+/// Nearest known word, for typing mistakes.
+fn guess(w: str) -> str {
+    let best = ""
+    let least: u64 = 3
+    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer",
+        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "hurt", "remember", "reveal", "heal", "potion", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat"] {
+        if std.text.damerau_levenshtein(w, k, 2) is .Some(d) { if d < least && d * 2 < k.len() { least = d; best = k.clone() } }
+    }
+    best
+}
+
+/// Reads one file and adds its pieces to the book. A piece with errors is left out; the rest of the file is used.
+pub fn Book.read(mut b: Book, file: str, text: str) {
+    let before = b.pieces.len()
+    let r = Reader { file: file.clone(), line: 0, out: std.mem.take(mut b.pieces), faults: std.mem.take(mut b.faults), piece: .None, bad: false, last: .Nothing, lacks: 0, side: 0 }
+    for raw in text.lines() {
+        r.line += 1
+        let row = raw.replace("\u{FEFF}", "").replace("\r", "").trim()
+        if row.len() == 0 || row.starts_with("#") { continue }
+        let (w, rest) = head(row)
+        // Inside an option `clase` or `paso` could only be a new piece: those words are never consequences.
+        if kind_of(w) is .Some(k) { r.open(k, rest); continue }
+        let .Some(p) = r.piece.clone() else {
+            r.fail("hay que empezar con una pieza, como LUGAR o SUCESO", "start with a piece, such as PLACE or EVENT")
+            continue
+        }
+        r.inside(mut p, w, rest)
+        r.piece = .Some(move p)
+    }
+    r.line += 1
+    r.close()
+    b.pieces = move r.out
+    b.faults = move r.faults
+    b.files.push((file.clone(), b.pieces.len() - before))
+}
+
+pub fn Book.new() -> Book { Book { pieces: [], faults: [], files: [] } }
+
+/// The book the game carries inside.
+pub fn basic() -> Book {
+    let b = Book.new()
+    for f in bnd.base.files() { b.read(f.0, f.1) }
+    b
+}
+
+pub fn Book.of(b: Book, kind: Kind) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..b.pieces.len() { if b.pieces[i].kind == kind { out.push(i) } }
+    out
+}
+
+/// Pieces about a beast or a class.
+pub fn Book.about(b: Book, kind: Kind, name: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..b.pieces.len() { if b.pieces[i].kind == kind && b.pieces[i].name == name { out.push(i) } }
+    out
+}
+
+pub fn Book.find(b: Book, kind: Kind, name: str) -> Option<u64> {
+    let all = b.about(kind, name)
+    if all.len() > 0 { .Some(all[0]) } else { .None }
+}
+
+/// The place can give the clue.
+pub fn Piece.telling(p: Piece) -> bool {
+    for c in p.choices { if c.conds.len() == 0 && c.gain.contains(Effect.Clue) { return true } }
+    false
+}
+
+/// What a crypt cannot do without, in both languages; empty if nothing is missing.
+pub fn Book.missing(b: Book) -> Option<Words> {
+    let (plain, tells, calm): (u64, u64, u64) = (0, 0, 0)
+    for p in b.pieces {
+        if p.kind == Kind.Place { if p.telling() { tells += 1 } else { plain += 1 } }
+        if p.kind == Kind.Attitude && p.conds.len() == 0 { calm += 1 }
+    }
+    if b.of(.Story).len() == 0 { return .Some(Words { es: "no queda ninguna HISTORIA", en: "there is no STORY left" }) }
+    if tells == 0 { return .Some(Words { es: "ningún LUGAR da la pista", en: "no PLACE gives the clue" }) }
+    if plain + tells < 9 { return .Some(Words { es: "hacen falta al menos nueve piezas LUGAR", en: "at least nine PLACE pieces are needed" }) }
+    if b.of(.Ambience).len() == 0 { return .Some(Words { es: "no queda ningún AMBIENTE", en: "there is no AMBIENCE left" }) }
+    if calm == 0 { return .Some(Words { es: "hace falta una ACTITUD sin condiciones", en: "an ATTITUDE without conditions is needed" }) }
+    for x in bnd.crypt.beasts() { if b.about(.Monster, beast_key(x)).len() == 0 { return .Some(Words { es: "falta el monstruo ${beast_key(x)}", en: "the monster ${beast_key(x)} is missing" }) } }
+    .None
+}
+
+/// Facts asked for somewhere but never remembered are usually a typing mistake.
+pub fn Book.review(mut b: Book) {
+    let made: Vec<str> = []
+    for p in b.pieces { for c in p.choices { for list in [c.gain.clone(), c.loss.clone()] { for e in list { if e is .Fact(f) { made.push(f.clone()) } } } } }
+    let more: Vec<Fault> = []
+    for p in b.pieces {
+        let asked: Vec<str> = []
+        for c in p.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } }
+        for k in p.choices { for c in k.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } } }
+        if p.aid is .Some(a) { asked.push(a.fact.clone()) }
+        for f in asked { if !made.contains(f) { more.push(Fault { file: p.file.clone(), line: p.line, text: Words { es: "ninguna opción hace recordar «$f»", en: "no option remembers «$f»" }, hint: true }) } }
+    }
+    for f in more { b.faults.push(f.clone()) }
+}
+
+pub const DIR: str = "aventuras"
+
+/// The book inside the game plus the folder next to it. A file with the name of a basic one takes its place.
+pub fn load() -> Book needs { std.sys.Fs } {
+    let names: Vec<str> = []
+    let list: Option<Vec<std.sys.DirEntry>> = try { std.sys.Fs.list(DIR)? }
+    if list is .Some(all) { for e in all { if fold(e.name).ends_with(".txt") { names.push(e.name.clone()) } } }
+    names.sort()
+    let texts: Vec<(str, Option<str>)> = []
+    for n in names { let t: Option<str> = try { std.sys.Fs.read_text("$DIR/$n")? }; texts.push((n.clone(), t.clone())) }
+    let b = Book.new()
+    for f in bnd.base.files() {
+        let text = f.1.clone()
+        for t in texts { if t.0 == f.0 && t.1 is .Some(s) { text = s.clone() } }
+        b.read(f.0, text)
+    }
+    // The basic pieces cannot be left incomplete.
+    if b.missing() is .Some(w) {
+        let whole = basic()
+        for f in b.faults { whole.faults.push(f.clone()) }
+        whole.faults.push(Fault { file: DIR, line: 0, text: Words { es: "${w.es}; se usan las piezas originales", en: "${w.en}; the original pieces are used" }, hint: false })
+        b = move whole
+    }
+    for t in texts {
+        if t.1 is .Some(s) {
+            let base = false
+            for f in bnd.base.files() { if f.0 == t.0 { base = true } }
+            if !base { b.read(t.0, s) }
+        } else { b.faults.push(Fault { file: t.0.clone(), line: 0, text: Words { es: "no se puede leer; guárdalo como texto UTF-8", en: "it cannot be read; save it as UTF-8 text" }, hint: false }) }
+    }
+    b.review()
+    b
+}
+
+/// How many errors and how many hints.
+pub fn Book.count(b: Book) -> (u64, u64) {
+    let (bad, hints): (u64, u64) = (0, 0)
+    for f in b.faults { if f.hint { hints += 1 } else { bad += 1 } }
+    (bad, hints)
+}
+
+pub fn Fault.line_text(f: Fault, l: bnd.lang.Lang) -> str {
+    let place = if f.line > 0 { "${f.file}:${f.line}" } else { f.file.clone() }
+    "$place: ${if f.hint { l.t("aviso") } else { "error" }}: ${f.text.get(l)}"
+}
+
+/// Report of the checker, one line each.
+pub fn Book.report(b: Book, l: bnd.lang.Lang) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in b.files { out.push("${f.0}: ${f.1} ${l.t(if f.1 == 1 { "pieza" } else { "piezas" })}") }
+    for f in b.faults { if !f.hint { out.push(f.line_text(l)) } }
+    for f in b.faults { if f.hint { out.push(f.line_text(l)) } }
+    let (bad, hints) = b.count()
+    out.push(if bad + hints == 0 { l.t("Todo correcto.") } else { "${l.t("Errores")}: $bad. ${l.t("Avisos")}: $hints." })
+    out
+}

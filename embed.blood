@@ -1,0 +1,20 @@
+/// Copies the basic adventure files into `base.blood`, so that the game always has them: `blood run bnd.embed.main`.
+namespace bnd.embed
+
+pub const FILES: [str; 6] = ["historias.txt", "lugares.txt", "sucesos.txt", "monstruos.txt", "clases.txt", "pasos.txt"]
+
+fn quoted(s: str) -> str { s.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\r", "") }
+
+/// The whole of `base.blood`.
+pub fn source() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out = "/// Basic adventure files. Generated from `aventuras/` by `blood run bnd.embed.main`: do not edit by hand.\nnamespace bnd.base\n\npub fn files() -> Vec<(str, str)> {\n    [\n"
+    for f in FILES {
+        out.push("        (\"$f\", std.text.join([\n")
+        for row in std.sys.Fs.read_text("aventuras/$f")?.lines() { out.push("            \"${quoted(row)}\"\n") }
+        out.push("        ], \"\\n\"))\n")
+    }
+    out.push("    ]\n}\n")
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } { provide { std.sys.Host } { std.sys.write_text("base.blood", source()?)? } }

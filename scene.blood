@@ -9,7 +9,7 @@ namespace bnd
 
 struct Scene {
     plot: bnd.tale.Plot
-    say: Vec<str>
+    say: Vec<bnd.book.Words>
     /// Name and number that complete the text.
     actor: str, count: u64
     since: u64
@@ -34,8 +34,10 @@ fn Opening.plain() -> Opening { Opening { mine: false, theirs: false, wound: fal
 const INKING: u64 = 14
 const LETTERS: u64 = 75
 const STORY: i64 = 158
+/// Lines of the narrator seen at once.
+const TOLD: u64 = 4
 
-fn App.saga(a: App) -> bnd.tale.Saga { a.delve().saga ?? bnd.tale.Saga.new(a.crypt[0].first) }
+fn App.saga(a: App) -> bnd.tale.Saga { (a.delve().saga ?? bnd.tale.Saga.new(a.crypt[0].first)).modern() }
 
 fn App.recall(mut a: App, move s: bnd.tale.Saga) {
     let d = a.delve()
@@ -65,23 +67,32 @@ fn App.set_vigor(mut a: App, who: u64, v: bnd.party.Vigor) {
 
 /// Starts narrating the room the party is in.
 fn App.raise(mut a: App) {
+    let plot = bnd.tale.Plot.new(a.crypt[0], a.seed(), a.book)
+    let s = a.saga()
+    if s.plot is .Some(names) { plot = plot.restore(a.book, names) } else { s.plot = .Some(plot.names(a.book)); a.recall(move s) }
     a.scene_now = [Scene {
-        plot: bnd.tale.Plot.new(a.crypt[0], a.seed()), say: [], actor: "", count: 0, since: a.clock, deeds: [], row: 0, ways: [], pick: 0, then: .Choose, path: []
+        plot: move plot, say: [], actor: "", count: 0, since: a.clock, deeds: [], row: 0, ways: [], pick: 0, then: .Choose, path: []
         trial: .None, roll: [], luck: bnd.sim.Rng.new(bnd.sim.mix(a.clock + a.seed()))
     }]
     a.narrate([])
 }
 
 /// Tells `first` and, if empty, describes the room. Then offers what can be done.
-fn App.narrate(mut a: App, first: Vec<str>) {
+fn App.narrate(mut a: App, first: Vec<bnd.book.Words>) {
     let s = a.saga()
     let d = a.delve()
+    let news: Vec<bnd.book.Words> = first.clone()
+    if bnd.tale.summon(a.book, a.crypt[0], a.scene_now[0].plot, mut s, d) {
+        a.recall(s.clone())
+        // Something begins right after an attempt: it is told after the outcome.
+        if news.len() > 0 { if bnd.tale.happening(a.book, a.crypt[0], a.scene_now[0].plot, s, d) is .Some(w) { news.push(w.clone()) } }
+    }
     let party = a.party()
     let who: Vec<bnd.hero.Hero> = []
     let energy: Vec<u64> = []
     for p in party { who.push(p.0.clone()); energy.push(p.1.energy) }
-    a.scene_now[0].deeds = bnd.tale.deeds(a.crypt[0], a.scene_now[0].plot, s, d, who, energy)
-    a.scene_now[0].say = if first.len() > 0 { first.clone() } else { bnd.tale.describe(a.crypt[0], a.scene_now[0].plot, s, d) }
+    a.scene_now[0].deeds = bnd.tale.deeds(a.book, a.crypt[0], a.scene_now[0].plot, s, d, who, energy)
+    a.scene_now[0].say = if news.len() > 0 { move news } else { bnd.tale.describe(a.book, a.crypt[0], a.scene_now[0].plot, s, d) }
     a.scene_now[0].since = a.clock
     a.scene_now[0].row = 0
     a.scene_now[0].ways = []
@@ -102,7 +113,7 @@ fn App.story(a: App) -> Vec<str> {
     let all = ""
     for k in s.say {
         if all.len() > 0 { all.push(" ") }
-        all.push(bnd.tale.fill(l.t(k), s.actor, s.count))
+        all.push(bnd.tale.fill(k.get(l), s.actor, s.count))
     }
     bnd.talk.wrap(all, LETTERS)
 }
@@ -196,7 +207,7 @@ fn App.choose(mut a: App) {
 /// Spends the attempt and sends the party wherever needed. The roll waits for them to arrive.
 fn App.attempt(mut a: App, e: bnd.tale.Deed, w: Way) {
     let s = a.saga()
-    if bnd.tale.once(e) { s.tried.push(s.room * 1000 + e.id) }
+    if bnd.tale.once(e) { s.spend(e) }
     if e.id == 8 { s.rests += 1 }
     a.recall(move s)
     if e.edge {
@@ -227,9 +238,9 @@ fn App.resolve(mut a: App) {
     a.scene_now[0].trial = .None
     a.scene_now[0].roll = []
     let party = a.party()
-    let say: Vec<str> = []
+    let say: Vec<bnd.book.Words> = []
     let line = if made { e.win.clone() } else { e.lose.clone() }
-    if line.len() > 0 { say.push(line) }
+    if line.es.len() > 0 { say.push(line) }
     a.scene_now[0].actor = party[w.who].0.name.clone()
     a.scene_now[0].count = 0
     let s = a.saga()
@@ -244,16 +255,16 @@ fn App.resolve(mut a: App) {
                 let bag = a.bag()
                 bag.gold += n
                 a.save.bag = .Some(bag)
-                say.push("(+# monedas de oro)")
+                say.push(bnd.book.own("(+# monedas de oro)"))
             },
             .Hurt(die) => {
                 let n = a.toss(1, die)
                 a.scene_now[0].count = n
                 // Whoever helps shares the risk. A trap always leaves someone standing.
                 for i in 0..party.len() { if i == w.who || w.help { let v = a.party()[i].1; a.set_vigor(i, bnd.party.Vigor { life: if v.life > n { v.life - n } else { 1 }, ..v }) } }
-                say.push(if w.help { "(-# de vida a los dos)" } else { "(-# de vida)" })
+                say.push(bnd.book.own(if w.help { "(-# de vida a los dos)" } else { "(-# de vida)" }))
             },
-            .Fact(f) => if !s.facts.contains(f) { s.facts.push(f) },
+            .Fact(f) => s.note(f),
             .Clue => { s.clue = true },
             .Reveal => for q in a.crypt[0].doors.clone() { if q.0 == s.room { s.known.push(q.1) }; if q.1 == s.room { s.known.push(q.0) } },
             .Heal => for i in 0..party.len() {
@@ -261,7 +272,7 @@ fn App.resolve(mut a: App) {
                 let top = party[i].0.life()
                 a.set_vigor(i, bnd.party.Vigor { life: std.num.min(v.life + (top + 1) / 2, top), energy: std.num.min(v.energy + 1, bnd.party.energy(party[i].0)), xp: v.xp })
             },
-            .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push("(+1 poción)") },
+            .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push(bnd.book.own("(+1 poción)")) },
             // The noise alerts the neighboring rooms, or only the destination one if heading toward it.
             .Noise => if e.to != bnd.tale.NOWHERE { s.alert.push(e.to) } else { for q in a.crypt[0].doors.clone() { if q.0 == s.room { s.alert.push(q.1) }; if q.1 == s.room { s.alert.push(q.0) } } },
             .Mine => { open.mine = true }, .Theirs => { open.theirs = true }, .Wound => { open.wound = true }, .Fewer => { open.fewer = true }
@@ -297,14 +308,16 @@ fn App.toss(mut a: App, n: u64, die: u64) -> u64 {
 }
 
 /// Takes the party to another room: up to the door if someone is inside, and to the center if not.
-fn App.travel(mut a: App, to: u64, say: Vec<str>) {
+fn App.travel(mut a: App, to: u64, say: Vec<bnd.book.Words>) {
     let s = a.saga()
     if s.room != to { s.from = s.room }
     s.room = to
     if !s.been.contains(to) { s.been.push(to) }
     a.recall(move s)
     let text = say.clone()
-    for k in bnd.tale.describe(a.crypt[0], a.scene_now[0].plot, a.saga(), a.delve()) { text.push(k.clone()) }
+    let s = a.saga()
+    if bnd.tale.summon(a.book, a.crypt[0], a.scene_now[0].plot, mut s, a.delve()) { a.recall(move s) }
+    for k in bnd.tale.describe(a.book, a.crypt[0], a.scene_now[0].plot, a.saga(), a.delve()) { text.push(k.clone()) }
     a.narrate(text)
     let mid = a.crypt[0].rooms[to].mid()
     a.head(mid)
@@ -319,7 +332,7 @@ fn App.travel(mut a: App, to: u64, say: Vec<str>) {
 }
 
 /// A danger resolved without fighting is worth the same experience.
-fn App.spare(mut a: App, i: u64, say: Vec<str>) {
+fn App.spare(mut a: App, i: u64, say: Vec<bnd.book.Words>) {
     a.foe = i
     a.opening = Opening.plain()
     let xp: u64 = 0
@@ -328,7 +341,7 @@ fn App.spare(mut a: App, i: u64, say: Vec<str>) {
     d.done.push(i)
     a.save.crypt = .Some(move d)
     let lines = a.learned(xp / a.party().len())
-    let text: Vec<str> = []
+    let text: Vec<bnd.book.Words> = []
     for k in say { text.push(k.clone()) }
     a.narrate(text)
     a.report = Report { title: a.options.lang.t("SIN PELEAR"), color: bnd.render.INK, lines: move lines, next: .Crypt }
@@ -352,7 +365,7 @@ fn App.learned(mut a: App, xp: u64) -> Vec<(str, u32)> {
 }
 
 /// Opens the room's chest and shows what it holds.
-fn App.unlock(mut a: App, say: Vec<str>, smash: bool) {
+fn App.unlock(mut a: App, say: Vec<bnd.book.Words>, smash: bool) {
     let l = a.options.lang
     let room = a.saga().room
     let .Some(i) = a.crypt[0].coffer(room) else { a.narrate(say); return }
@@ -387,7 +400,13 @@ fn App.tell(a: App, mut px: [u32]) {
     let walking = s.path.len() > 0 || a.walk.on
     let shown = if s.roll.len() > 0 || s.trial.is_some() { 9999 } else if a.clock > s.since { (a.clock - s.since) / INKING } else { 0 }
     let y = STORY + 9
-    for row in a.story() {
+    let rows = a.story()
+    // If it does not fit, the first lines move up as the text is written.
+    let (sum, at): (u64, u64) = (0, 0)
+    for i in 0..rows.len() { if sum < shown { at = i }; sum += letters([rows[i].clone()]) }
+    let skip = if at >= TOLD { at + 1 - TOLD } else { 0 }
+    for i in 0..skip { let n = letters([rows[i].clone()]); shown = if shown > n { shown - n } else { 0 } }
+    for row in rows[skip..rows.len()] {
         let n: u64 = 0
         let end: u64 = 0
         for c: u32 in row.chars() { if n < shown { end += if c < 128 { 1 } else if c < 2048 { 2 } else { 3 } }; n += 1 }
@@ -401,7 +420,7 @@ fn App.tell(a: App, mut px: [u32]) {
     else if s.ways.len() > 0 {
         let party = a.party()
         let e = s.deeds[s.row]
-        bnd.render.text(mut px, "${l.t(e.label)}: ${l.t("¿QUIÉN TIRA?")}", 14, STORY + 53, bnd.render.GREY)
+        bnd.render.text(mut px, "${e.label.get(l)}: ${l.t("¿QUIÉN TIRA?")}", 14, STORY + 53, bnd.render.GREY)
         for i in 0..s.ways.len() {
             let w = s.ways[i]
             let plus = bnd.tale.bonus(party[w.who].0, e.stat)
@@ -421,9 +440,9 @@ fn App.tell(a: App, mut px: [u32]) {
             let x: i64 = if i % 8 < 4 { 24 } else { 254 }
             let yy = STORY + 53 + (i % 4).to_i64() * 11
             let hot = i == s.row
-            bnd.render.text(mut px, l.t(e.label), x, yy, if hot { bnd.render.RED } else { bnd.render.INK })
+            bnd.render.text(mut px, e.label.get(l), x, yy, if hot { bnd.render.RED } else { bnd.render.INK })
             if e.stat != bnd.tale.FREE {
-                let w = bnd.render.width(l.t(e.label))
+                let w = bnd.render.width(e.label.get(l))
                 bnd.render.text(mut px, "${l.t(bnd.hero.stat_short(e.stat))} ${e.need}", x + w + 8, yy, if e.edge { bnd.render.BLUE } else { bnd.render.GREY })
             }
             if hot { bnd.render.disc(mut px, x.to_f64() - 7.0, yy.to_f64() + 3.0, 0.0, 2.0, bnd.render.RED) }

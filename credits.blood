@@ -31,9 +31,12 @@ pub fn entries() -> Vec<(bool, str)> {
 }
 
 /// Splits by words; a word longer than the row is cut.
-pub fn lines(l: bnd.lang.Lang) -> Vec<Line> {
+pub fn lines(l: bnd.lang.Lang) -> Vec<Line> { wrapped(entries(), l) }
+
+/// Titles and paragraphs split to the window width.
+pub fn wrapped(all: Vec<(bool, str)>, l: bnd.lang.Lang) -> Vec<Line> {
     let out: Vec<Line> = []
-    for e in entries() {
+    for e in all {
         if e.0 && out.len() > 0 { out.push(Line { head: false, text: "" }) }
         let row = ""
         for w in l.t(e.1).split(" ") {
