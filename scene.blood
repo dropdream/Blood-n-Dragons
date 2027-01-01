@@ -1,8 +1,8 @@
 /// The current scene: the narrator speaks, the party chooses, the dice roll and the figures walk on their own.
 namespace bnd
 
-/// What happens on pressing Enter when the narrator finishes.
-@derive(Copy, Eq, Show) enum Then { Choose, Fight }
+/// What happens on pressing Enter when the narrator finishes. In missions also the next scene, or the end and whether it went well.
+@derive(Copy, Eq, Show) enum Then { Choose, Fight, Next(u64), Over(bool) }
 
 /// Way of attempting it: who rolls and whether someone else helps.
 @derive(Copy) struct Way { who: u64, help: bool }
@@ -124,7 +124,7 @@ fn App.told(a: App) -> bool { a.clock >= a.scene_now[0].since + letters(a.story(
 
 /// One instant in the crypt: the figures walk, the dice roll and the flame moves.
 fn App.prowl(mut a: App, now: u64) -> bool {
-    if a.task != Task.None || a.crypt.len() == 0 || a.scene_now.len() == 0 { return false }
+    if a.task != Task.None || a.crypt.len() == 0 && !a.away() || a.scene_now.len() == 0 { return false }
     let before = a.beat
     a.beat = now / 70
     if a.scene_now[0].roll.len() > 0 {
@@ -168,7 +168,7 @@ fn App.crypt_key(mut a: App, key: i32) needs { std.sys.Fs } {
         if a.scene_now[0].ways.len() > 0 { a.scene_now[0].ways = [] } else if !rolling { a.go(.Main, 0) }
         return
     }
-    if action == 9 || action == 10 { a.spin = (a.spin + (if action == 9 { 1 } else { 3 })) % 4; a.task = .Arrive; return }
+    if (action == 9 || action == 10) && !a.away() { a.spin = (a.spin + (if action == 9 { 1 } else { 3 })) % 4; a.task = .Arrive; return }
     if rolling {
         // Enter stops the dice and, if they are already still, continues.
         if go { if a.clock < a.scene_now[0].since + bnd.arena.ROLL { a.scene_now[0].since = a.clock - bnd.arena.ROLL } else { a.resolve() } }
@@ -178,7 +178,7 @@ fn App.crypt_key(mut a: App, key: i32) needs { std.sys.Fs } {
     if action == 3 { a.go(.Card, 0); return }
     if action == 4 { a.keep(); return }
     if !a.told() { if go { a.scene_now[0].since = 0 }; return }
-    if a.scene_now[0].then == Then.Fight { if go { a.clash_now() }; return }
+    if a.scene_now[0].then != Then.Choose { let next = a.scene_now[0].then; if go { a.follow(next) }; return }
     let picking = a.scene_now[0].ways.len() > 0
     let n = if picking { a.scene_now[0].ways.len() } else { a.scene_now[0].deeds.len() }
     let at = if picking { a.scene_now[0].pick } else { a.scene_now[0].row }
@@ -206,10 +206,13 @@ fn App.choose(mut a: App) {
 
 /// Spends the attempt and sends the party wherever needed. The roll waits for them to arrive.
 fn App.attempt(mut a: App, e: bnd.tale.Deed, w: Way) {
-    let s = a.saga()
-    if bnd.tale.once(e) { s.spend(e) }
-    if e.id == 8 { s.rests += 1 }
-    a.recall(move s)
+    if a.away() { if a.save.quest.clone() is .Some(q) { if e.id == 0 { q.spent.push(e.key.clone()) }; a.keep_quest(move q) } }
+    else {
+        let s = a.saga()
+        if bnd.tale.once(e) { s.spend(e) }
+        if e.id == 8 { s.rests += 1 }
+        a.recall(move s)
+    }
     if e.edge {
         let v = a.party()[w.who].1
         a.set_vigor(w.who, bnd.party.Vigor { energy: v.energy - std.num.min(v.energy, 1), ..v })
@@ -230,6 +233,36 @@ fn App.cast(mut a: App) {
     a.scene_now[0].roll = [move r]
 }
 
+/// Consequences shared by the crypt and the missions: gold, wounds, healing and potions. False if it is another one.
+fn App.common(mut a: App, k: bnd.book.Effect, w: Way, mut say: Vec<bnd.book.Words>) -> bool {
+    let party = a.party()
+    match k {
+        .Gold(die) => {
+            let n = a.share(a.toss(2, die))
+            a.scene_now[0].count = n
+            let bag = a.bag()
+            bag.gold += n
+            a.save.bag = .Some(bag)
+            say.push(bnd.book.own("(+# monedas de oro)"))
+        },
+        .Hurt(die) => {
+            let n = a.toss(1, die)
+            a.scene_now[0].count = n
+            // Whoever helps shares the risk. A trap always leaves someone standing.
+            for i in 0..party.len() { if i == w.who || w.help { let v = a.party()[i].1; a.set_vigor(i, bnd.party.Vigor { life: if v.life > n { v.life - n } else { 1 }, ..v }) } }
+            say.push(bnd.book.own(if w.help { "(-# de vida a los dos)" } else { "(-# de vida)" }))
+        },
+        .Heal => for i in 0..party.len() {
+            let v = a.party()[i].1
+            let top = party[i].0.life()
+            a.set_vigor(i, bnd.party.Vigor { life: std.num.min(v.life + (top + 1) / 2, top), energy: std.num.min(v.energy + 1, bnd.party.energy(party[i].0)), xp: v.xp })
+        },
+        .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push(bnd.book.own("(+1 poción)")) },
+        _ => return false,
+    }
+    true
+}
+
 /// Tells the result and applies its consequences.
 fn App.resolve(mut a: App) {
     let .Some(t) = a.scene_now[0].trial.clone() else { a.scene_now[0].roll = []; return }
@@ -237,6 +270,7 @@ fn App.resolve(mut a: App) {
     let made = a.scene_now[0].roll.len() == 0 || a.scene_now[0].roll[0].made
     a.scene_now[0].trial = .None
     a.scene_now[0].roll = []
+    if a.away() { a.outcome(e, w, made); return }
     let party = a.party()
     let say: Vec<bnd.book.Words> = []
     let line = if made { e.win.clone() } else { e.lose.clone() }
@@ -248,31 +282,11 @@ fn App.resolve(mut a: App) {
     let open = Opening.plain()
     let (fight, moved, smash) = (false, false, false)
     for k in if made { e.gain.clone() } else { e.loss.clone() } {
+        if a.common(k, w, mut say) { continue }
         match k {
-            .Gold(die) => {
-                let n = a.share(a.toss(2, die))
-                a.scene_now[0].count = n
-                let bag = a.bag()
-                bag.gold += n
-                a.save.bag = .Some(bag)
-                say.push(bnd.book.own("(+# monedas de oro)"))
-            },
-            .Hurt(die) => {
-                let n = a.toss(1, die)
-                a.scene_now[0].count = n
-                // Whoever helps shares the risk. A trap always leaves someone standing.
-                for i in 0..party.len() { if i == w.who || w.help { let v = a.party()[i].1; a.set_vigor(i, bnd.party.Vigor { life: if v.life > n { v.life - n } else { 1 }, ..v }) } }
-                say.push(bnd.book.own(if w.help { "(-# de vida a los dos)" } else { "(-# de vida)" }))
-            },
             .Fact(f) => s.note(f),
             .Clue => { s.clue = true },
             .Reveal => for q in a.crypt[0].doors.clone() { if q.0 == s.room { s.known.push(q.1) }; if q.1 == s.room { s.known.push(q.0) } },
-            .Heal => for i in 0..party.len() {
-                let v = a.party()[i].1
-                let top = party[i].0.life()
-                a.set_vigor(i, bnd.party.Vigor { life: std.num.min(v.life + (top + 1) / 2, top), energy: std.num.min(v.energy + 1, bnd.party.energy(party[i].0)), xp: v.xp })
-            },
-            .Potion => { let bag = a.bag(); bag.potions += 1; a.save.bag = .Some(bag); say.push(bnd.book.own("(+1 poción)")) },
             // The noise alerts the neighboring rooms, or only the destination one if heading toward it.
             .Noise => if e.to != bnd.tale.NOWHERE { s.alert.push(e.to) } else { for q in a.crypt[0].doors.clone() { if q.0 == s.room { s.alert.push(q.1) }; if q.1 == s.room { s.alert.push(q.0) } } },
             .Mine => { open.mine = true }, .Theirs => { open.theirs = true }, .Wound => { open.wound = true }, .Fewer => { open.fewer = true }
@@ -280,6 +294,8 @@ fn App.resolve(mut a: App) {
             .Clear => if foe is .Some(i) { a.recall(s.clone()); a.spare(i, say); return },
             .Open => { a.recall(s.clone()); a.unlock(say, false); return },
             .Leave => { a.recall(s.clone()); a.home_again(); return },
+            // The common ones are already applied and the rest belong to missions.
+            _ => {},
         }
     }
     a.opening = open
@@ -416,7 +432,7 @@ fn App.tell(a: App, mut px: [u32]) {
     }
     if !a.told() || s.roll.len() > 0 || s.trial.is_some() || walking && s.then == Then.Choose && s.deeds.len() > 0 && a.far() { return }
     let help = "FLECHAS: ELEGIR   ENTRAR: ACEPTAR"
-    if s.then == Then.Fight { help = "ENTRAR: SEGUIR" }
+    if s.then != Then.Choose { help = "ENTRAR: SEGUIR" }
     else if s.ways.len() > 0 {
         let party = a.party()
         let e = s.deeds[s.row]

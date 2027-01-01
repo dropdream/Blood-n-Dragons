@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Todo lo que cuenta el narrador de la cripta está en los archivos `.txt` de esta carpeta. Para añadir cosas no hace falta programar: crea un archivo `.txt` nuevo aquí, escribe, y el juego lo leerá al abrirse.
+Todo lo que cuenta el narrador, en la cripta y en las misiones de los gremios, está en los archivos `.txt` de esta carpeta. Para añadir cosas no hace falta programar: crea un archivo `.txt` nuevo aquí, escribe, y el juego lo leerá al abrirse.
 
 ## Un ejemplo completo
 
@@ -68,6 +68,7 @@ Características: Fuerza, Destreza, Constitución, Inteligencia, Sabiduría y Ca
 | `MONSTRUO` | Frases y ardides para Rata, Esqueleto, Araña, Necrófago o Cavador | Uno o varios `TEXTO`, opciones y `AYUDA` |
 | `CLASE` | Lo que solo puede intentar una clase, como Bardo o Mago | Opciones |
 | `HISTORIA` | Por qué cava el Cavador | `PRESAGIO`, `PISTA`, `VERDAD` y `RUEGO` |
+| `MISIÓN` | Un encargo de un gremio | Se explica en [Misiones](#misiones) |
 
 `MONSTRUO` y `CLASE` se pueden repetir: cada pieza añade frases y opciones a las que ya hay. Los demás nombres no se repiten.
 
@@ -79,12 +80,12 @@ En las opciones se pueden usar `{pista}`, `{verdad}` y `{ruego}`, que son las fr
 
 | Escribe | Qué pasa | Dónde |
 |---|---|---|
-| `recordar canción` | El juego recuerda «canción» hasta salir de la cripta | En todas |
+| `recordar canción` | El juego recuerda «canción». Lo de una misión también sirve en las siguientes | En todas |
 | `herida 4` | Quita de 1 a 4 de vida; de 2 a 12 | En todas |
 | `ruido` | Las salas vecinas se ponen alerta | Sucesos, lugares y pasos |
-| `oro 12` | Da de 1 a 12 monedas; de 2 a 20 | Sucesos y lugares |
-| `poción` | Da una poción | Sucesos y lugares |
-| `curar` | Cura al grupo | Sucesos y lugares |
+| `oro 12` | Da dos tiradas de 1 a 12 monedas; de 2 a 20 | Sucesos, lugares y misiones |
+| `poción` | Da una poción | Sucesos, lugares y misiones |
+| `curar` | Cura al grupo | Sucesos, lugares y misiones |
 | `mostrar` | Enseña qué hay en las salas vecinas | Sucesos y lugares |
 | `pista` | Da la pista de la historia | Sucesos y lugares |
 | `combate` | Empieza el combate | Monstruos, actitudes y clases |
@@ -102,6 +103,87 @@ Debajo de `OPCIÓN`, hacen que solo aparezca esa opción. Antes de las opciones,
 - `SI pista` y `SI no pista`: el grupo ya tiene la pista, o todavía no.
 - `SI varios` y `SI no varios`: hay más de un monstruo, o solo uno.
 
+## Misiones
+
+Una misión es una cadena de escenas. Sale en el tablón de un gremio, y el juego la cuenta con el mismo narrador:
+
+```text
+MISIÓN El farol apagado
+EN: The Dead Lantern
+TIPO básica
+GREMIO comerciantes
+PAGA 8
+TEXTO: El farol del camino a {pueblo} lleva tres noches apagado.
+EN: The lantern on the road to {town} has been dark for three nights.
+
+ESCENA poste
+PAISAJE camino
+TEXTO: Alguien ha tejido el farol por dentro.
+EN: Someone has woven a web inside the lantern.
+
+OPCIÓN Trepar al poste (Destreza 12)
+EN: Climb the post
+  BIEN: {} limpia el cristal y enciende la mecha.
+  EN: {} cleans the glass and lights the wick.
+    cumplir
+  MAL: La tejedora seguía en casa.
+  EN: The weaver was still at home.
+    combate araña
+    sorprendidos
+
+OPCIÓN Seguir un hilo
+EN: Follow a thread
+  BIEN: El hilo lleva entre los árboles.
+  EN: The thread leads into the trees.
+
+ESCENA nido
+PAISAJE bosque
+TEXTO: Aquí está el aceite robado, envuelto en seda.
+EN: Here is the stolen oil, wrapped in silk.
+
+OPCIÓN Recuperar el aceite
+EN: Take back the oil
+  BIEN: Esta noche, {pueblo} verá el camino.
+  EN: Tonight, {town} will see the road.
+    recordar farol encendido
+```
+
+Antes de la primera escena van:
+
+- `TIPO`: básica, historia, política, económica o religiosa. Las básicas vuelven a salir después de hacer otras; las demás ocurren una sola vez.
+- `GREMIO`: aventureros, mercenarios o comerciantes.
+- `PAGA`: las monedas, de 1 a 50. Las originales pagan entre 6 y 12 en el tablón, y más de 20 en el mesón.
+- `MESÓN 2`: la misión se ofrece en el mesón y pide haber cumplido 2 de ese gremio. Sin esta línea, sale en el tablón.
+- `TEXTO`: el resumen que se lee antes de aceptarla.
+- `SI`: cuándo se ofrece. Sin condiciones, siempre.
+
+Cada `ESCENA` lleva un nombre, su `PAISAJE` (camino, bosque, río, ruinas, cueva, pueblo, templo o campo), un `TEXTO`, sus opciones y, si quieres, condiciones.
+
+**El orden.** Tras cada opción, salga bien o mal, se pasa a la escena siguiente del archivo. Después de la última, la misión está cumplida. Estas consecuencias lo cambian:
+
+| Escribe | Qué pasa |
+|---|---|
+| `ir nido` | La escena siguiente es «nido» |
+| `quedarse` | El grupo sigue en la escena, sin esa opción |
+| `cumplir` | La misión termina bien |
+| `fracasar` | La misión termina mal y no se cobra |
+| `combate araña 2` | Combate contra 1 o 2 monstruos: rata, esqueleto, araña o necrófago. A solas siempre es uno |
+
+Debajo de `combate` se puede añadir `sorprender`, `sorprendidos` o `debilitar`. Si el grupo huye o pierde, la misión queda pendiente en la misma escena.
+
+**Que no haya dos partidas iguales.** Si varias escenas tienen el mismo nombre, en cada partida sale una de ellas.
+
+**Nombres del mundo.** En los textos valen `{pueblo}`, `{nación}`, `{gobernante}` y `{capital}`.
+
+**Condiciones propias de las misiones**, además de `SI recuerda`. Todas admiten `no`:
+
+- `SI clase mago`: hay alguien de esa clase. En una opción, lo intenta esa persona y gasta energía para tener ventaja.
+- `SI fe alba`, `SI fe nahar` o `SI fe río`: la religión de la nación.
+- `SI reino`: la nación tiene rey o reina.
+- `SI cripta`: el grupo ya ha vencido al jefe de la cripta.
+
+Las misiones recuerdan lo aprendido en la cripta, pero la cripta no recuerda lo de las misiones.
+
 ## Comprueba tu archivo
 
 En el juego, abre **Opciones › Aventuras**. Vuelve a leer la carpeta y dice qué falla y en qué línea. También puedes hacerlo desde una terminal:
@@ -116,7 +198,7 @@ mi_aventura.txt:12: error: no conozco la palabra «oor»; ¿querías decir «oro
 
 Una pieza con errores no se usa; el resto del archivo, sí. Ningún archivo puede ejecutar nada en tu ordenador: el juego solo entiende las palabras de esta página.
 
-Si ya has empezado una cripta, las salas que te tocaron no cambian al añadir archivos.
+Si ya has empezado una cripta, las salas que te tocaron no cambian al añadir archivos. Si borras la misión que tenías aceptada, el juego la olvida.
 
 ## Compártela
 

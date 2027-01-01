@@ -53,7 +53,7 @@ fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
         if now > a.walk.start + INTRO { a.go(.Main, 0); return true }
         return false
     }
-    if a.mode == Mode.Crypt { return a.prowl(now) }
+    if a.mode == Mode.Crypt || a.mode == Mode.Quest { return a.prowl(now) }
     if a.mode == Mode.Duel { return a.battle(now) }
     if a.mode != Mode.Town || a.talk.is_some() || a.task != Task.None { return false }
     let moved = a.walk.on
@@ -118,6 +118,7 @@ fn App.meet(mut a: App) {
             let t = old.clone()
             let talk = if door { bnd.talk.indoors(g.world, t.houses[i], hero, a.options.lang) } else { bnd.talk.street(g.world, t.people[i], hero, a.options.lang) }
             talk.face = bnd.talk.portrait(if door { t.houses[i].keeper.hero.clone() } else { t.people[i].hero.clone() })
+            if door { a.post(mut talk, t.houses[i].kind) }
             a.talk = .Some(move talk)
             if !door {
                 // The speaker turns toward the player.
@@ -139,6 +140,7 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
     if a.talk.is_some() {
         let .Some(t) = a.talk.clone() else { return }
         let end = t.press(key)
+        if t.taken is .Some(name) { a.take_on(name); t.agree(a.options.lang) }
         a.talk = if end { .None } else { .Some(move t) }
         return
     }

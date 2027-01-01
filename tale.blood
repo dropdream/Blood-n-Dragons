@@ -97,6 +97,9 @@ pub fn Saga.valid(s: Saga) -> bool {
 
 pub const CLEAR: u64 = 99999
 
+/// Outside the crypt there is no plot of rooms.
+pub fn Plot.none() -> Plot { Plot { story: 0, place: [], mood: [], shade: [], rocks: [], stage: [], events: [] } }
+
 pub fn Plot.new(c: bnd.crypt.Crypt, seed: u64, book: bnd.book.Book) -> Plot {
     let r = bnd.sim.Rng.new(bnd.sim.mix(seed) ^ 0x7A1E)
     let stories = book.of(.Story)
@@ -147,7 +150,7 @@ pub fn Plot.restore(p: Plot, book: bnd.book.Book, names: [str]) -> Plot {
 
 fn holds(list: Vec<bnd.book.Cond>, s: Saga, many: bool) -> bool {
     for c in list {
-        let yes = match c.ask { .Fact(f) => s.recalls(f), .Clue => s.clue, .Many => many }
+        let yes = match c.ask { .Fact(f) => s.recalls(f), .Clue => s.clue, .Many => many, _ => false }
         if yes == c.not { return false }
     }
     true

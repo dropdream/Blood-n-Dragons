@@ -36,6 +36,10 @@ test "the examples of both guides work" {
             assert b.pieces.len() == 2
             assert b.pieces[0].choices[0].gain == [Effect.Gold(8), Effect.Fact(if f == "aventuras/README.md" { "cancion" } else { "song" })]
             assert b.pieces[0].texts[0].en == "A musician sleeps with his arms around his lute."
+            let more = std.sys.Fs.read_text(f)?.replace("\r", "").split("```text\n")[2].clone()
+            let m = read(more.split("```")[0])
+            assert m.faults.len() == 0
+            assert m.pieces.len() == 1 && m.pieces[0].stages.len() == 2
         }
     }
 }
@@ -93,4 +97,29 @@ test "the folder adds pieces, replaces a basic file and never breaks the game" {
         std.sys.Fs.write("$DIR/raro.txt", [255, 254, 0])?
         assert load().pieces.len() == n + 1 && load().count().0 == 2
     }
+}
+
+const HEAD: str = "MISION Una\nEN: One\nTIPO basica\nGREMIO comerciantes\nPAGA 5\nTEXTO: algo en {pueblo}\nEN: something in {town}\n"
+const SCENE: str = "ESCENA a\nPAISAJE bosque\nTEXTO: uno\nEN: one\nOPCION Ir\nEN: Go\nBIEN: bien\nEN: well\n"
+
+test "a mission keeps its scenes, and its mistakes are reported on their line" {
+    let b = read("$HEAD${SCENE}combate araña 2\nsorprender\nESCENA b\nLANDSCAPE cave\nTEXT: two\nES: dos\n")
+    assert b.faults.len() == 0
+    let p = b.pieces[0]
+    assert p.name == "una" && p.guild == "merchants" && p.group == "basic" && p.pay == 5 && p.desk == 0
+    assert p.brief.en == "something in {town}"
+    assert p.stages.len() == 2
+    assert p.stages[0].land == 1 && p.stages[1].land == 4
+    assert p.stages[0].choices[0].gain == [Effect.Band("spider", 2), Effect.Mine]
+    assert wrong("$HEAD${SCENE}ir nada\n", 8, "no SCENE")
+    assert wrong("$HEAD${SCENE}combate cavador\n", 16, "cannot be fought")
+    assert wrong("$HEAD${SCENE}sorprender\n", 8, "needs a FIGHT")
+    assert wrong("$HEAD${SCENE}ir a\ncumplir\n", 8, "two places")
+    assert wrong("${HEAD}ESCENA a\nTEXTO: uno\nEN: one\n", 8, "LANDSCAPE")
+    assert wrong(HEAD, 1, "SCENE")
+    assert wrong("${HEAD}ESCENA a\nPAISAJE luna\nTEXTO: uno\nEN: one\n", 9, "LANDSCAPE")
+    assert wrong("${HEAD.replace("PAGA 5\n", "")}$SCENE", 1, "PAY")
+    // Words of the missions do not work elsewhere, nor the other way round.
+    assert wrong("SUCESO uno\nTEXTO: a\nEN: a\nOPCION b\nEN: b\nBIEN: c\nEN: c\ncumplir\n", 8, "")
+    assert wrong("${HEAD}SI varios\n$SCENE", 8, "condition")
 }

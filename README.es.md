@@ -18,6 +18,8 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pase
 
 ![El narrador describe una sala de la cripta y ofrece opciones](docs/cripta.png)
 
+![Una misión: el puente que guardan los muertos](docs/mision.png)
+
 ![La tirada que decide si sale bien](docs/tirada.png)
 
 ![Combate con barra de tiempo](docs/combate.png)
@@ -39,10 +41,10 @@ Existe:
 - Pueblo inicial isométrico con cuatro arquitecturas posibles: europea clásica, nórdica, de Oriente Medio y china antigua. Se anda, se habla con la gente y se visitan edificios, con miniatura, plano y una cámara que gira. Por las calles pasean vecinos, grupos y una carreta.
 - Una cripta a las afueras, distinta en cada mundo: nueve salas a oscuras, cofres, trampas y un jefe con su historia. Un narrador cuenta cada escena, el grupo elige y los dados deciden. Se baja a solas o con otro aventurero.
 - Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
-- Sedes de los tres gremios con tablón de misiones y mesón de recepción, de momento solo para consultar.
+- Trece misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay misiones que se puedan aceptar, otros pueblos visitables, sonido ni multijugador.
+Todavía **no** hay aventuras largas, tiendas, otros pueblos visitables, sonido ni multijugador.
 
 ## Qué se busca
 
@@ -55,7 +57,7 @@ Todavía **no** hay misiones que se puedan aceptar, otros pueblos visitables, so
 - **Reinos y repúblicas.** Los reinos tendrán rey o reina y nobleza alta, media y baja. Las repúblicas podrán ser senatoriales o ministeriales.
 - **Tres religiones principales:** la Iglesia del Alba Redentora, el Sendero de Nahar y la Vía del Río Quieto.
 - **Combate con barra de tiempo.** Cada personaje actúa cuando se llena la suya, y varios que estén listos a la vez pueden lanzar ataques combinados. La inspiración son Final Fantasy y Chrono Trigger.
-- **Aventuras narradas.** Como en una partida de mesa, un narrador describe, el grupo elige y los dados deciden. Cualquiera puede añadir ya sucesos, salas e historias a la cripta con [archivos de texto](aventuras/README.md); las misiones llegarán después.
+- **Aventuras narradas.** Como en una partida de mesa, un narrador describe, el grupo elige y los dados deciden. Cualquiera puede añadir ya sucesos, salas, historias y misiones con [archivos de texto](aventuras/README.md).
 - **Cámara isométrica** y muerte permanente opcional, elegida al crear la partida.
 - **De 1 a 6 jugadores.** Primero en local; más adelante, multijugador sin servidor dedicado, con el PC de un jugador como anfitrión encargado de guardar la partida.
 - **Estética de tramado (dithering) casi monocromo:** puntos claros sobre negro, con pocos colores de significado fijo.
@@ -67,7 +69,7 @@ El diseño completo está en [DISENO.md](DISENO.md), con un resumen de [decision
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
 2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan caminos, recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; faltan interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero. Faltan las misiones.
+4. **Primera partida completa:** una mazmorra, combate, botín y misiones. Hecho.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y, después, internet.

@@ -1,7 +1,7 @@
 /// The game seen from outside: which screen is open and what each key does.
 namespace bnd
 
-@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Tales, Credits, Setup, Build, Map, Town, Plan, Card, Road, Crypt, Duel, Report }
+@derive(Copy, Eq, Show) enum Mode { Splash, Main, New, Saves, Options, Window, Sound, Lang, Keys, Tales, Credits, Setup, Build, Map, Town, Plan, Card, Road, Crypt, Quest, Duel, Report }
 
 /// Slow work that is done after giving notice on screen.
 @derive(Copy, Eq, Show) enum Task { None, Create, Open(u64), Arrive, Brawl }
@@ -33,6 +33,10 @@ struct App {
     /// Monster group of the combat and how it starts.
     foe: u64
     opening: Opening
+    /// On a mission: its landscape, who is fought and what comes after the fight.
+    view: Vec<u32>
+    band: Vec<bnd.crypt.Beast>
+    after: Then
     /// Narrator scene: one or none.
     scene_now: Vec<Scene>
     /// Pieces the narrator combines.
@@ -74,10 +78,10 @@ fn App.new(options: bnd.options.Options) -> App {
     App {
         options: options.clone(), mode: .Main, row: 0, setup, game: .None, slot: .None
         save: bnd.saves.Save {
-            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None
+            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
-        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, opening: Opening.plain(), scene_now: [], book: bnd.book.basic(), tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
+        build: Builder.new(), town: .None, stage: .None, talk: .None, walk: Walk.still(), crypt: [], vault: [], clash: [], poses: [], foe: 0, opening: Opening.plain(), view: [], band: [], after: .Choose, scene_now: [], book: bnd.book.basic(), tail: bnd.town.Spot { x: 0, y: 0, face: 0 }, left: (0.0, 0.0), report: Report.none(), rules: bnd.party.Rules.standard(), spin: 0, clock: 0, beat: 0, home: .Map, close: false, scene: [], entries: [], lines: [], scroll: 0, note: "", unsaved: false, warned: false
         capture: false, task: .None, quit: false, resize: false
     }
 }
@@ -90,7 +94,7 @@ fn App.choices(a: App) -> Vec<Choice> {
 
 fn App.go(mut a: App, mode: Mode, row: u64) {
     a.mode = mode
-    if mode == Mode.Map || mode == Mode.Town || mode == Mode.Crypt { a.home = mode }
+    if mode == Mode.Map || mode == Mode.Town || mode == Mode.Crypt || mode == Mode.Quest { a.home = mode }
     a.row = row
     a.note = ""
     a.warned = false
@@ -161,6 +165,7 @@ fn App.show(a: App, mut px: [u32]) {
     if a.mode == Mode.Credits || a.mode == Mode.Tales { bnd.menu.credits(mut px, a.scene, a.lines, a.scroll, l); return }
     if a.mode == Mode.Splash { splash(mut px); return }
     if a.mode == Mode.Town || a.mode == Mode.Plan { a.show_town(mut px); return }
+    if a.mode == Mode.Quest || a.away() && (a.mode == Mode.Duel || a.mode == Mode.Report) { a.show_quest(mut px); return }
     if a.mode == Mode.Crypt || a.mode == Mode.Duel || a.mode == Mode.Report { a.show_crypt(mut px); return }
     if a.mode == Mode.Build || a.mode == Mode.Map || a.mode == Mode.Card {
         if a.game is .Some(g) {
@@ -191,6 +196,7 @@ fn App.work(mut a: App) needs { std.sys.Fs } {
         .Brawl => a.fight(),
         .Arrive => {
             if a.mode == Mode.Crypt { a.carve(); return }
+            if a.mode == Mode.Quest { a.paint(); return }
             if a.town is .Some(t) && a.save.hero is .Some(h) { 
                 let s = a.stage.clone() ?? bnd.stage.Stage.new(t, h)
                 s.prepare(t, a.spin)
@@ -275,9 +281,9 @@ fn App.erase(mut a: App) needs { std.sys.Fs } {
 }
 
 /// Reads the adventure files again and shows what they contain and what is wrong in them.
-/// During a crypt nothing is read again: its rooms are already told.
+/// During a crypt or a mission nothing is read again: its rooms are already told.
 fn App.open_tales(mut a: App) needs { std.sys.Fs } {
-    if a.scene_now.len() == 0 { a.book = bnd.book.load() }
+    if a.home != Mode.Crypt && a.home != Mode.Quest { a.book = bnd.book.load() }
     let l = a.options.lang
     let rows: Vec<(bool, str)> = [(true, "AVENTURAS")]
     for t in a.book.report(l) { rows.push((false, t.clone())) }
@@ -315,7 +321,7 @@ fn App.accept(mut a: App, last: bool) needs { std.sys.Fs } {
             if last { a.go(.Options, 0) }
             else { a.options.lang = if a.row == 0 { .Es } else { .En }; a.keep_options() }
         },
-        .Road => a.depart(last),
+        .Road => a.depart(),
         .Keys => { if last { a.go(.Options, 0) } else { a.capture = true; a.note = "" } },
         .Saves => {
             if last { a.go(.Main, 0) }
@@ -416,7 +422,7 @@ fn App.press(mut a: App, key: i32, now: u64) needs { std.sys.Fs } {
         .Map => a.map_key(key),
         .Splash => a.go(.Main, 0),
         .Town => a.town_key(key),
-        .Crypt => a.crypt_key(key),
+        .Crypt | .Quest => a.crypt_key(key),
         .Duel => { if a.clash.len() > 0 { a.clash[0].press(key) } },
         .Report => { if key == 13 || key == 27 || key == 32 { a.onward() } },
         .Plan => a.go(.Town, 0),

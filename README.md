@@ -18,6 +18,8 @@ The project is in **pre-alpha**: you can create a world and a character, walk ar
 
 ![The narrator describes a room of the crypt and offers options](docs/en/crypt.png)
 
+![A mission: the bridge guarded by the dead](docs/en/mission.png)
+
 ![The roll that decides whether it works](docs/en/check.png)
 
 ![Combat with a time bar](docs/en/combat.png)
@@ -37,10 +39,10 @@ What exists:
 - An isometric starting town with four possible architectures: classic European, Nordic, Middle Eastern and ancient Chinese. Walk, talk to people and visit buildings, with a minimap, a full plan and a rotating camera. Neighbours, groups and a cart move through the streets.
 - A crypt on the outskirts, different in every world: nine dark rooms, chests, traps and a boss with a story. A narrator tells each scene, the party chooses and the dice decide. Go alone or with another adventurer.
 - Time-bar combat with dice rolling on a table, one skill per class and combined attacks; experience, levels and optional permanent death.
-- Halls for the three guilds, with a mission board and a front desk, for now only to look at.
+- Thirteen missions from the three guilds, accepted on the board or at the front desk and played with the narrator. Their scenes change from game to game, and what you discover opens new options.
 - Start menu, up to eight saved games, credits, and options for window, keys and language (Spanish and English).
 
-There are **no** quests to accept, other towns to visit, sound or multiplayer yet.
+There are **no** long adventures, shops, other towns to visit, sound or multiplayer yet.
 
 ## Goals
 
@@ -53,7 +55,7 @@ There are **no** quests to accept, other towns to visit, sound or multiplayer ye
 - **Kingdoms and republics.** Kingdoms have a king or queen and high, middle and low nobility. Republics can be senatorial or ministerial.
 - **Three main religions**, original to the game.
 - **Time-bar combat.** Each character acts when their bar fills, and several who are ready at once can launch combined attacks. Final Fantasy and Chrono Trigger are the inspiration.
-- **Narrated adventures.** As at a tabletop game, a narrator describes, the party chooses and the dice decide. Anyone can already add crypt events, rooms and stories with [plain text files](aventuras/README.en.md); missions will come later.
+- **Narrated adventures.** As at a tabletop game, a narrator describes, the party chooses and the dice decide. Anyone can already add events, rooms, stories and missions with [plain text files](aventuras/README.en.md).
 - **Isometric camera** and optional permanent death, chosen when creating the game.
 - **1 to 6 players.** Local first; later, multiplayer without a dedicated server, where one player's PC hosts and saves the game.
 - **Near-monochrome dithering:** light dots on black, with a few colours of fixed meaning.
@@ -65,7 +67,7 @@ The full design, with a summary of [decisions and pending work](DISENO.md#14-dec
 1. **Feasibility:** window, dithered planet, keyboard and saving. Done.
 2. **World:** continents, nations, settlements and a navigable map. Done, except roads, resources and more dungeons.
 3. **Character and starting town:** creator, movement, dialogue and saving. Done, except walkable interiors.
-4. **First complete game:** a dungeon, combat, loot and adventurer missions. The missions are missing.
+4. **First complete game:** a dungeon, combat, loot and missions. Done.
 5. **Mercenaries and merchants:** escorts, defences, market and shops.
 6. **Living world:** politics, religion, reputation and conflicts.
 7. **Multiplayer:** local network first, then the internet.

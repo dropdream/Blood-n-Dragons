@@ -146,6 +146,21 @@ Las misiones se agrupan en cinco conjuntos:
 
 Una **aventura** es una sucesión de misiones que narra una historia hasta un objetivo final económico, político, religioso o de lore. Todo se puede entrelazar.
 
+**Primeras misiones [Hecho].** Hay trece en `aventuras/misiones.txt`: tres por gremio en el tablón, una por gremio en el mesón y una oculta. Todavía no forman aventuras largas.
+
+- Una misión es una cadena de escenas con paisaje propio, opciones, dados y combates. Un fallo no la detiene: trae un contratiempo.
+- Varias escenas tienen versiones distintas, que salen por sorteo o según la religión y el gobierno de la nación.
+- El mundo recuerda lo que descubre el grupo, también en la cripta, y eso abre opciones. Quien conserva la escritura antigua ve en el tablón una misión que nadie más ve.
+
+**[Propuesta]** Por revisar tras jugarlas:
+
+- Se lleva una misión cada vez. Se puede volver al pueblo y seguir luego en la misma escena; huir o perder un combate tampoco la cancela.
+- Las básicas vuelven a salir tras hacer otras; las demás ocurren una sola vez.
+- El tablón da 50 de experiencia y de 6 a 12 monedas, salvo la oculta, que da 25; el mesón, 100 y de 20 a 24. El acompañante se lleva su mitad.
+- El mesón abre sus misiones con dos cumplidas para ese gremio. Ese recuento es, por ahora, toda la reputación. Un personaje nuevo empieza de cero, pero el mundo recuerda lo ocurrido.
+- Los multiplicadores de paga por pertenecer al gremio llegarán con los rangos.
+- En una simulación de 39 misiones por clase, con decisiones al azar y a nivel 1, a solas se completa entre el 59 % y el 97 %, y en compañía, entre el 87 % y el 100 %.
+
 **[Propuesta]** Una misma misión puede servir a varias aventuras, y lo que se hace en una línea tiene consecuencias en las demás.
 
 ### Gobiernos [Pedido]
@@ -266,7 +281,7 @@ Las reglas siguen el SRD 5.1: el director elige atributo y dificultad, ayudar da
 
 **[Pedido]** Que cualquiera pueda añadir sucesos, misiones y consecuencias al juego, casi como mods, y que el repertorio crezca siempre para que no se agote.
 
-**Hecho.** Las escenas de la cripta están en `aventuras/`, en archivos de texto que el juego lee al arrancar:
+**Hecho.** Las escenas de la cripta y las misiones están en `aventuras/`, en archivos de texto que el juego lee al arrancar:
 
 ```text
 SUCESO El perro del enterrador
@@ -283,7 +298,7 @@ EN: Earn its trust
     herida 4
 ```
 
-- Hay ocho tipos de pieza: historia, lugar, ambiente, actitud, monstruo, clase, paso y suceso. La guía está en [aventuras/README.md](aventuras/README.md), en español y en inglés.
+- Hay nueve tipos de pieza: historia, lugar, ambiente, actitud, monstruo, clase, paso, suceso y misión. La guía está en [aventuras/README.md](aventuras/README.md), en español y en inglés.
 - Condiciones y consecuencias salen de una lista que el juego conoce: no se ejecuta código ajeno.
 - El comprobador dice qué falla y en qué línea, desde **Opciones › Aventuras** o con `bnd.exe revisar`. `blood test` revisa también las aventuras del repositorio.
 - El juego lleva dentro una copia de los archivos originales (`base.blood`), por si la carpeta falta. Se actualiza con `blood run bnd.embed.main`.
@@ -292,7 +307,7 @@ EN: Earn its trust
 **[Propuesta]** Después:
 
 - Que el juego recuerde qué piezas han salido ya, para tardar en repetirlas.
-- Misiones y aventuras con este mismo formato.
+- Aventuras que enlacen misiones, con este mismo formato.
 
 **[Propuesta]** Por revisar tras jugarla:
 
@@ -357,7 +372,7 @@ Los extremos F–A y Roca–Adamantio son **[Pedido]**; los materiales intermedi
 - **Tablón de misiones:** generales, genéricas y equilibradas.
 - **Mesón:** quien atiende la recepción ofrece misiones especiales y ventas. Con suficiente reputación, abre peticiones de ciudades, metrópolis, naciones, ejércitos o particulares. Un particular cita al grupo en su casa para contar la misión en privado.
 
-El tablón y el mesón ya se pueden consultar en el pueblo inicial, pero las misiones todavía no se aceptan.
+El tablón y el mesón del pueblo inicial ya dan misiones. Faltan las ventas, las peticiones de ciudades y ejércitos, y las citas en privado.
 
 **[Propuesta]** Conexiones y reglas:
 
@@ -455,7 +470,7 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 1. **Viabilidad:** superada.
 2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo caminos, recursos y más mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado. Hecho; los edificios se visitan hablando, sin interiores que recorrer.
-4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero. Hecho, salvo las misiones.
+4. **Primera partida completa:** una mazmorra, combate, botín y misiones. Hecho.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
 6. **Mundo vivo:** política, religión, reputación y conflictos.
 7. **Multijugador:** red local y después internet.
@@ -505,21 +520,21 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
 | Objetos | Generados por combinación, con enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
 | Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
-| Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final |
+| Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay trece misiones; faltan las aventuras |
 | Lugares | Se generan al visitarlos, con reglas propias de cada tipo, y su distribución queda guardada |
-| Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos, con comprobador. Hecho para la cripta |
+| Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos, con comprobador. Hecho |
 | Código y versiones | Código en inglés, juego y README en español e inglés. Licencia MIT, releases en GitHub y todavía en pre-alpha |
 
 ### Pendiente
 
 Orden **[Propuesta]**; puedes cambiarlo:
 
-1. **Misiones.** Aceptarlas en el tablón y el mesón, y jugarlas con el narrador. Cinco conjuntos y aventuras que los enlazan, siempre a partir del lore fijo.
-2. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
-3. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
-4. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
-5. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
-6. **Interiores que recorrer**, casas en venta y decoración.
+1. **Objetos.** Generador, tiendas, dibujo por piezas, enciclopedia y los diez únicos.
+2. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
+3. **Viajes y otros asentamientos**, con caminos, recursos y más mazmorras. El viaje se decide en grupo y con dados.
+4. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
+5. **Interiores que recorrer**, casas en venta y decoración.
+6. **Aventuras largas y finales**, que enlazan misiones a partir del lore fijo.
 7. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
 
 También falta revisar, jugando, al acompañante, la derrota, los niveles y la dificultad a solas: hechicero, mago, bardo, clérigo y druida completan la cripta entre el 50 % y el 61 % de las veces. Solo se ha probado en Windows 11.

@@ -1,7 +1,7 @@
 /// Copies the basic adventure files into `base.blood`, so that the game always has them: `blood run bnd.embed.main`.
 namespace bnd.embed
 
-pub const FILES: [str; 6] = ["historias.txt", "lugares.txt", "sucesos.txt", "monstruos.txt", "clases.txt", "pasos.txt"]
+pub const FILES: [str; 7] = ["historias.txt", "lugares.txt", "sucesos.txt", "monstruos.txt", "clases.txt", "pasos.txt", "misiones.txt"]
 
 fn quoted(s: str) -> str { s.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\r", "") }
 

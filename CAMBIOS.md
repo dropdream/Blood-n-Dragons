@@ -5,6 +5,8 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 ## Sin publicar
 
 - Las escenas de la cripta están en archivos de texto, en la carpeta `aventuras/`. Cualquiera puede añadir las suyas sin programar; hay una guía en español y en inglés.
+- Los gremios dan misiones: trece, de los cinco tipos, con ocho paisajes dibujados y combates. Se aceptan en el tablón o, con reputación, en el mesón, y se juegan con el narrador al salir del pueblo.
+- El mundo recuerda lo que hizo el grupo, y eso abre otras opciones y una misión oculta.
 - Un comprobador dice qué falla en esos archivos y en qué línea, desde Opciones › Aventuras o con `bnd.exe revisar`.
 - Seis sucesos nuevos pueden ocurrir en las salas tranquilas, y algunos dependen de lo que hizo antes el grupo.
 - El juego ya dibuja las comillas « » y la Ü.

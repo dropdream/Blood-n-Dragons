@@ -1,0 +1,61 @@
+namespace bnd.quest
+
+fn place(faith: str, kingdom: bool, seed: u64) -> Ground { Ground { town: "Villa", nation: "Nación", ruler: "Reina", capital: "Corte", faith: faith.clone(), kingdom, seed } }
+fn nobody() -> Known { Known { facts: [], crypt: false, party: [bnd.hero.Hero.new()], energy: [0] } }
+
+test "each guild has work, and the desk wants reputation" {
+    let b = bnd.book.basic()
+    for faith in ["dawn", "nahar", "river"] { for guild in ["adventurers", "mercenaries", "merchants"] {
+        let g = place(faith, true, 4)
+        let r = Record.new()
+        assert offers(b, r, g, nobody(), guild, false).len() == 3
+        assert offers(b, r, g, nobody(), guild, true).len() == 0
+        r.fame = [2, 2, 2]
+        assert offers(b, r, g, nobody(), guild, true).len() == 1
+    } }
+}
+
+test "the writing opens a hidden mission" {
+    let b = bnd.book.basic()
+    let k = nobody()
+    k.facts = ["escritura"]
+    let found = false
+    for i in offers(b, Record.new(), place("dawn", true, 1), k, "adventurers", false) { if b.pieces[i].name == "la lengua del dragon" { found = true } }
+    assert found
+}
+
+test "stories happen once and everyday jobs come back" {
+    let b = bnd.book.basic()
+    let g = place("dawn", true, 1)
+    let r = Record.new()
+    r.done = ["ratas en el granero", "los muertos del puente"]
+    assert offers(b, r, g, nobody(), "mercenaries", false).len() == 1
+    r.done = ["ratas en el granero", "los muertos del puente", "a", "b"]
+    assert offers(b, r, g, nobody(), "mercenaries", false).len() == 2
+}
+
+/// Walks through the scenes of each mission in any nation: there is always text, something to do, and names in the gaps.
+test "every mission makes sense in every nation, and scenes vary" {
+    let b = bnd.book.basic()
+    for i in b.of(.Mission) { for faith in ["dawn", "nahar", "river"] { for kingdom in [true, false] {
+        let p = b.pieces[i]
+        let g = place(faith, kingdom, 3)
+        for seed in 0u64..6 {
+            let at = following(p, .None, seed, g, nobody())
+            let n: u64 = 0
+            while at is .Some(s) {
+                n += 1
+                let q = Quest { name: p.name.clone(), scene: at, out: true, seed, spent: [] }
+                let d = deeds(p, s, q, g, nobody())
+                assert d.len() >= 3
+                assert !g.tell(p.stages[s].text).es.contains("{town") && !g.tell(p.stages[s].text).en.contains("{ruler")
+                at = following(p, at, seed, g, nobody())
+            }
+            assert n >= 2
+        }
+    } } }
+    let p = b.pieces[b.find(.Mission, bnd.book.fold("El rebaño perdido")) ?? 0]
+    let seen: Vec<u64> = []
+    for seed in 0u64..20 { if stage(p, "arboleda", seed, place("dawn", true, 1), nobody()) is .Some(s) { if !seen.contains(s) { seen.push(s) } } }
+    assert seen.len() == 2
+}

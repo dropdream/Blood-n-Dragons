@@ -23,8 +23,6 @@ test "conversations fit and guilds have a board and an inn" {
             assert fits(t)
             if guild(h.kind) {
                 assert t.topics == [Topic.Board, Topic.Desk, Topic.About, Topic.Leave]
-                assert t.missions.len() == 4
-                for i in 0u64..4 { for j in 0..i { assert t.missions[i].text != t.missions[j].text } }
                 // Open the board, close it and turn the inn's pages.
                 assert !t.press(13)
                 assert t.board

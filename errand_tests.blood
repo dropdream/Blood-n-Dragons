@@ -1,0 +1,162 @@
+namespace bnd
+
+/// Waits for a choice on a mission, or has returned to town.
+fn paused(a: App) -> bool { a.mode == Mode.Quest && a.told() && a.scene_now[0].trial.is_none() && a.scene_now[0].then == Then.Choose && a.scene_now[0].ways.len() == 0 }
+
+/// Lets time pass, pressing Enter, until there is something to choose. Nothing is drawn.
+fn go_along(mut a: App, weak: bool) needs { std.sys.Fs } {
+    for _ in 0u64..40000 {
+        if a.task == Task.Brawl {
+            a.poses = [[], []]
+            a.fight()
+            if weak { for j in a.clash[0].duel.heroes..a.clash[0].duel.all.len() { a.clash[0].duel.all[j].life = 1; a.clash[0].duel.all[j].armor = 0 } }
+        }
+        a.task = .None
+        if paused(a) || a.mode == Mode.Town { return }
+        let now = a.clock + 50
+        let _ = a.tick(now, 0, 0)
+        if !paused(a) { a.press(13, 0) }
+    }
+    assert false
+}
+
+fn quest_of(a: App) -> bnd.quest.Quest { a.save.quest.clone() ?? bnd.quest.Quest { name: "", scene: .None, out: false, seed: 0, spent: ["none"] } }
+
+/// Accepts a mission and leaves town with or without the companion.
+fn set_off(mut a: App, name: str, along: bool) {
+    a.take_on(name)
+    a.embark(along)
+}
+
+/// Chooses option `row`, letting the first hero roll.
+fn pick_row(mut a: App, row: u64) needs { std.sys.Fs } {
+    a.scene_now[0].row = row
+    a.press(13, 0)
+    if a.scene_now[0].ways.len() > 0 { a.press(13, 0) }
+}
+
+test "every mission can be played to its end, alone or with company" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        let luck = bnd.sim.Rng.new(5)
+        for i in a.book.of(.Mission) {
+            let name = a.book.pieces[i].name.clone()
+            for turn in 0u64..3 {
+                let gold = a.bag().gold
+                a.save.record = .None
+                set_off(mut a, name, turn == 0)
+                assert a.mode == Mode.Quest
+                let ends = false
+                for _ in 0u64..40 {
+                    // Strong enough to see the whole story.
+                    for k in 0..a.party().len() { a.set_vigor(k, bnd.party.Vigor { life: a.party()[k].0.life(), ..a.party()[k].1 }) }
+                    go_along(mut a, true)
+                    if a.mode == Mode.Town { ends = true; break }
+                    // The last one leads back to town.
+                    let n = a.scene_now[0].deeds.len() - 1
+                    assert a.scene_now[0].deeds[n].id == bnd.quest.RETURN
+                    pick_row(mut a, luck.pick(n))
+                }
+                assert ends
+                assert a.save.quest.is_none()
+                let r = a.record()
+                assert r.done == [name.clone()] || r.lost == [name.clone()]
+                if r.done.len() > 0 { assert a.bag().gold > gold && r.fame != [0u64, 0, 0] }
+            }
+        }
+    }
+}
+
+test "the board offers missions, one is accepted and the road leads to it" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        let .Some(g) = a.game else { assert false; return }
+        let .Some(h) = a.save.hero else { assert false; return }
+        let t = bnd.talk.indoors(g.world, bnd.town.Town.new(g.world).houses[0], h, .Es)
+        a.post(mut t, .Mercenaries)
+        assert t.missions.len() == 3
+        assert t.desks.len() == 0
+        assert !a.ways_out().contains(Road.Errand(false))
+        t.board = true
+        assert !t.press(40)
+        assert !t.press(13)
+        let .Some(name) = t.taken else { assert false; return }
+        assert name == t.missions[1].name
+        a.take_on(name)
+        t.agree(.Es)
+        assert !t.board && t.missions.len() == 2 && t.current.len() > 0
+        assert a.ways_out()[0] == Road.Errand(true)
+        // Another one asks for confirmation.
+        t.board = true
+        let _ = t.press(13)
+        assert t.taken.is_none() && t.sure
+        let _ = t.press(13)
+        assert t.taken.is_some()
+        a.go(.Road, 1)
+        a.press(13, 0)
+        assert a.mode == Mode.Quest && !a.delve().along
+    }
+}
+
+test "a mission is left and resumed where it was, also from a saved game" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        set_off(mut a, "la carreta de sal", false)
+        go_along(mut a, true)
+        pick_row(mut a, 1)
+        go_along(mut a, true)
+        let at = quest_of(a).scene
+        assert at != Option.Some(0u64)
+        a.keep()
+        let b = App.new(bnd.options.load())
+        b.task = .Open(a.slot ?? 99)
+        b.work()
+        assert b.mode == Mode.Quest
+        assert quest_of(b).scene == at
+        // The option to return is always the last one.
+        let last = a.scene_now[0].deeds.len() - 1
+        pick_row(mut a, last)
+        go_along(mut a, true)
+        assert a.mode == Mode.Town
+        assert quest_of(a).scene == at && !quest_of(a).out
+        a.embark(false)
+        assert quest_of(a).scene == at && a.mode == Mode.Quest
+        // A mission that is no longer in the files is forgotten without trouble.
+        a.take_on("no existe")
+        assert a.mission().is_none()
+        a.embark(false)
+        assert a.mode == Mode.Town && a.save.quest.is_none()
+    }
+}
+
+test "defeat sends the party home and the mission waits" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        set_off(mut a, "ratas en el granero", false)
+        go_along(mut a, true)
+        pick_row(mut a, 0)
+        for _ in 0u64..2000 { if a.task == Task.Brawl { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0); a.press(13, 0) }
+        a.poses = [[]]
+        a.fight()
+        a.task = .None
+        assert a.clash[0].duel.all.len() == 2
+        a.fall()
+        assert a.mode == Mode.Report
+        a.press(13, 0)
+        assert a.mode == Mode.Town
+        assert !quest_of(a).out && quest_of(a).spent.len() == 0
+        // With permanent death, the mission dies with the hero, but the world remembers.
+        let r = a.record()
+        r.done.push("x")
+        r.fame[1] = 4
+        a.save.record = .Some(move r)
+        a.save.rules = .Some(bnd.party.Rules { mortal: true, ..a.rule() })
+        a.embark(false)
+        a.fall()
+        assert a.save.quest.is_none() && a.record().fame == [0u64, 0, 0] && a.record().done == ["x"]
+    }
+}

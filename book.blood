@@ -21,15 +21,18 @@ fn same(s: str) -> Words { Words { es: s.clone(), en: s.clone() } }
     /// Opens the chest; `Smash` breaks the potions.
     Open, Smash
     Go, Leave
+    /// Only in missions: who is fought and how many, the scene that follows, and how the mission ends.
+    Band(str, u64), To(str), Done, Fail, Stay
 }
 
 /// No roll.
 pub const FREE: u64 = 9
 
-@derive(Copy, Eq, Show) pub enum Kind { Story, Place, Ambience, Attitude, Monster, Calling, Passage, Event }
+@derive(Copy, Eq, Show) pub enum Kind { Story, Place, Ambience, Attitude, Monster, Calling, Passage, Event, Mission }
 
 /// What has to be true: a remembered fact, having the clue, or facing several monsters.
-@derive(Eq, Show) pub enum Ask { Fact(str), Clue, Many }
+/// Missions also ask about the party, the nation and the crypt.
+@derive(Eq, Show) pub enum Ask { Fact(str), Clue, Many, Calling(str), Faith(str), Kingdom, Crypt }
 
 @derive(Eq, Show) pub struct Cond { ask: Ask, not: bool }
 
@@ -44,6 +47,9 @@ pub struct Choice {
 /// Fact that makes a monster easier to trick, by how much, and how the narrator tells it.
 pub struct Aid { fact: str, ease: i64, text: Words }
 
+/// Scene of a mission. Several may share a name: each time, one of them is told.
+pub struct Stage { name: str, land: u64, text: Words, conds: Vec<Cond>, choices: Vec<Choice>, line: u64 }
+
 pub struct Piece {
     kind: Kind, name: str
     /// A story has four: omen, clue, truth and plea.
@@ -52,6 +58,8 @@ pub struct Piece {
     stealth: i64
     aid: Option<Aid>
     file: str, line: u64
+    /// Missions: visible title, summary, what they need, group, guild, pay, reputation for the desk (zero: board) and scenes.
+    title: Words, brief: Words, asks: Vec<Cond>, group: str, guild: str, pay: u64, desk: u64, stages: Vec<Stage>
 }
 
 /// Something wrong in a file. A hint does not stop the piece from being used.
@@ -61,6 +69,10 @@ pub struct Book { pieces: Vec<Piece>, faults: Vec<Fault>, files: Vec<(str, u64)>
 
 pub const LABEL_MAX: u64 = 28
 pub const TEXT_MAX: u64 = 120
+pub const TITLE_MAX: u64 = 36
+
+/// Landscapes of the missions, in the order of `vista`.
+pub const LANDS: [str; 8] = ["road", "forest", "river", "ruins", "cave", "town", "temple", "field"]
 
 /// Lowercase and without accents, to compare what people write.
 pub fn fold(s: str) -> str {
@@ -85,7 +97,7 @@ fn size(s: str) -> u64 { (bnd.render.width(s) / 6).to_u64() }
 fn kind_of(k: str) -> Option<Kind> {
     match k {
         "historia" | "story" => .Some(.Story), "lugar" | "place" => .Some(.Place), "ambiente" | "ambience" => .Some(.Ambience), "actitud" | "attitude" => .Some(.Attitude)
-        "monstruo" | "monster" => .Some(.Monster), "clase" | "class" => .Some(.Calling), "paso" | "passage" => .Some(.Passage), "suceso" | "event" => .Some(.Event)
+        "monstruo" | "monster" => .Some(.Monster), "clase" | "class" => .Some(.Calling), "paso" | "passage" => .Some(.Passage), "suceso" | "event" => .Some(.Event), "mision" | "mission" => .Some(.Mission)
         _ => .None
     }
 }
@@ -121,6 +133,19 @@ pub fn calling_key(c: bnd.hero.Calling) -> str {
     }
 }
 
+/// Names of the lists a mission chooses from, in English. Empty if it is not one.
+fn choice_of(list: str, k: str) -> str {
+    match "$list $k" {
+        "land camino" | "land road" => "road", "land bosque" | "land forest" => "forest", "land rio" | "land river" => "river", "land ruinas" | "land ruins" => "ruins"
+        "land cueva" | "land cave" => "cave", "land pueblo" | "land town" => "town", "land templo" | "land temple" => "temple", "land campo" | "land field" => "field"
+        "group basica" | "group basic" => "basic", "group historia" | "group story" => "story", "group politica" | "group political" => "political"
+        "group economica" | "group economic" => "economic", "group religiosa" | "group religious" => "religious"
+        "guild aventureros" | "guild adventurers" => "adventurers", "guild mercenarios" | "guild mercenaries" => "mercenaries", "guild comerciantes" | "guild merchants" => "merchants"
+        "faith alba" | "faith dawn" => "dawn", "faith nahar" => "nahar", "faith rio" | "faith river" => "river"
+        _ => "",
+    }
+}
+
 /// Splits a line into its first word, already folded, and the rest. A colon after the word is optional.
 fn head(line: str) -> (str, str) {
     let cut: u64 = line.len()
@@ -135,7 +160,7 @@ fn head(line: str) -> (str, str) {
 }
 
 /// What the last text read was, so that `EN` or `ES` can complete it.
-@derive(Copy, Eq) enum Last { Nothing, Text, Label, Win, Lose, Aid }
+@derive(Copy, Eq) enum Last { Nothing, Title, Text, Label, Win, Lose, Aid }
 
 struct Reader {
     file: str, line: u64
@@ -160,6 +185,8 @@ fn Reader.fail(mut r: Reader, es: str, en: str) { let n = r.line; r.say(n, es, e
 /// Checks the letters, the length and the braces of a text, and leaves the names of the braces in English.
 fn Reader.clean(mut r: Reader, s: str, max: u64) -> str {
     let t = s.replace("{nombre}", "{}").replace("{name}", "{}").replace("{pista}", "{clue}").replace("{verdad}", "{truth}").replace("{ruego}", "{plea}")
+    let quest = if r.piece is .Some(p) { p.kind == Kind.Mission } else { false }
+    if quest { t = t.replace("{pueblo}", "{town}").replace("{nación}", "{nation}").replace("{nacion}", "{nation}").replace("{gobernante}", "{ruler}").replace("{capital}", "{capital}") }
     if t.len() == 0 { r.fail("falta el texto", "the text is missing") }
     let n = size(t)
     if n > max { r.fail("el texto tiene $n letras y el máximo es $max", "the text has $n letters and the limit is $max") }
@@ -169,8 +196,12 @@ fn Reader.clean(mut r: Reader, s: str, max: u64) -> str {
         r.fail("el juego no puede dibujar el signo $odd", "the game cannot draw the character $odd")
         break
     } }
-    let bare = t.replace("{}", "").replace("{clue}", "").replace("{truth}", "").replace("{plea}", "")
-    if bare.contains("{") || bare.contains("}") { r.fail("entre llaves solo puede ir nombre, pista, verdad o ruego", "only name, clue, truth or plea can go in braces") }
+    let bare = t.replace("{}", "")
+    for k in if quest { ["{town}", "{nation}", "{ruler}", "{capital}"] } else { ["{clue}", "{truth}", "{plea}", "{plea}"] } { bare = bare.replace(k, "") }
+    if bare.contains("{") || bare.contains("}") {
+        if quest { r.fail("entre llaves solo puede ir nombre, pueblo, nación, gobernante o capital", "only name, town, nation, ruler or capital can go in braces") }
+        else { r.fail("entre llaves solo puede ir nombre, pista, verdad o ruego", "only name, clue, truth or plea can go in braces") }
+    }
     if bare.contains("#") { r.fail("el signo # está reservado", "the character # is reserved") }
     t
 }
@@ -181,22 +212,64 @@ fn Reader.pending(mut r: Reader) {
     r.lacks = 0
 }
 
-/// Closes the current piece and keeps it if it is complete.
-fn Reader.close(mut r: Reader) {
-    r.pending()
-    let .Some(p) = r.piece.clone() else { return }
-    r.piece = .None
-    // With a mistake inside, what is missing is usually its consequence.
-    if r.bad { return }
-    let at = p.line
+/// Every option tells how it ends, and a mission knows where to go on.
+fn Reader.sound(mut r: Reader, p: Piece, at: u64) {
     for c in p.choices {
         if c.win.es.len() == 0 && c.stat != FREE || c.win.es.len() == 0 && c.gain.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale BIEN", "the option «${c.label.en}» does not say what happens on SUCCESS", false) }
         if c.stat != FREE && c.lose.es.len() == 0 { r.say(at, "la opción «${c.label.es}» no dice qué pasa si sale MAL", "the option «${c.label.en}» does not say what happens on FAILURE", false) }
         if c.stat == FREE && c.lose.es.len() > 0 { r.say(at, "la opción «${c.label.es}» tiene MAL pero no tirada, como (Fuerza 12)", "the option «${c.label.en}» has FAILURE but no roll, such as (Strength 12)", false) }
+        if p.kind != Kind.Mission { continue }
+        for list in [c.gain.clone(), c.loss.clone()] {
+            let (foes, ways, edge): (u64, u64, bool) = (0, 0, false)
+            for e in list { match e { .Band(_, n) => { foes += n }, .To(_) | .Done | .Fail | .Stay => { ways += 1 }, .Mine | .Theirs | .Wound => { edge = true }, _ => {} } }
+            if foes > 2 { r.say(at, "en la opción «${c.label.es}» hay más de dos monstruos a la vez", "the option «${c.label.en}» has more than two monsters at once", false) }
+            if ways > 1 { r.say(at, "la opción «${c.label.es}» lleva a dos sitios a la vez", "the option «${c.label.en}» leads to two places at once", false) }
+            if edge && foes == 0 { r.say(at, "en la opción «${c.label.es}» falta el COMBATE con su monstruo", "the option «${c.label.en}» needs a FIGHT with its monster", false) }
+        }
     }
+}
+
+/// What has been read since the last ESCENA goes to its place in the mission.
+fn Reader.file_scene(mut r: Reader, mut p: Piece) {
+    let n = p.stages.len()
+    let at = if n == 0 { p.line } else { p.stages[n - 1].line }
+    if !r.bad {
+        r.sound(p, at)
+        if p.texts.len() == 0 { r.say(at, if n == 0 { "falta el TEXTO que resume la misión" } else { "falta el TEXTO de la escena" }, if n == 0 { "the TEXT that sums up the mission is missing" } else { "the TEXT of the scene is missing" }, false) }
+        if n > 0 && p.stages[n - 1].land == 99 { r.say(at, "falta el PAISAJE de la escena", "the LANDSCAPE of the scene is missing", false) }
+    }
+    let text = if p.texts.len() > 0 { p.texts[0].clone() } else { same("") }
+    if n == 0 { p.brief = move text; p.asks = std.mem.take(mut p.conds) }
+    else { p.stages[n - 1].text = move text; p.stages[n - 1].conds = std.mem.take(mut p.conds); p.stages[n - 1].choices = std.mem.take(mut p.choices) }
+    p.texts = []
+    p.conds = []
+    p.choices = []
+}
+
+/// Closes the current piece and keeps it if it is complete.
+fn Reader.close(mut r: Reader) {
+    r.pending()
+    let .Some(p) = r.piece.clone() else { return }
+    if p.kind == Kind.Mission { r.file_scene(mut p) }
+    r.piece = .None
+    let at = p.line
+    // With a mistake inside, what is missing is usually its consequence.
+    if r.bad { return }
+    r.sound(p, at)
     let n = p.choices.len()
     match p.kind {
         .Story => for i in 0u64..4 { if p.texts[i].es.len() == 0 { r.say(at, "a la historia le falta ${["PRESAGIO", "PISTA", "VERDAD", "RUEGO"][i]}", "the story lacks ${["OMEN", "CLUE", "TRUTH", "PLEA"][i]}", false) } },
+        .Mission => {
+            if p.group.len() == 0 { r.say(at, "falta la línea TIPO", "the KIND line is missing", false) }
+            if p.guild.len() == 0 { r.say(at, "falta la línea GREMIO", "the GUILD line is missing", false) }
+            if p.pay == 0 { r.say(at, "falta la línea PAGA", "the PAY line is missing", false) }
+            if p.stages.len() == 0 { r.say(at, "falta al menos una ESCENA", "at least one SCENE is needed", false) }
+            for s in p.stages { for c in s.choices { for list in [c.gain.clone(), c.loss.clone()] { for e in list { if e is .To(name) {
+                let found = false
+                for q in p.stages { if q.name == name { found = true } }
+                if !found { r.say(s.line, "ninguna ESCENA se llama «$name»", "no SCENE is called «$name»", false) }
+            } } } } }
+        },
         .Calling => if n == 0 { r.say(at, "falta al menos una OPCIÓN", "at least one OPTION is needed", false) },
         .Passage => if n != 1 || p.choices[0].stat == FREE { r.say(at, "un paso lleva una sola OPCIÓN, con tirada", "a passage has a single OPTION, with a roll", false) },
         _ => if p.texts.len() == 0 { r.say(at, "falta la línea TEXTO", "the TEXT line is missing", false) },
@@ -218,7 +291,13 @@ fn Reader.open(mut r: Reader, kind: Kind, rest: str) {
         if subject(kind, name) is .Some(k) { name = k.clone() } else { r.fail("no existe «$rest» en el juego", "«$rest» does not exist in the game") }
     }
     let none = same("")
-    r.piece = .Some(Piece { kind, name, texts: if kind == Kind.Story { [none.clone(), none.clone(), none.clone(), none.clone()] } else { [] }, conds: [], choices: [], stealth: 0, aid: .None, file: r.file.clone(), line: r.line })
+    r.piece = .Some(Piece { kind, name: name.clone(), texts: if kind == Kind.Story { [none.clone(), none.clone(), none.clone(), none.clone()] } else { [] }, conds: [], choices: [], stealth: 0, aid: .None, file: r.file.clone(), line: r.line, title: none.clone(), brief: none.clone(), asks: [], group: "", guild: "", pay: 0, desk: 0, stages: [] })
+    if kind == Kind.Mission && name.len() > 0 {
+        let t = r.clean(rest, TITLE_MAX)
+        if r.piece.clone() is .Some(p) { let q = p.clone(); q.title = same(t); r.piece = .Some(move q) }
+        r.last = .Title
+        r.lacks = r.line
+    }
 }
 
 /// A whole number within limits.
@@ -257,12 +336,22 @@ fn Reader.cond(mut r: Reader, mut p: Piece, rest: str) {
             .Fact(fold(tail))
         },
         "pista" | "clue" => .Clue, "varios" | "many" => .Many
+        "clase" | "class" => if subject(.Calling, fold(tail)) is .Some(k) { .Calling(k.clone()) } else { r.fail("no existe la clase «$tail»", "there is no class «$tail»"); return }
+        "fe" | "faith" => {
+            let k = choice_of("faith", fold(tail))
+            if k.len() == 0 { r.fail("la fe puede ser alba, nahar o río", "the faith can be dawn, nahar or river"); return }
+            .Faith(k)
+        },
+        "reino" | "kingdom" => .Kingdom, "cripta" | "crypt" => .Crypt
         _ => { r.fail("no conozco la condición «$rest»", "unknown condition «$rest»"); return },
     }
+    let quest = match ask { .Calling(_) | .Faith(_) | .Kingdom | .Crypt => true, _ => false }
+    let any = match ask { .Fact(_) => true, _ => false }
+    if !any && quest != (p.kind == Kind.Mission) { r.fail("esa condición no se puede usar en este tipo de pieza", "that condition cannot be used in this kind of piece"); return }
     let c = Cond { ask: move ask, not }
     let n = p.choices.len()
     if n > 0 { p.choices[n - 1].conds.push(move c) }
-    else if p.kind == Kind.Event || p.kind == Kind.Attitude { p.conds.push(move c) }
+    else if p.kind == Kind.Event || p.kind == Kind.Attitude || p.kind == Kind.Mission { p.conds.push(move c) }
     else { r.fail("aquí SI va dentro de una OPCIÓN", "here IF goes inside an OPTION") }
 }
 
@@ -272,7 +361,20 @@ fn Reader.effect(mut r: Reader, w: str, rest: str) -> Option<Effect> {
         "oro" | "gold" => .Gold(r.number(rest, 2, 20)), "herida" | "hurt" => .Hurt(r.number(rest, 2, 12))
         "recordar" | "remember" => { if rest.len() == 0 { r.fail("di qué hay que recordar", "say what to remember") }; .Fact(fold(rest)) },
         "mostrar" | "reveal" => .Reveal, "pista" | "clue" => .Clue, "curar" | "heal" => .Heal, "pocion" | "potion" => .Potion, "ruido" | "noise" => .Noise
-        "combate" | "fight" => .Fight, "sorprender" | "surprise" => .Mine, "sorprendidos" | "surprised" => .Theirs, "debilitar" | "weaken" => .Wound, "reducir" | "reduce" => .Fewer, "vencer" | "defeat" => .Clear
+        "combate" | "fight" => {
+            if rest.len() == 0 { return .Some(.Fight) }
+            // `rat 2`: which monster and how many.
+            let cut = std.text.rfind(rest, " ") ?? rest.len()
+            let many = (std.text.parse_u64(rest[cut..rest.len()].trim()) ?? 9999) != 9999
+            let who = fold(if many { rest[0..cut] } else { rest })
+            let n = if many { r.number(rest[cut..rest.len()], 1, 2) } else { 1 }
+            let k = subject(.Monster, who) ?? ""
+            if k.len() == 0 || k == "digger" { r.fail("contra «$who» no se puede combatir en una misión", "«$who» cannot be fought in a mission") }
+            .Band(k, n)
+        },
+        "ir" | "go" => { if rest.len() == 0 { r.fail("di a qué ESCENA se va", "say which SCENE comes next") }; .To(fold(rest)) },
+        "cumplir" | "succeed" => .Done, "fracasar" | "fail" => .Fail, "quedarse" | "stay" => .Stay
+         "sorprender" | "surprise" => .Mine, "sorprendidos" | "surprised" => .Theirs, "debilitar" | "weaken" => .Wound, "reducir" | "reduce" => .Fewer, "vencer" | "defeat" => .Clear
         _ => return .None,
     })
 }
@@ -281,16 +383,20 @@ fn Reader.apply(mut r: Reader, mut p: Piece, e: Effect) {
     let n = p.choices.len()
     if n == 0 || r.side == 0 { r.fail("las consecuencias van debajo de BIEN o de MAL", "consequences go below SUCCESS or FAILURE"); return }
     let foes = p.kind == Kind.Monster || p.kind == Kind.Attitude || p.kind == Kind.Calling
+    let quest = p.kind == Kind.Mission
     let ok = match e {
+        .Band(_, _) | .To(_) | .Done | .Fail | .Stay => quest
+        .Gold(_) | .Heal | .Potion if quest => true
+        .Mine | .Theirs | .Wound if quest => true
         .Fight | .Mine | .Theirs | .Wound | .Fewer | .Clear => foes
         .Fact(_) | .Hurt(_) => true
-        .Noise => !foes
-        _ => !foes && p.kind != Kind.Passage
+        .Noise => !foes && !quest
+        _ => !foes && !quest && p.kind != Kind.Passage
     }
     if !ok { r.fail("esa consecuencia no se puede usar en este tipo de pieza", "that consequence cannot be used in this kind of piece"); return }
     let list: Vec<Effect> = [e.clone()]
     // Starting a fight in some special way is starting a fight.
-    match e { .Mine | .Theirs | .Wound | .Fewer => list.push(.Fight), _ => {} }
+    match e { .Mine | .Theirs | .Wound | .Fewer => if !quest { list.push(.Fight) }, _ => {} }
     for x in list {
         if r.side == 1 { if !p.choices[n - 1].gain.contains(x) { p.choices[n - 1].gain.push(x.clone()) } }
         else if !p.choices[n - 1].loss.contains(x) { p.choices[n - 1].loss.push(x.clone()) }
@@ -304,10 +410,11 @@ fn joined(w: Words, t: str, english: bool) -> Words { if english { Words { es: w
 fn Reader.translate(mut r: Reader, mut p: Piece, rest: str, english: bool) {
     if r.last == Last.Nothing { r.fail("la traducción va justo debajo de un texto", "a translation goes right below a text"); return }
     let label = r.last == Last.Label
-    let t = r.clean(rest, if label { LABEL_MAX } else { TEXT_MAX })
+    let t = r.clean(rest, if label { LABEL_MAX } else if r.last == Last.Title { TITLE_MAX } else { TEXT_MAX })
     if label { t = upper(t) }
     let n = p.choices.len()
     match r.last {
+        .Title => { p.title = joined(p.title, t, english) },
         .Label => { p.choices[n - 1].label = joined(p.choices[n - 1].label, t, english) },
         .Win => { p.choices[n - 1].win = joined(p.choices[n - 1].win, t, english) },
         .Lose => { p.choices[n - 1].lose = joined(p.choices[n - 1].lose, t, english) },
@@ -330,6 +437,43 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
         r.last = .Text
         r.lacks = r.line
         return
+    }
+    if p.kind == Kind.Mission {
+        match w {
+            "escena" | "scene" => {
+                let name = fold(rest)
+                if name.len() == 0 { r.fail("la escena necesita un nombre", "the scene needs a name"); return }
+                r.file_scene(mut p)
+                p.stages.push(Stage { name, land: 99, text: same(""), conds: [], choices: [], line: r.line })
+                r.side = 0
+                r.last = .Nothing
+                return
+            },
+            "paisaje" | "landscape" => {
+                let k = choice_of("land", fold(rest))
+                if p.stages.len() == 0 || k.len() == 0 { r.fail("PAISAJE va en una ESCENA: camino, bosque, río, ruinas, cueva, pueblo, templo o campo", "LANDSCAPE goes in a SCENE: road, forest, river, ruins, cave, town, temple or field"); return }
+                for i in 0..LANDS.len() { if LANDS[i] == k { p.stages[p.stages.len() - 1].land = i } }
+                return
+            },
+            "tipo" | "kind" | "gremio" | "guild" | "paga" | "pay" | "meson" | "desk" => {
+                if p.stages.len() > 0 { r.fail("esa línea va antes de la primera ESCENA", "that line goes before the first SCENE"); return }
+                match w {
+                    "tipo" | "kind" => {
+                        p.group = choice_of("group", fold(rest))
+                        if p.group.len() == 0 { r.fail("el tipo puede ser básica, historia, política, económica o religiosa", "the kind can be basic, story, political, economic or religious") }
+                    },
+                    "gremio" | "guild" => {
+                        p.guild = choice_of("guild", fold(rest))
+                        if p.guild.len() == 0 { r.fail("el gremio puede ser aventureros, mercenarios o comerciantes", "the guild can be adventurers, mercenaries or merchants") }
+                    },
+                    "paga" | "pay" => { p.pay = r.number(rest, 1, 50) },
+                    _ => { p.desk = r.number(rest, 1, 20) },
+                }
+                return
+            },
+            "opcion" | "option" => if p.stages.len() == 0 { r.fail("en una misión, las opciones van dentro de una ESCENA", "in a mission, options go inside a SCENE"); return },
+            _ => {},
+        }
     }
     match w {
         "texto" | "text" => {
@@ -374,8 +518,8 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
 fn guess(w: str) -> str {
     let best = ""
     let least: u64 = 3
-    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer",
-        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "hurt", "remember", "reveal", "heal", "potion", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat"] {
+    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "cumplir", "fracasar", "quedarse",
+        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "hurt", "remember", "reveal", "heal", "potion", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "succeed", "stay"] {
         if std.text.damerau_levenshtein(w, k, 2) is .Some(d) { if d < least && d * 2 < k.len() { least = d; best = k.clone() } }
     }
     best
@@ -455,15 +599,23 @@ pub fn Book.missing(b: Book) -> Option<Words> {
     .None
 }
 
+/// The options of the piece and of all its scenes.
+fn Piece.every(p: Piece) -> Vec<Choice> {
+    let out = p.choices.clone()
+    for s in p.stages { for c in s.choices { out.push(c.clone()) } }
+    out
+}
+
 /// Facts asked for somewhere but never remembered are usually a typing mistake.
 pub fn Book.review(mut b: Book) {
     let made: Vec<str> = []
-    for p in b.pieces { for c in p.choices { for list in [c.gain.clone(), c.loss.clone()] { for e in list { if e is .Fact(f) { made.push(f.clone()) } } } } }
+    for p in b.pieces { for c in p.every() { for list in [c.gain.clone(), c.loss.clone()] { for e in list { if e is .Fact(f) { made.push(f.clone()) } } } } }
     let more: Vec<Fault> = []
     for p in b.pieces {
         let asked: Vec<str> = []
-        for c in p.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } }
-        for k in p.choices { for c in k.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } } }
+        for list in [p.conds.clone(), p.asks.clone()] { for c in list { if c.ask is .Fact(f) { asked.push(f.clone()) } } }
+        for s in p.stages { for c in s.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } } }
+        for k in p.every() { for c in k.conds { if c.ask is .Fact(f) { asked.push(f.clone()) } } }
         if p.aid is .Some(a) { asked.push(a.fact.clone()) }
         for f in asked { if !made.contains(f) { more.push(Fault { file: p.file.clone(), line: p.line, text: Words { es: "ninguna opción hace recordar «$f»", en: "no option remembers «$f»" }, hint: true }) } }
     }

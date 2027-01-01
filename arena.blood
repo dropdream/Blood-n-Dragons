@@ -14,6 +14,8 @@ const READ: u64 = 560
 pub struct Clash {
     duel: bnd.duel.Duel
     back: Vec<u32>
+    /// The background has torches.
+    lit: bool
     /// Stances of each combatant, in combat order.
     poses: Vec<Vec<Vec<u32>>>
     /// Health shown: changes when the blow is seen.
@@ -107,7 +109,7 @@ pub fn Clash.new(move duel: bnd.duel.Duel, cache: [Vec<Vec<u32>>], seed: u64, no
             poses.push(same ?? [bnd.beast.large(b, false), bnd.beast.large(b, true)])
         } else { poses.push([]) }
     }
-    Clash { duel: move duel, back: backdrop(seed), poses: move poses, life: move life, who: .None, row: 0, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
+    Clash { duel: move duel, back: backdrop(seed), lit: true, poses: move poses, life: move life, who: .None, row: 0, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
 }
 
 pub fn figures(h: bnd.hero.Hero) -> Vec<Vec<u32>> { [bnd.beast.hero(h, 0), bnd.beast.hero(h, 1), bnd.beast.hero(h, 2)] }
@@ -228,8 +230,7 @@ fn hue(s: bnd.duel.Sign) -> u32 { match s { .Hit | .Crit | .Down => bnd.render.R
 pub fn Clash.show(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
     for i in 0..px.len() { px[i] = c.back[i] }
     let now = c.last
-    flame(mut px, 132, now)
-    flame(mut px, 348, now)
+    if c.lit { flame(mut px, 132, now); flame(mut px, 348, now) }
     let event: Option<bnd.duel.Event> = if c.calm() || c.rolling() { .None } else { .Some(c.duel.log[c.shown].clone()) }
     let part: f64 = std.num.clamp((now - std.num.min(c.since, now)).to_f64() / BEAT.to_f64(), 0.0, 1.0)
     // The ones at the back first.

@@ -2,7 +2,7 @@
 
 [Español](README.md)
 
-Everything the crypt narrator says is in the `.txt` files of this folder. You do not need to program to add to it: create a new `.txt` file here, write, and the game will read it when it starts.
+Everything the narrator says, in the crypt and in the guild missions, is in the `.txt` files of this folder. You do not need to program to add to it: create a new `.txt` file here, write, and the game will read it when it starts.
 
 ## A complete example
 
@@ -68,6 +68,7 @@ Abilities: Strength, Dexterity, Constitution, Intelligence, Wisdom and Charisma.
 | `MONSTER` | Lines and tricks for Rat, Skeleton, Spider, Ghoul or Digger | One or more `TEXT`, options and `HELP` |
 | `CLASS` | What only one class can attempt, such as Bard or Wizard | Options |
 | `STORY` | Why the Digger digs | `OMEN`, `CLUE`, `TRUTH` and `PLEA` |
+| `MISSION` | A job from a guild | Explained in [Missions](#missions) |
 
 `MONSTER` and `CLASS` can be repeated: each piece adds lines and options to the existing ones. Other names cannot be repeated.
 
@@ -79,12 +80,12 @@ Options can use `{clue}`, `{truth}` and `{plea}`, which are the lines of the cur
 
 | Write | What happens | Where |
 |---|---|---|
-| `remember song` | The game remembers «song» until you leave the crypt | Anywhere |
+| `remember song` | The game remembers «song». What a mission remembers also counts in later ones | Anywhere |
 | `hurt 4` | Takes 1 to 4 life; from 2 to 12 | Anywhere |
 | `noise` | Nearby rooms become alert | Events, places and passages |
-| `gold 12` | Gives 1 to 12 coins; from 2 to 20 | Events and places |
-| `potion` | Gives a potion | Events and places |
-| `heal` | Heals the party | Events and places |
+| `gold 12` | Gives two rolls of 1 to 12 coins; from 2 to 20 | Events, places and missions |
+| `potion` | Gives a potion | Events, places and missions |
+| `heal` | Heals the party | Events, places and missions |
 | `reveal` | Shows what is in the nearby rooms | Events and places |
 | `clue` | Gives the clue of the story | Events and places |
 | `fight` | The fight starts | Monsters, attitudes and classes |
@@ -102,6 +103,87 @@ Below an `OPTION`, they decide when that option appears. Before the options, in 
 - `IF clue` and `IF not clue`: the party already has the clue, or not yet.
 - `IF many` and `IF not many`: there is more than one monster, or just one.
 
+## Missions
+
+A mission is a chain of scenes. It appears on a guild's board, and the same narrator tells it:
+
+```text
+MISSION The Dead Lantern
+ES: El farol apagado
+KIND basic
+GUILD merchants
+PAY 8
+TEXT: The lantern on the road to {town} has been dark for three nights.
+ES: El farol del camino a {pueblo} lleva tres noches apagado.
+
+SCENE post
+LANDSCAPE road
+TEXT: Someone has woven a web inside the lantern.
+ES: Alguien ha tejido el farol por dentro.
+
+OPTION Climb the post (Dexterity 12)
+ES: Trepar al poste
+  SUCCESS: {} cleans the glass and lights the wick.
+  ES: {} limpia el cristal y enciende la mecha.
+    succeed
+  FAILURE: The weaver was still at home.
+  ES: La tejedora seguía en casa.
+    fight spider
+    surprised
+
+OPTION Follow a thread
+ES: Seguir un hilo
+  SUCCESS: The thread leads into the trees.
+  ES: El hilo lleva entre los árboles.
+
+SCENE nest
+LANDSCAPE forest
+TEXT: Here is the stolen oil, wrapped in silk.
+ES: Aquí está el aceite robado, envuelto en seda.
+
+OPTION Take back the oil
+ES: Recuperar el aceite
+  SUCCESS: Tonight, {town} will see the road.
+  ES: Esta noche, {pueblo} verá el camino.
+    remember lantern lit
+```
+
+Before the first scene:
+
+- `KIND`: basic, story, political, economic or religious. Basic ones come back after doing others; the rest happen only once.
+- `GUILD`: adventurers, mercenaries or merchants.
+- `PAY`: the coins, from 1 to 50. The original ones pay 6 to 12 on the board, and 20 or more at the desk.
+- `DESK 2`: the mission is offered at the front desk and needs 2 completed missions of that guild. Without this line, it goes on the board.
+- `TEXT`: the summary read before accepting it.
+- `IF`: when it is offered. Without conditions, always.
+
+Each `SCENE` has a name, its `LANDSCAPE` (road, forest, river, ruins, cave, town, temple or field), a `TEXT`, its options and, if you like, conditions.
+
+**The order.** After each option, whether it succeeds or fails, the next scene of the file follows. After the last one, the mission is complete. These consequences change that:
+
+| Write | What happens |
+|---|---|
+| `go nest` | The next scene is «nest» |
+| `stay` | The party stays in the scene, without that option |
+| `succeed` | The mission ends well |
+| `fail` | The mission ends badly and is not paid |
+| `fight spider 2` | Fight against 1 or 2 monsters: rat, skeleton, spider or ghoul. Alone it is always one |
+
+Below `fight` you can add `surprise`, `surprised` or `weaken`. If the party flees or loses, the mission waits at the same scene.
+
+**No two games alike.** If several scenes share a name, each game tells one of them.
+
+**Names of the world.** Texts can use `{town}`, `{nation}`, `{ruler}` and `{capital}`.
+
+**Conditions only for missions**, besides `IF remembers`. All of them accept `not`:
+
+- `IF class wizard`: someone in the party has that class. In an option, that person attempts it and spends energy to have advantage.
+- `IF faith dawn`, `IF faith nahar` or `IF faith river`: the religion of the nation.
+- `IF kingdom`: the nation has a king or queen.
+- `IF crypt`: the party has already beaten the boss of the crypt.
+
+Missions remember what was learned in the crypt, but the crypt does not remember the missions.
+
 ## Check your file
 
 In the game, open **Options › Adventures**. It reads the folder again and tells you what is wrong and on which line. You can also do it from a terminal:
@@ -116,7 +198,7 @@ my_adventure.txt:12: error: unknown word «glod»; did you mean «gold»?
 
 A piece with errors is not used; the rest of the file is. No file can run anything on your computer: the game only understands the words on this page.
 
-If you have already started a crypt, its rooms do not change when you add files.
+If you have already started a crypt, its rooms do not change when you add files. If you delete the mission you had accepted, the game forgets it.
 
 ## Share it
 

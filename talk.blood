@@ -3,8 +3,8 @@ namespace bnd.talk
 
 @derive(Copy, Eq, Show) pub enum Topic { Board, Desk, About, Chat, Leave }
 
-/// General quest from the board. Pays in gold coins.
-pub struct Mission { text: str, pay: u64 }
+/// Mission on offer. Pays in gold coins.
+pub struct Mission { name: str, title: str, about: str, pay: u64, group: str }
 
 pub struct Talk {
     title: str
@@ -13,9 +13,14 @@ pub struct Talk {
     page: u64
     topics: Vec<Topic>
     row: u64
-    /// Open board.
-    board: bool
-    missions: Vec<Mission>
+    /// Open board, or the list of the desk when `special`.
+    board: bool, special: bool
+    missions: Vec<Mission>, desks: Vec<Mission>
+    at: u64
+    /// Title of the mission already accepted, and the warning before leaving it.
+    current: str, sure: bool
+    /// Name of the one just accepted.
+    taken: Option<str>
     kind: bnd.arch.Kind
     /// Portrait of the speaker, `FW` by `FH`. Set by `portrait`, which is slow.
     face: Vec<u32>
@@ -69,34 +74,19 @@ pub fn suits(h: bnd.hero.Hero, k: bnd.arch.Kind) -> bool {
     }
 }
 
-/// Four different quests from the board, with their pay. They come from the world seed.
-pub fn missions(w: bnd.world.World, k: bnd.arch.Kind, l: bnd.lang.Lang) -> Vec<Mission> {
-    let r = bnd.sim.Rng.new(bnd.sim.mix(w.setup.seed * 17 + (match k { .Adventurers => 1, .Mercenaries => 2, _ => 3 })))
-    // Text and minimum pay.
-    let all: Vec<(str, str, u64)> = match k {
-        .Adventurers => [
-            ("Limpiar de lobos el bosque cercano", "Clear the wolves from the nearby woods", 8), ("Recoger hierbas curativas para el templo", "Gather healing herbs for the temple", 5)
-            ("Ratas gigantes en el sótano de la posada", "Giant rats in the inn's cellar", 6), ("Encontrar a un pastor perdido", "Find a lost shepherd", 7)
-            ("Explorar la entrada de la cripta vieja", "Scout the entrance of the old crypt", 12), ("Traer setas de la cueva del arroyo", "Bring mushrooms from the creek cave", 5)
-        ],
-        .Mercenaries => [
-            ("Escoltar una carreta hasta la aldea vecina", "Escort a cart to the next hamlet", 9), ("Guardia nocturna en la puerta sur", "Night watch at the south gate", 5)
-            ("Ahuyentar a los bandidos del puente", "Drive the bandits off the bridge", 12), ("Adiestrar a la milicia del pueblo", "Drill the town militia", 6)
-            ("Proteger la cosecha de los goblins", "Guard the harvest from goblins", 10), ("Acompañar al recaudador", "Accompany the tax collector", 7)
-        ],
-        _ => [
-            ("Llevar sal y telas a la aldea vecina", "Carry salt and cloth to the next hamlet", 8), ("Comprar lana a buen precio", "Buy wool at a good price", 5)
-            ("Conseguir hierro para la herrería", "Get iron for the smithy", 9), ("Cobrar una deuda sin armar jaleo", "Collect a debt without a fuss", 7)
-            ("Vender el excedente de grano", "Sell the surplus grain", 6), ("Atender un puesto el día de mercado", "Run a stall on market day", 5)
-        ],
+/// Group of a mission, as the board shows it.
+fn group_name(k: str, l: bnd.lang.Lang) -> str {
+    match k {
+        "basic" => pick(l, "ENCARGO", "JOB"), "story" => pick(l, "HISTORIA", "STORY"), "political" => pick(l, "POLÍTICA", "POLITICS")
+        "economic" => pick(l, "ECONOMÍA", "TRADE"), _ => pick(l, "RELIGIÓN", "FAITH"),
     }
-    let out: Vec<Mission> = []
-    let first = r.pick(6)
-    for i in 0u64..4 {
-        let m = all[(first + i * 5) % 6]
-        out.push(Mission { text: pick(l, m.0, m.1), pay: m.2 + r.pick(4) })
-    }
-    out
+}
+
+/// Key of a guild in the adventure files. Empty for the other buildings.
+pub fn guild_key(k: bnd.arch.Kind) -> str { match k { .Adventurers => "adventurers", .Mercenaries => "mercenaries", .Merchants => "merchants", _ => "" } }
+
+pub fn notice(p: bnd.book.Piece, g: bnd.quest.Ground, l: bnd.lang.Lang) -> Mission {
+    Mission { name: p.name.clone(), title: p.title.get(l), about: g.tell(p.brief).get(l), pay: p.pay, group: group_name(p.group, l) }
 }
 
 pub fn portrait(h: bnd.hero.Hero) -> Vec<u32> {
@@ -108,7 +98,7 @@ pub fn portrait(h: bnd.hero.Hero) -> Vec<u32> {
 }
 
 fn blank(title: str, who: str) -> Talk {
-    Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, missions: [], kind: .House, face: [], desk: [], about: [] }
+    Talk { title: title.clone(), who: who.clone(), pages: [], page: 0, topics: [], row: 0, board: false, special: false, missions: [], desks: [], at: 0, current: "", sure: false, taken: .None, kind: .House, face: [], desk: [], about: [] }
 }
 
 /// Conversation with someone on the street.
@@ -181,13 +171,12 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
     t.pages = [greeting(k, hero, l)]
     if guild(k) {
         t.topics = [.Board, .Desk, .About, .Leave]
-        t.missions = missions(w, k, l)
         t.desk = match k {
             .Merchants => [pick(l, "En este mesón se compran y venden géneros, y se firman los contratos importantes.", "At this desk we buy and sell goods, and sign the contracts that matter.")]
             _ => [pick(l, "En este mesón se entregan las misiones especiales y se compra lo que traigas de ellas.", "At this desk we hand out special missions and buy what you bring back.")]
         }
         t.desk.push(pick(l, "Con buena reputación llegan peticiones de ciudades, naciones y ejércitos. También de particulares, que te citarán en su casa para contártelo en privado.", "A good reputation brings requests from cities, nations and armies. Private clients too: they will ask you to their home to explain it in private."))
-        t.desk.push(pick(l, "Todavía no tienes reputación aquí. Empieza por el tablón.", "You have no reputation here yet. Start with the board."))
+        t.desk.push(pick(l, "Ahora mismo no tengo nada especial para ti. Cumple misiones del tablón y vuelve.", "I have nothing special for you right now. Complete missions from the board and come back."))
         t.about = match k {
             .Adventurers => [
                 pick(l, "Limpiamos de monstruos las afueras, buscamos tesoros y recogemos recursos. El rango va de la F a la A.", "We clear monsters from the outskirts, hunt treasure and gather resources. Ranks go from F to A.")
@@ -233,9 +222,33 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
     t
 }
 
+pub fn Talk.listed(t: Talk) -> Vec<Mission> { if t.special { t.desks.clone() } else { t.missions.clone() } }
+
+/// The keeper confirms the mission.
+pub fn Talk.agree(mut t: Talk, l: bnd.lang.Lang) {
+    let m = t.listed()[t.at].clone()
+    t.current = m.title.clone()
+    if t.special { t.desks.retain() { x => x.name != m.name } } else { t.missions.retain() { x => x.name != m.name } }
+    t.board = false
+    t.sure = false
+    t.taken = .None
+    t.pages = [pick(l, "Tuya es. Cuando quieras empezar, sal del pueblo por el camino.", "It's yours. When you want to start, leave town by the road.")]
+    t.page = 0
+}
+
 /// Applies a key. Returns true if the conversation ends.
 pub fn Talk.press(mut t: Talk, key: i32) -> bool {
-    if t.board { if key == 13 || key == 27 || key == 32 { t.board = false }; return false }
+    if t.board {
+        let n = t.listed().len()
+        if key == 27 || n == 0 && (key == 13 || key == 32) { t.board = false; t.sure = false; return false }
+        if (key == 38 || key == 40) && n > 0 { t.at = (t.at + (if key == 40 { 1 } else { n - 1 })) % n; t.sure = false }
+        if key == 13 || key == 32 {
+            // Only one mission at a time: the first Enter warns.
+            if t.current.len() > 0 && !t.sure { t.sure = true; return false }
+            t.taken = .Some(t.listed()[t.at].name.clone())
+        }
+        return false
+    }
     if key == 27 { return true }
     let last = t.page + 1 >= t.pages.len()
     if last && t.topics.len() > 0 && (key == 38 || key == 40) {
@@ -247,7 +260,8 @@ pub fn Talk.press(mut t: Talk, key: i32) -> bool {
     if t.topics.len() == 0 { return true }
     match t.topics[t.row] {
         .Leave => return true,
-        .Board => t.board = true,
+        .Board => { t.board = true; t.special = false; t.at = 0 },
+        .Desk if t.desks.len() > 0 => { t.board = true; t.special = true; t.at = 0 },
         .About => { t.pages = t.about.clone(); t.page = 0 },
         _ => { t.pages = t.desk.clone(); t.page = 0 },
     }
@@ -284,16 +298,27 @@ fn frame(mut px: [u32], x0: i64, y0: i64, x1: i64, y1: i64) {
 pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
     let w = bnd.render.W.to_i64()
     if t.board {
-        frame(mut px, 50, 30, 430, 238)
-        bnd.render.text(mut px, topic_name(.Board, .Inn, l), 68, 46, bnd.render.INK)
-        bnd.render.text(mut px, t.title, 68, 60, bnd.render.DIM)
-        for i in 0..t.missions.len() {
-            let y = 84 + i.to_i64() * 26
-            bnd.render.text(mut px, t.missions[i].text, 68, y, bnd.render.INK)
-            bnd.render.text(mut px, "${t.missions[i].pay} ${pick(l, "monedas de oro", "gold coins")}", 80, y + 11, bnd.render.GOLD)
+        frame(mut px, 40, 30, 440, 238)
+        bnd.render.text(mut px, topic_name(if t.special { .Desk } else { .Board }, .Inn, l), 58, 46, bnd.render.INK)
+        bnd.render.text(mut px, t.title, 58, 60, bnd.render.DIM)
+        let list = t.listed()
+        for i in 0..list.len() {
+            let m = list[i]
+            let y = 82 + i.to_i64() * 14
+            let pay = "${m.pay} ${pick(l, "DE ORO", "GOLD")}"
+            bnd.render.text(mut px, m.title, 72, y, if i == t.at { bnd.render.RED } else { bnd.render.INK })
+            bnd.render.text(mut px, m.group, 304, y, bnd.render.DIM)
+            bnd.render.text(mut px, pay, 424 - bnd.render.width(pay), y, bnd.render.GOLD)
+            if i == t.at { bnd.render.disc(mut px, 63.0, y.to_f64() + 3.0, 0.0, 2.3, bnd.render.RED) }
         }
-        bnd.render.text(mut px, pick(l, "TODAVÍA NO SE PUEDEN ACEPTAR", "THEY CANNOT BE ACCEPTED YET"), 68, 198, bnd.render.DIM)
-        bnd.render.text(mut px, pick(l, "ENTRAR: CERRAR", "ENTER: CLOSE"), 68, 214, bnd.render.GREY)
+        if list.len() == 0 { bnd.render.text(mut px, pick(l, "HOY NO HAY NADA NUEVO.", "NOTHING NEW TODAY."), 58, 82, bnd.render.GREY) }
+        else {
+            let rows = wrap(list[t.at].about, 60)
+            for i in 0..rows.len() { bnd.render.text(mut px, rows[i], 58, 146 + i.to_i64() * 12, bnd.render.INK) }
+        }
+        if t.sure { bnd.render.text(mut px, pick(l, "SI LA ACEPTAS, DEJAS LA QUE TIENES. ENTRAR OTRA VEZ", "ACCEPTING IT DROPS YOUR CURRENT ONE. ENTER AGAIN"), 58, 196, bnd.render.RED) }
+        else if t.current.len() > 0 { bnd.render.text(mut px, "${pick(l, "TU MISIÓN", "YOUR MISSION")}: ${t.current}", 58, 196, bnd.render.GREEN) }
+        bnd.render.text(mut px, pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: CERRAR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: CLOSE"), 58, 216, bnd.render.GREY)
         return
     }
     frame(mut px, 0, TOP, w, bnd.render.H.to_i64())

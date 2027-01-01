@@ -1,0 +1,279 @@
+/// The road of a mission: its scenes are narrated like the crypt, over a landscape.
+namespace bnd
+
+/// A row of the road menu. The value says whether the companion comes along.
+@derive(Copy, Eq) enum Road { Errand(bool), Crypt(bool), Map, Town }
+
+fn App.ways_out(a: App) -> Vec<Road> {
+    let out: Vec<Road> = []
+    let pal = a.ally().is_some()
+    if a.mission().is_some() { if pal { out.push(.Errand(true)) }; out.push(.Errand(false)) }
+    if pal { out.push(.Crypt(true)) }
+    for r in [Road.Crypt(false), Road.Map, Road.Town] { out.push(r) }
+    out
+}
+
+/// The party is, or was when this screen opened, on a mission.
+fn App.away(a: App) -> bool { a.home == Mode.Quest }
+
+fn App.record(a: App) -> bnd.quest.Record { a.save.record.clone() ?? bnd.quest.Record.new() }
+
+/// The accepted mission, if the files still have it.
+fn App.mission(a: App) -> Option<(bnd.quest.Quest, bnd.book.Piece)> {
+    let .Some(q) = a.save.quest else { return .None }
+    let .Some(i) = a.book.find(.Mission, q.name) else { return .None }
+    let p = a.book.pieces[i].clone()
+    if q.scene is .Some(s) { if s >= p.stages.len() { return .None } }
+    .Some((q.clone(), p))
+}
+
+fn App.ground(a: App) -> bnd.quest.Ground {
+    if a.game is .Some(g) { return bnd.quest.Ground.of(g.world) }
+    bnd.quest.Ground { town: "", nation: "", ruler: "", capital: "", faith: "", kingdom: false, seed: 0 }
+}
+
+/// What the party knows: the memory of the world and what was learned in the crypt.
+fn App.known(a: App) -> bnd.quest.Known {
+    let d = a.delve()
+    let facts = a.record().memory.clone()
+    if d.saga is .Some(s) { for f in s.modern().notes ?? [] { facts.push(f.clone()) } }
+    let (party, energy): (Vec<bnd.hero.Hero>, Vec<u64>) = ([], [])
+    for p in a.party() { party.push(p.0.clone()); energy.push(p.1.energy) }
+    bnd.quest.Known { facts, crypt: d.done.contains(6), party, energy }
+}
+
+/// Fills the board and the desk of a guild.
+fn App.post(a: App, mut t: bnd.talk.Talk, kind: bnd.arch.Kind) {
+    let guild = bnd.talk.guild_key(kind)
+    if guild.len() == 0 { return }
+    let (g, k, r) = (a.ground(), a.known(), a.record())
+    let mine = ""
+    if a.mission() is .Some(m) { mine = m.0.name.clone(); t.current = m.1.title.get(a.options.lang) }
+    for desk in [false, true] {
+        for i in bnd.quest.offers(a.book, r, g, k, guild, desk) {
+            let p = a.book.pieces[i]
+            if p.name == mine { continue }
+            let n = bnd.talk.notice(p, g, a.options.lang)
+            if desk { t.desks.push(n) } else { t.missions.push(n) }
+        }
+    }
+}
+
+/// Accepts a mission. It replaces the previous one.
+fn App.take_on(mut a: App, name: str) {
+    a.save.quest = .Some(bnd.quest.Quest { name: name.clone(), scene: .None, out: false, seed: bnd.sim.mix(a.clock + a.seed()), spent: [] })
+    a.unsaved = true
+}
+
+fn App.keep_quest(mut a: App, move q: bnd.quest.Quest) { a.save.quest = .Some(q); a.unsaved = true }
+
+/// Leaves town for the mission, where it was left.
+fn App.embark(mut a: App, along: bool) {
+    let .Some(m) = a.mission() else { a.save.quest = .None; let _ = a.visit(); return }
+    let d = a.delve()
+    d.mate = a.ally()
+    d.along = along && d.mate.is_some()
+    d.inside = .None
+    a.save.crypt = .Some(move d)
+    let q = m.0
+    if q.scene.is_none() { q.scene = bnd.quest.following(m.1, .None, q.seed, a.ground(), a.known()) }
+    q.out = true
+    a.keep_quest(move q)
+    a.set_out()
+}
+
+/// Opens the scene of the mission. Also used on loading a game saved there.
+fn App.set_out(mut a: App) {
+    a.walk = Walk.still()
+    a.vault = []
+    a.poses = []
+    a.view = []
+    a.band = []
+    a.scene_now = [Scene {
+        plot: bnd.tale.Plot.none(), say: [], actor: "", count: 0, since: a.clock, deeds: [], row: 0, ways: [], pick: 0, then: .Choose, path: []
+        trial: .None, roll: [], luck: bnd.sim.Rng.new(bnd.sim.mix(a.clock + a.seed()))
+    }]
+    a.go(.Quest, 0)
+    if a.mission() is .Some(m) { if m.0.scene is .Some(_) { a.relate([]); a.task = .Arrive; return } }
+    // Nothing fits this world: the mission ends well on its own.
+    a.conclude(true)
+}
+
+/// Tells `first`, or the scene if empty, and offers what can be done.
+fn App.relate(mut a: App, move first: Vec<bnd.book.Words>) {
+    let .Some(m) = a.mission() else { a.retreat(false); return }
+    let .Some(i) = m.0.scene else { return }
+    let g = a.ground()
+    a.scene_now[0].deeds = bnd.quest.deeds(m.1, i, m.0, g, a.known())
+    if first.len() == 0 { a.scene_now[0].actor = a.party()[0].0.name.clone() }
+    a.scene_now[0].say = if first.len() > 0 { move first } else { [g.tell(m.1.stages[i].text)] }
+    a.scene_now[0].since = a.clock
+    a.scene_now[0].row = 0
+    a.scene_now[0].ways = []
+    a.scene_now[0].then = .Choose
+}
+
+/// Landscape and figures of the scene.
+fn App.paint(mut a: App) {
+    if a.poses.len() == 0 { for p in a.party() { a.poses.push(bnd.arena.figures(p.0)) } }
+    if a.mission() is .Some(m) { if m.0.scene is .Some(i) { a.view = bnd.vista.draw(m.1.stages[i].land, m.0.seed % 100000 + i) } }
+}
+
+/// Consequences of an attempt in a mission.
+fn App.outcome(mut a: App, e: bnd.tale.Deed, w: Way, made: bool) {
+    if e.id == bnd.quest.RETURN { a.retreat(false); return }
+    let .Some(m) = a.mission() else { a.retreat(false); return }
+    let .Some(now) = m.0.scene else { return }
+    let say: Vec<bnd.book.Words> = []
+    let line = if made { e.win.clone() } else { e.lose.clone() }
+    if line.es.len() > 0 { say.push(line) }
+    a.scene_now[0].actor = a.party()[w.who].0.name.clone()
+    a.scene_now[0].count = 0
+    let open = Opening.plain()
+    let band: Vec<bnd.crypt.Beast> = []
+    let goal: Option<str> = .None
+    let (stay, end): (bool, Option<bool>) = (false, .None)
+    for k in if made { e.gain.clone() } else { e.loss.clone() } {
+        if a.common(k, w, mut say) { continue }
+        match k {
+            .Fact(f) => { let r = a.record(); r.note(f); a.save.record = .Some(move r); a.unsaved = true },
+            .Band(who, n) => for b in bnd.crypt.beasts() { if bnd.book.beast_key(b) == who { for _ in 0..n { band.push(b) } } },
+            .To(name) => { goal = .Some(name.clone()) },
+            .Stay => { stay = true }, .Done => { end = .Some(true) }, .Fail => { end = .Some(false) }
+            .Mine => { open.mine = true }, .Theirs => { open.theirs = true }, .Wound => { open.wound = true }
+            _ => {},
+        }
+    }
+    let (g, k) = (a.ground(), a.known())
+    let next: Then = .Choose
+    if end is .Some(good) { next = .Over(good) }
+    else if !stay {
+        let to = bnd.quest.following(m.1, .Some(now), m.0.seed, g, k)
+        // A named scene that does not fit this world is skipped.
+        if goal is .Some(name) { if bnd.quest.stage(m.1, name, m.0.seed, g, k) is .Some(i) { to = .Some(i) } }
+        next = if to is .Some(i) { .Next(i) } else { .Over(true) }
+    }
+    if band.len() > 0 {
+        // Alone, groups have one fewer.
+        if !a.delve().along { band = [band[0]] }
+        a.band = move band
+        a.opening = open
+        a.after = next
+        if say.len() == 0 { a.clash_now(); return }
+        a.pause(move say, .Fight)
+        return
+    }
+    if next == Then.Choose { a.relate(move say) }
+    else if say.len() == 0 { a.follow(next) }
+    else { a.pause(move say, next) }
+}
+
+/// Tells something and waits for Enter.
+fn App.pause(mut a: App, move say: Vec<bnd.book.Words>, next: Then) {
+    a.scene_now[0].say = say
+    a.scene_now[0].deeds = []
+    a.scene_now[0].since = a.clock
+    a.scene_now[0].then = next
+}
+
+/// Goes on to what comes after an attempt or a fight.
+fn App.follow(mut a: App, next: Then) {
+    match next {
+        .Next(i) => {
+            if a.mission() is .Some(m) {
+                let q = m.0
+                q.scene = .Some(i)
+                q.spent = []
+                a.keep_quest(move q)
+            }
+            a.task = .Arrive
+            a.relate([])
+        },
+        .Over(good) => a.conclude(good),
+        .Fight => a.clash_now(),
+        .Choose => a.relate([]),
+    }
+}
+
+/// Back to town with the mission still pending. After a lost or abandoned fight the option can be tried again.
+fn App.retreat(mut a: App, beaten: bool) {
+    a.call_off(beaten)
+    a.home_again()
+}
+
+fn App.call_off(mut a: App, beaten: bool) {
+    if a.save.quest.clone() is .Some(q) {
+        q.out = false
+        if beaten { let _ = q.spent.pop() ?? "" }
+        a.keep_quest(move q)
+    }
+    a.view = []
+    a.band = []
+}
+
+/// The mission ends: reward and reputation, or nothing.
+fn App.conclude(mut a: App, good: bool) {
+    let l = a.options.lang
+    let .Some(m) = a.mission() else { a.save.quest = .None; a.home_again(); return }
+    let p = m.1
+    let r = a.record()
+    let lines: Vec<(str, u32)> = [(p.title.get(l), bnd.render.INK)]
+    if good {
+        r.done.push(p.name.clone())
+        r.fame[bnd.quest.guild_index(p.guild)] += 1
+        for t in a.learned(bnd.quest.xp(p) / a.party().len()) { lines.push(t.clone()) }
+        let gold = a.share(p.pay)
+        let bag = a.bag()
+        bag.gold += gold
+        a.save.bag = .Some(bag)
+        lines.push(("+$gold ${l.t("MONEDAS DE ORO")}", bnd.render.GOLD))
+        lines.push(("${l.t("MISIONES CUMPLIDAS PARA ESTE GREMIO")}: ${r.fame[bnd.quest.guild_index(p.guild)]}", bnd.render.GREEN))
+    } else {
+        // Everyday jobs are always needed again.
+        if p.group != "basic" { r.lost.push(p.name.clone()) }
+        lines.push((l.t("EL GREMIO NO PAGARÁ ESTA VEZ"), bnd.render.GREY))
+    }
+    a.save.record = .Some(move r)
+    a.save.quest = .None
+    a.rest()
+    a.report = Report { title: l.t(if good { "MISIÓN CUMPLIDA" } else { "MISIÓN FRACASADA" }), color: if good { bnd.render.INK } else { bnd.render.RED }, lines: move lines, next: .Town }
+    a.go(.Report, 0)
+}
+
+fn App.show_quest(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    if a.mode == Mode.Duel && a.clash.len() > 0 { a.clash[0].show(mut px, l); return }
+    if a.view.len() == 0 {
+        bnd.render.fill(mut px, 0, 0, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
+        if a.mode != Mode.Report {
+            let s = l.t("SALES AL CAMINO...")
+            bnd.render.text(mut px, s, 240 - bnd.render.width(s) / 2, 120, bnd.render.INK)
+            return
+        }
+    } else {
+        for i in 0..px.len() { px[i] = a.view[i] }
+        for i in 0..a.poses.len() {
+            // Whoever is at the back is drawn first.
+            let k = a.poses.len() - 1 - i
+            let (x, y): (i64, i64) = if a.poses.len() == 1 { (352, 150) } else if k == 0 { (326, 152) } else { (404, 142) }
+            if a.poses[k].len() > 0 { bnd.arena.paste(mut px, a.poses[k][0], x, y, false, 0.0, false) }
+        }
+        if a.mission() is .Some(m) {
+            let name = m.1.title.get(l)
+            bnd.render.fill(mut px, 4, 4, 16 + bnd.render.width(name), 18, bnd.render.NIGHT)
+            bnd.render.text(mut px, name, 10, 8, bnd.render.INK)
+        }
+        a.status(mut px)
+        a.tell(mut px)
+        if a.scene_now[0].roll.len() > 0 && a.scene_now[0].trial is .Some(t) {
+            let title = "${a.party()[t.1.who].0.name}: ${t.0.label.get(l)}"
+            bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), l)
+        }
+    }
+    if a.mode == Mode.Duel {
+        let s = l.t("¡EN GUARDIA!")
+        bnd.talk.frame(mut px, 180, 112, 300, 142)
+        bnd.render.text(mut px, s, 240 - bnd.render.width(s) / 2, 123, bnd.render.RED)
+    }
+    if a.mode == Mode.Report { a.show_report(mut px) }
+}

@@ -1,0 +1,132 @@
+/// Missions: which ones are offered, how their scenes follow each other and what the world remembers. It does not draw.
+namespace bnd.quest
+
+/// The accepted mission.
+@derive(std.Json, Eq, Show) pub struct Quest {
+    name: str
+    /// Scene reached; none until the party first sets out.
+    scene: Option<u64>
+    /// The party is there now, not in town.
+    out: bool
+    /// Chooses among the scenes that share a name.
+    seed: u64
+    /// Options spent in this scene.
+    spent: Vec<str>
+}
+
+/// What lasts: finished and failed missions, remembered facts and missions done for each guild.
+@derive(std.Json, Eq, Show) pub struct Record { done: Vec<str>, lost: Vec<str>, memory: Vec<str>, fame: Vec<u64> }
+
+pub fn Record.new() -> Record { Record { done: [], lost: [], memory: [], fame: [0, 0, 0] } }
+
+pub fn Record.note(mut r: Record, fact: str) { if !r.memory.contains(fact) { r.memory.push(fact.clone()) } }
+
+pub fn guild_index(k: str) -> u64 { match k { "adventurers" => 0, "mercenaries" => 1, _ => 2 } }
+
+pub fn Record.valid(r: Record) -> bool { r.fame.len() == 3 }
+
+/// What the texts and conditions of a mission ask about the place.
+pub struct Ground { town: str, nation: str, ruler: str, capital: str, faith: str, kingdom: bool, seed: u64 }
+
+pub fn Ground.of(w: bnd.world.World) -> Ground {
+    let s = w.settlements[w.start]
+    let n = w.nations[s.nation]
+    Ground {
+        town: s.name.clone(), nation: n.name.clone(), ruler: n.ruler.clone(), capital: w.settlements[n.towns[0]].name.clone()
+        faith: match n.faith { .Dawn => "dawn", .Nahar => "nahar", .River => "river" }, kingdom: n.regime == bnd.world.Regime.Kingdom, seed: w.setup.seed
+    }
+}
+
+fn Ground.name(g: Ground, s: str) -> str { s.replace("{town}", g.town).replace("{nation}", g.nation).replace("{ruler}", g.ruler).replace("{capital}", g.capital) }
+
+pub fn Ground.tell(g: Ground, w: bnd.book.Words) -> bnd.book.Words { bnd.book.Words { es: g.name(w.es), en: g.name(w.en) } }
+
+/// What the party knows and who is in it.
+pub struct Known { facts: Vec<str>, crypt: bool, party: Vec<bnd.hero.Hero>, energy: Vec<u64> }
+
+/// Option that leads back to town.
+pub const RETURN: u64 = 2
+
+fn who(k: Known, calling: str) -> Option<u64> {
+    for i in 0..k.party.len() { if bnd.book.calling_key(k.party[i].calling) == calling { return .Some(i) } }
+    .None
+}
+
+pub fn meets(list: Vec<bnd.book.Cond>, g: Ground, k: Known) -> bool {
+    for c in list {
+        let yes = match c.ask { .Fact(f) => k.facts.contains(f), .Calling(name) => who(k, name).is_some(), .Faith(f) => g.faith == f, .Kingdom => g.kingdom, .Crypt => k.crypt, _ => false }
+        if yes == c.not { return false }
+    }
+    true
+}
+
+fn blend(s: str) -> u64 { let n: u64 = 7; for c: u32 in s.chars() { n = bnd.sim.mix(n ^ c.to_u64()) }; n }
+
+/// Missions on the board of a guild, or at its desk, in the order of this world.
+pub fn offers(book: bnd.book.Book, r: Record, g: Ground, k: Known, guild: str, desk: bool) -> Vec<u64> {
+    let found: Vec<(u64, u64)> = []
+    for i in book.of(.Mission) {
+        let p = book.pieces[i]
+        if p.guild != guild || (p.desk > 0) != desk || p.desk > r.fame[guild_index(guild)] || !meets(p.asks, g, k) { continue }
+        // Everyday jobs come back after doing others; the rest happen only once.
+        if r.lost.contains(p.name) { continue }
+        let recent = false
+        for j in 0..r.done.len() { if r.done[j] == p.name && (p.group != "basic" || j + 3 > r.done.len()) { recent = true } }
+        if recent { continue }
+        found.push((bnd.sim.mix(blend(p.name) ^ g.seed), i))
+    }
+    found.sort()
+    let out: Vec<u64> = []
+    for f in found { if out.len() < 4 { out.push(f.1) } }
+    out
+}
+
+/// Names of the scenes, without repeats.
+fn steps(p: bnd.book.Piece) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in p.stages { if !out.contains(s.name) { out.push(s.name.clone()) } }
+    out
+}
+
+/// One of the scenes with that name whose conditions are met.
+pub fn stage(p: bnd.book.Piece, name: str, seed: u64, g: Ground, k: Known) -> Option<u64> {
+    let all: Vec<u64> = []
+    for i in 0..p.stages.len() { if p.stages[i].name == name && meets(p.stages[i].conds, g, k) { all.push(i) } }
+    if all.len() == 0 { return .None }
+    .Some(all[bnd.sim.mix(blend(name) ^ seed) % all.len()])
+}
+
+/// The scene after `now`, or the first. None when the mission has been completed.
+pub fn following(p: bnd.book.Piece, now: Option<u64>, seed: u64, g: Ground, k: Known) -> Option<u64> {
+    let list = steps(p)
+    let from: u64 = 0
+    if now is .Some(i) { for j in 0..list.len() { if list[j] == p.stages[i].name { from = j + 1 } } }
+    for j in from..list.len() { if stage(p, list[j], seed, g, k) is .Some(i) { return .Some(i) } }
+    .None
+}
+
+/// What can be attempted in the scene. It is never empty.
+pub fn deeds(p: bnd.book.Piece, at: u64, q: Quest, g: Ground, k: Known) -> Vec<bnd.tale.Deed> {
+    let out: Vec<bnd.tale.Deed> = []
+    for c in p.stages[at].choices {
+        let key = bnd.book.fold(c.label.es)
+        if q.spent.contains(key) || !meets(c.conds, g, k) { continue }
+        // What only one class can attempt is rolled by that character, with advantage if there is energy left.
+        let own: Option<u64> = .None
+        for d in c.conds { if d.ask is .Calling(name) { if !d.not { own = who(k, name) } } }
+        out.push(bnd.tale.Deed {
+            id: 0, key, label: c.label.clone(), stat: c.stat, need: c.need, win: g.tell(c.win), lose: g.tell(c.lose), gain: c.gain.clone(), loss: c.loss.clone()
+            who: own ?? bnd.tale.ANY, edge: if own is .Some(i) { c.stat != bnd.tale.FREE && k.energy[i] > 0 } else { false }, at: .None, to: bnd.tale.NOWHERE
+        })
+    }
+    if out.len() == 0 { out.push(free(1, "SEGUIR ADELANTE")) }
+    out.push(free(RETURN, "VOLVER AL PUEBLO"))
+    out
+}
+
+fn free(id: u64, label: str) -> bnd.tale.Deed {
+    bnd.tale.Deed { id, key: "", label: bnd.book.own(label), stat: bnd.tale.FREE, need: 0, win: bnd.book.own(""), lose: bnd.book.own(""), gain: [], loss: [], who: bnd.tale.ANY, edge: false, at: .None, to: bnd.tale.NOWHERE }
+}
+
+/// Experience of a finished mission.
+pub fn xp(p: bnd.book.Piece) -> u64 { if p.desk > 0 { 100 } else { 50 } }

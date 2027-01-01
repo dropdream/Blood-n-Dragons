@@ -19,6 +19,9 @@ pub const SLOTS: u64 = 8
     vigor: Option<bnd.party.Vigor>
     bag: Option<bnd.party.Bag>
     crypt: Option<bnd.party.Delve>
+    /// Missing in v0.2.0 saves: the accepted mission and what has been achieved.
+    quest: Option<bnd.quest.Quest>
+    record: Option<bnd.quest.Record>
 }
 
 /// An occupied slot. Without `save`, the file exists but this program cannot open it.
@@ -33,6 +36,7 @@ pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
     if s.generator != bnd.world.GENERATOR || !s.setup.valid() || s.camera.zoom > 2 { return .None }
     if s.hero is .Some(h) && !h.valid() { return .None }
     if s.crypt is .Some(d) && !d.valid() { return .None }
+    if s.record is .Some(r) && !r.valid() { return .None }
     .Some(s.clone())
 }
 
