@@ -1,0 +1,86 @@
+/// Mundo puro: la misma semilla produce siempre el mismo resultado.
+namespace bnd.sim
+
+@derive(Copy, Eq) pub struct Vec3 { x: f64, y: f64, z: f64 }
+
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+pub fn Vec3.gap(a: Vec3, b: Vec3) -> f64 {
+    let d = Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+    std.f64.sqrt(d.dot(d))
+}
+
+pub fn Vec3.unit(a: Vec3) -> Vec3 {
+    let n = std.f64.sqrt(a.dot(a))
+    Vec3 { x: a.x / n, y: a.y / n, z: a.z / n }
+}
+
+/// Gira alrededor del eje vertical.
+pub fn Vec3.turn(a: Vec3, s: f64, c: f64) -> Vec3 {
+    Vec3 { x: a.x * c + a.z * s, y: a.y, z: a.z * c - a.x * s }
+}
+
+/// Mezcla de bits de SplitMix64. Es nuestra para que los mundos no dependan de la versión de Blood.
+@overflow(wrap) pub fn mix(n: u64) -> u64 {
+    let a = n + 0x9E3779B97F4A7C15u64
+    let b = (a ^ (a >> 30)) * 0xBF58476D1CE4E5B9u64
+    let c = (b ^ (b >> 27)) * 0x94D049BB133111EBu64
+    c ^ (c >> 31)
+}
+
+pub struct Rng { state: u64 }
+
+pub fn Rng.new(seed: u64) -> Rng { Rng { state: mix(seed) } }
+
+pub fn Rng.next(mut r: Rng) -> u64 {
+    r.state = mix(r.state)
+    r.state
+}
+
+/// Número en [0, 1).
+pub fn Rng.unit(mut r: Rng) -> f64 { (r.next() >> 11).to_f64() / 9007199254740992.0 }
+
+pub fn Rng.pick(mut r: Rng, n: u64) -> u64 requires n > 0 { r.next() % n }
+
+/// Número en [lo, hi).
+pub fn Rng.between(mut r: Rng, lo: f64, hi: f64) -> f64 { lo + r.unit() * (hi - lo) }
+
+@overflow(wrap) fn lattice(seed: u64, x: i64, y: i64, z: i64) -> f64 {
+    let k = seed ^ (x.to_u64() * 0x8DA6B343u64) ^ (y.to_u64() * 0xD8163841u64) ^ (z.to_u64() * 0xCB1AB31Fu64)
+    (mix(k) >> 11).to_f64() / 9007199254740992.0
+}
+
+fn lerp(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+fn smooth(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
+
+/// Ruido de valor suave en [0, 1).
+pub fn noise(seed: u64, p: Vec3) -> f64 {
+    let fx = std.f64.floor(p.x)
+    let fy = std.f64.floor(p.y)
+    let fz = std.f64.floor(p.z)
+    let x = fx.to_i64()
+    let y = fy.to_i64()
+    let z = fz.to_i64()
+    let u = smooth(p.x - fx)
+    let v = smooth(p.y - fy)
+    let w = smooth(p.z - fz)
+    let a = lerp(lattice(seed, x, y, z), lattice(seed, x + 1, y, z), u)
+    let b = lerp(lattice(seed, x, y + 1, z), lattice(seed, x + 1, y + 1, z), u)
+    let c = lerp(lattice(seed, x, y, z + 1), lattice(seed, x + 1, y, z + 1), u)
+    let d = lerp(lattice(seed, x, y + 1, z + 1), lattice(seed, x + 1, y + 1, z + 1), u)
+    lerp(lerp(a, b, v), lerp(c, d, v), w)
+}
+
+/// Suma de tres octavas de ruido, en [0, 1). `k` es la frecuencia base.
+pub fn layers(seed: u64, p: Vec3, k: f64) -> f64 {
+    let sum: f64 = 0.0
+    let f = k
+    let amp: f64 = 4.0
+    for i in 0u64..3 {
+        sum += amp * noise(seed + i, Vec3 { x: p.x * f + 50.0, y: p.y * f + 50.0, z: p.z * f + 50.0 })
+        f = f * 2.1
+        amp = amp * 0.5
+    }
+    sum / 7.0
+}

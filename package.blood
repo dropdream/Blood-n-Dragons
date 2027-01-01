@@ -1,0 +1,13 @@
+Package {
+    name: "bnd"
+    version: "0.1.0"
+    toolchain: "0.0.30"
+    entry: "bnd.main"
+    ffi: Ffi {
+        symbols: ["bnd_*"]
+        windows: Link {
+            c_sources: ["platform/window_win.c"]
+            libs: ["user32", "gdi32"]
+        }
+    }
+}

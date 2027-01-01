@@ -6,13 +6,14 @@ El proyecto está en **desarrollo temprano** y todavía no es jugable. Este docu
 
 ## Estado actual
 
+![Mapa del mundo con una nación seleccionada](docs/mundo.png)
+
 Existe:
 
-- Una prueba de ventana en Windows que dibuja un planeta tramado a partir de una semilla, lee el teclado, y guarda y recupera la partida.
-
-En curso:
-
-- La generación de continentes, naciones, gobiernos y asentamientos sobre ese planeta.
+- Creación de mundos: se eligen la semilla, los continentes (de 1 a 8) y el rango de naciones (hasta 24).
+- Un planeta con climas, montañas, ríos y fronteras, que se puede girar y acercar.
+- Naciones con gobierno, gobernante, señoríos, provincias o distritos, y asentamientos de seis tamaños.
+- Guardado y carga de la partida.
 
 Todavía **no** hay personajes, combate, pueblos visitables, sonido ni multijugador.
 
@@ -36,7 +37,7 @@ El diseño completo, con las decisiones todavía abiertas, está en [DISENO.md](
 ## Hoja de ruta
 
 1. **Viabilidad:** ventana, planeta tramado, teclado y guardado. Superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. En curso.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho; faltan religiones, caminos, recursos y mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.

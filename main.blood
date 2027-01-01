@@ -1,0 +1,158 @@
+namespace bnd
+
+/// Ventana del sistema. La implementación está en `platform/`.
+extern service Window {
+    fn open(w: i32, h: i32, scale: i32) -> i32 = "bnd_open"
+    fn present(px: [u32]) = "bnd_present"
+    fn poll() -> i32 = "bnd_poll"
+    fn sleep(ms: i32) = "bnd_sleep"
+}
+
+const SAVE_PATH: str = "partida.json"
+const MAX_SEED: u64 = 999999999
+
+/// Lo que se guarda: cómo crear el mundo y lo que cambió el jugador, no el mundo entero.
+@derive(std.Json, Copy, Eq, Show) pub struct Save {
+    generator: u64
+    setup: bnd.world.Setup
+    camera: bnd.render.Camera
+    nation: u64
+    town: u64
+}
+
+/// Mundo abierto junto con lo que se calcula una sola vez a partir de él.
+struct Session { world: bnd.world.World, shades: Vec<f64> }
+
+fn Session.new(setup: bnd.world.Setup) -> Session {
+    let world = bnd.world.World.new(setup)
+    let shades = bnd.render.shading(world.land)
+    Session { world, shades }
+}
+
+/// Partida guardada, si existe y este programa puede reproducir su mundo.
+pub fn load() -> Option<Save> needs { std.sys.Fs } {
+    let found: Option<Save> = try { std.json.decode<Save>(std.sys.Fs.read_text(SAVE_PATH)?)? }
+    if found is .Some(s) && s.generator == bnd.world.GENERATOR && s.setup.valid() && s.camera.zoom <= 2 {
+        .Some(s)
+    } else { .None }
+}
+
+pub fn store(s: Save) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(SAVE_PATH, std.json.encode(s))?
+}
+
+/// Partida nueva, mirando al pueblo inicial.
+fn begin(w: bnd.world.World) -> Save {
+    let t = w.settlements[w.start]
+    Save {
+        generator: bnd.world.GENERATOR
+        setup: w.setup
+        camera: bnd.render.Camera.facing(w.land.dirs[t.cell], 0)
+        nation: t.nation
+        town: w.start
+    }
+}
+
+/// Cambia la fila `row` de la pantalla de creación, siempre dentro de los límites.
+pub fn adjust(s: bnd.world.Setup, row: u64, up: bool) -> bnd.world.Setup {
+    let out: bnd.world.Setup = s
+    let value: u64 = if row == 0 { s.seed } else if row == 1 { s.continents } else if row == 2 { s.min_nations } else { s.max_nations }
+    let (lo, hi): (u64, u64) = if row == 0 { (0, MAX_SEED) } else if row == 1 { (1, bnd.world.MAX_CONTINENTS) } else { (1, bnd.world.MAX_NATIONS) }
+    let next = if up { std.num.min(value + 1, hi) } else if value > lo { value - 1 } else { lo }
+    if row == 0 { out.seed = next }
+    else if row == 1 { out.continents = next }
+    else if row == 2 { out.min_nations = next; out.max_nations = std.num.max(next, s.max_nations) }
+    else { out.max_nations = next; out.min_nations = std.num.min(next, s.min_nations) }
+    out
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, Window } {
+        let setup = bnd.world.Setup { seed: 1, continents: 4, min_nations: 6, max_nations: 12 }
+        let game: Option<Session> = .None
+        let save = Save {
+            generator: bnd.world.GENERATOR, setup, nation: 0, town: 0
+            camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
+        }
+        if load() is .Some(s) {
+            let g = Session.new(s.setup)
+            // Un archivo editado a mano puede señalar un lugar inexistente.
+            save = if s.town < g.world.settlements.len() && g.world.settlements[s.town].nation == s.nation { s } else { begin(g.world) }
+            setup = s.setup
+            game = .Some(move g)
+        }
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        if Window.open(bnd.render.W.to_i32(), bnd.render.H.to_i32(), 2) == 0 {
+            std.sys.Stdio.eprintln("no se pudo abrir la ventana")
+            return
+        }
+        let note = ""
+        let row: u64 = 0
+        let creating = game.is_none()
+        let stale = true
+        while true {
+            let key = Window.poll()
+            if key == -1 { break }
+            if key == 0 {
+                if stale {
+                    if creating { bnd.render.create(mut px, setup, row, false) }
+                    else if game is .Some(g) {
+                        bnd.render.map(mut px, g.world, g.shades, save.camera, save.nation, save.town, note)
+                    }
+                    stale = false
+                }
+                Window.present(px)
+                Window.sleep(15)
+            } else if creating {
+                stale = true
+                if key == 27 { if game.is_none() { break }; creating = false }
+                else if key == 38 { row = (row + 3) % 4 }
+                else if key == 40 { row = (row + 1) % 4 }
+                else if key == 37 || key == 39 { setup = adjust(setup, row, key == 39) }
+                else if key == 82 { setup.seed = bnd.sim.mix(std.time.wall_ns().to_u64()) % 1000000 }
+                else if key == 8 && row == 0 { setup.seed = setup.seed / 10 }
+                else if row == 0 && ((key >= 48 && key <= 57) || (key >= 96 && key <= 105)) {
+                    let next = setup.seed * 10 + (key % 48).to_u64()
+                    if next <= MAX_SEED { setup.seed = next }
+                }
+                else if key == 13 {
+                    bnd.render.create(mut px, setup, row, true)
+                    Window.present(px)
+                    let g = Session.new(setup)
+                    save = begin(g.world)
+                    game = .Some(move g)
+                    creating = false
+                    note = ""
+                }
+            } else if game is .Some(g) {
+                stale = true
+                note = ""
+                let step = if save.camera.zoom == 0 { 0.08 } else if save.camera.zoom == 1 { 0.04 } else { 0.02 }
+                if key == 27 { break }
+                else if key == 37 { save.camera.yaw += step }
+                else if key == 39 { save.camera.yaw -= step }
+                else if key == 38 { save.camera.pitch = std.num.max(save.camera.pitch - step, -1.5) }
+                else if key == 40 { save.camera.pitch = std.num.min(save.camera.pitch + step, 1.5) }
+                else if key == 90 { save.camera.zoom = std.num.min(save.camera.zoom + 1, 2) }
+                else if key == 88 { if save.camera.zoom > 0 { save.camera.zoom -= 1 } }
+                else if key == 9 {
+                    save.nation = (save.nation + 1) % g.world.nations.len()
+                    save.town = g.world.nations[save.nation].towns[0]
+                    save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[save.town].cell], save.camera.zoom)
+                }
+                else if key == 65 {
+                    let towns = g.world.nations[save.nation].towns.clone()
+                    save.town = towns[(save.town - towns[0] + 1) % towns.len()]
+                    save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[save.town].cell], save.camera.zoom)
+                }
+                else if key == 73 {
+                    let zoom = save.camera.zoom
+                    save = begin(g.world)
+                    save.camera.zoom = zoom
+                }
+                else if key == 71 { store(save)?; note = "GUARDADO" }
+                else if key == 78 { creating = true }
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+namespace bnd
+
+test "guardar y cargar conserva la partida" {
+    provide { std.sys.MemFs } {
+        assert load().is_none()
+        let s = Save {
+            generator: bnd.world.GENERATOR
+            setup: bnd.world.Setup { seed: 42, continents: 3, min_nations: 4, max_nations: 9 }
+            camera: bnd.render.Camera { yaw: 1.25, pitch: -0.5, zoom: 2 }
+            nation: 1
+            town: 30
+        }
+        store(s)?
+        assert load() == Option.Some(s)
+        // De un generador anterior saldría otro mundo: no se abre.
+        store(Save { generator: 1, ..s })?
+        assert load().is_none()
+    }
+}
+
+test "la pantalla de creación no sale de los límites" {
+    let s = bnd.world.Setup { seed: 0, continents: 1, min_nations: 1, max_nations: 1 }
+    for row in 0u64..4 {
+        for _ in 0u64..40 { s = adjust(s, row, true); assert s.valid() }
+        for _ in 0u64..40 { s = adjust(s, row, false); assert s.valid() }
+    }
+}

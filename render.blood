@@ -1,0 +1,358 @@
+/// Dibujo por software: escena en grises y tramado ordenado.
+namespace bnd.render
+
+pub const W: u64 = 480
+pub const H: u64 = 270
+
+const INK: u32 = 0xE8E8E8u32
+const GREY: u32 = 0xA8A8A8u32
+const RED: u32 = 0xF03A4Cu32
+const NIGHT: u32 = 0x0B0B0Bu32
+const DIM: u32 = 0x5C5C5Cu32
+/// Ancho de la zona del planeta; a su derecha va la ficha.
+const VIEW_W: u64 = 288
+const CX: i64 = 144
+const CY: i64 = 130
+
+const BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
+/// Fuente de 5x7: cinco columnas por letra, bit bajo arriba. Cubre de '0' a '9' y de 'A' a 'Z'.
+const FONT: [u8; 180] = [
+    0x3E, 0x51, 0x49, 0x45, 0x3E, 0x00, 0x42, 0x7F, 0x40, 0x00, 0x42, 0x61, 0x51, 0x49, 0x46,
+    0x21, 0x41, 0x45, 0x4B, 0x31, 0x18, 0x14, 0x12, 0x7F, 0x10, 0x27, 0x45, 0x45, 0x45, 0x39,
+    0x3C, 0x4A, 0x49, 0x49, 0x30, 0x01, 0x71, 0x09, 0x05, 0x03, 0x36, 0x49, 0x49, 0x49, 0x36,
+    0x06, 0x49, 0x49, 0x29, 0x1E, 0x7E, 0x11, 0x11, 0x11, 0x7E, 0x7F, 0x49, 0x49, 0x49, 0x36,
+    0x3E, 0x41, 0x41, 0x41, 0x22, 0x7F, 0x41, 0x41, 0x22, 0x1C, 0x7F, 0x49, 0x49, 0x49, 0x41,
+    0x7F, 0x09, 0x09, 0x09, 0x01, 0x3E, 0x41, 0x49, 0x49, 0x7A, 0x7F, 0x08, 0x08, 0x08, 0x7F,
+    0x00, 0x41, 0x7F, 0x41, 0x00, 0x20, 0x40, 0x41, 0x3F, 0x01, 0x7F, 0x08, 0x14, 0x22, 0x41,
+    0x7F, 0x40, 0x40, 0x40, 0x40, 0x7F, 0x02, 0x0C, 0x02, 0x7F, 0x7F, 0x04, 0x08, 0x10, 0x7F,
+    0x3E, 0x41, 0x41, 0x41, 0x3E, 0x7F, 0x09, 0x09, 0x09, 0x06, 0x3E, 0x41, 0x51, 0x21, 0x5E,
+    0x7F, 0x09, 0x19, 0x29, 0x46, 0x46, 0x49, 0x49, 0x49, 0x31, 0x01, 0x01, 0x7F, 0x01, 0x01,
+    0x3F, 0x40, 0x40, 0x40, 0x3F, 0x1F, 0x20, 0x40, 0x20, 0x1F, 0x3F, 0x40, 0x38, 0x40, 0x3F,
+    0x63, 0x14, 0x08, 0x14, 0x63, 0x07, 0x08, 0x70, 0x08, 0x07, 0x61, 0x51, 0x49, 0x45, 0x43,
+]
+
+fn put(mut px: [u32], x: i64, y: i64, color: u32) {
+    if x >= 0 && y >= 0 && x < W.to_i64() && y < H.to_i64() {
+        px[y.to_u64() * W + x.to_u64()] = color
+    }
+}
+
+fn line(mut px: [u32], x0: f64, y0: f64, x1: f64, y1: f64, color: u32) {
+    let dx = x1 - x0
+    let dy = y1 - y0
+    let n = std.num.max(std.f64.abs(dx), std.f64.abs(dy)).to_u64() + 1
+    for i in 0..=n {
+        let t = i.to_f64() / n.to_f64()
+        put(mut px, (x0 + dx * t + 0.5).to_i64(), (y0 + dy * t + 0.5).to_i64(), color)
+    }
+}
+
+fn disc(mut px: [u32], cx: f64, cy: f64, r0: f64, r1: f64, color: u32) {
+    let n = r1.to_i64() + 1
+    for y in -n..=n {
+        for x in -n..=n {
+            let d = std.f64.sqrt((x * x + y * y).to_f64())
+            if d >= r0 && d <= r1 { put(mut px, cx.to_i64() + x, cy.to_i64() + y, color) }
+        }
+    }
+}
+
+/// Posición de una letra en `FONT` y su tilde: 0 ninguna, 1 aguda, 2 virgulilla.
+fn glyph_of(c: u32) -> (u64, u64) {
+    if c >= 48 && c <= 57 { return (c.to_u64() - 48, 0) }
+    if c >= 65 && c <= 90 { return (c.to_u64() - 55, 0) }
+    match c {
+        0xC1 => (10, 1), 0xC9 => (14, 1), 0xCD => (18, 1), 0xD3 => (24, 1), 0xDA => (30, 1),
+        0xD1 => (23, 2),
+        _ => (99, 0),
+    }
+}
+
+/// Ancho en píxeles. La interfaz usa solo mayúsculas, cifras y `: . -`.
+pub fn width(s: str) -> i64 {
+    let n: i64 = 0
+    for _c: u32 in s.chars() { n += 6 }
+    n
+}
+
+fn text(mut px: [u32], s: str, x0: i64, y: i64, color: u32) {
+    let x = x0
+    for c: u32 in s.chars() {
+        let (glyph, mark) = glyph_of(c)
+        if glyph < 36 {
+            for col in 0u64..5 {
+                let bits = FONT[glyph * 5 + col].to_u64()
+                for row in 0u64..7 {
+                    if (bits >> row) & 1 == 1 { put(mut px, x + col.to_i64(), y + row.to_i64(), color) }
+                }
+            }
+        }
+        if mark == 1 { put(mut px, x + 2, y - 2, color); put(mut px, x + 3, y - 3, color) }
+        if mark == 2 { for k in 0i64..4 { put(mut px, x + k, y - 2 - k % 2, color) } }
+        if c == 46 || c == 58 { put(mut px, x + 2, y + 6, color) }
+        if c == 58 { put(mut px, x + 2, y + 2, color) }
+        if c == 45 { for k in 1i64..4 { put(mut px, x + k, y + 3, color) } }
+        x += 6
+    }
+}
+
+fn fill(mut px: [u32], x0: i64, y0: i64, x1: i64, y1: i64, color: u32) {
+    for y in y0..y1 { for x in x0..x1 { put(mut px, x, y, color) } }
+}
+
+fn sky(mut px: [u32], seed: u64) {
+    for i in 0..W * H { px[i] = NIGHT }
+    let stars = bnd.sim.Rng.new(seed + 77)
+    for _ in 0u64..130 {
+        let x = stars.pick(W).to_i64()
+        let y = stars.pick(H).to_i64()
+        put(mut px, x, y, DIM)
+        if stars.pick(4) == 0 { put(mut px, x + 1, y + 1, DIM); put(mut px, x - 1, y + 1, DIM) }
+    }
+}
+
+/// Orientación y cercanía del planeta. `zoom` va de 0 a 2.
+@derive(std.Json, Copy, Eq, Show) pub struct Camera { yaw: f64, pitch: f64, zoom: u64 }
+
+fn Camera.radius(c: Camera) -> f64 {
+    if c.zoom == 0 { 108.0 } else if c.zoom == 1 { 230.0 } else { 460.0 }
+}
+
+/// Cámara que mira de frente a `d`.
+pub fn Camera.facing(d: bnd.sim.Vec3, zoom: u64) -> Camera {
+    Camera {
+        yaw: std.f64.atan2(0.0 - d.x, d.z)
+        pitch: std.f64.atan2(d.y, std.f64.sqrt(d.x * d.x + d.z * d.z))
+        zoom
+    }
+}
+
+/// Senos y cosenos de la cámara, calculados una vez por cuadro.
+@derive(Copy) struct Lens { sy: f64, cy: f64, sp: f64, cp: f64, radius: f64 }
+
+fn Lens.new(c: Camera) -> Lens {
+    let (sy, cy) = std.f64.sin_cos(c.yaw)
+    let (sp, cp) = std.f64.sin_cos(c.pitch)
+    Lens { sy, cy, sp, cp, radius: c.radius() }
+}
+
+fn Lens.to_view(l: Lens, d: bnd.sim.Vec3) -> bnd.sim.Vec3 {
+    let a = d.turn(l.sy, l.cy)
+    bnd.sim.Vec3 { x: a.x, y: a.y * l.cp - a.z * l.sp, z: a.y * l.sp + a.z * l.cp }
+}
+
+fn Lens.to_world(l: Lens, v: bnd.sim.Vec3) -> bnd.sim.Vec3 {
+    let a = bnd.sim.Vec3 { x: v.x, y: v.y * l.cp + v.z * l.sp, z: v.z * l.cp - v.y * l.sp }
+    a.turn(0.0 - l.sy, l.cy)
+}
+
+/// Claridad propia de cada celda: bioma más sombra del relieve, con la luz desde el noroeste.
+pub fn shading(t: bnd.terrain.Terrain) -> Vec<f64> {
+    let out = Vec.with_capacity<f64>(t.biome.len())
+    for c in 0..t.biome.len() {
+        let base = match t.biome[c] {
+            .Sea => 0.07, .Ice => 1.15, .Tundra => 0.74, .Plain => 0.80, .Forest => 0.50,
+            .Jungle => 0.40, .Desert => 1.0, .Mountain => 0.66,
+        }
+        if t.continent[c] == 0 { out.push(base) }
+        else {
+            let near = bnd.terrain.around(c)
+            let slope = t.height[c] * 2.0 - t.height[near[0]] - t.height[near[2]]
+            out.push(base + std.num.clamp(slope * 7.0, -0.45, 0.45))
+        }
+    }
+    out
+}
+
+/// Rectángulos ya ocupados por etiquetas.
+@derive(Copy) struct Box4 { x0: i64, y0: i64, x1: i64, y1: i64 }
+
+/// Escribe un nombre junto a un punto si hay sitio libre.
+fn tag(mut px: [u32], mut used: Vec<Box4>, s: str, x: i64, y: i64, color: u32) {
+    let w = width(s)
+    let left = x + 7 + w > VIEW_W.to_i64() - 2
+    let x0 = if left { x - 7 - w } else { x + 7 }
+    let b = Box4 { x0: x0 - 2, y0: y - 7, x1: x0 + w + 1, y1: y + 6 }
+    if b.x0 < 0 || b.y0 < 20 || b.y1 > 244 { return }
+    for o in used { if b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1 { return } }
+    used.push(b)
+    fill(mut px, b.x0, b.y0, b.x1, b.y1, NIGHT)
+    text(mut px, s, x0, y - 3, color)
+}
+
+fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64) {
+    let l = Lens.new(cam)
+    let light = bnd.sim.Vec3 { x: -0.56, y: -0.42, z: 0.71 }
+    let chosen = nation + 1
+    let seed = w.setup.seed
+    let above = Vec.filled<u64>(VIEW_W, 0u64)
+    for sy in 0..H {
+        let before: u64 = 0
+        for sx in 0..VIEW_W {
+            let x = (sx.to_i64() - CX).to_f64() / l.radius
+            let y = (sy.to_i64() - CY).to_f64() / l.radius
+            let q = x * x + y * y
+            let owner: u64 = 0
+            if q < 1.0 {
+                let n = bnd.sim.Vec3 { x, y, z: std.f64.sqrt(1.0 - q) }
+                let d = l.to_world(n)
+                // Un leve temblor rompe los bordes rectos de la rejilla al acercarse.
+                let grain = bnd.sim.noise(seed + 5, bnd.sim.Vec3 { x: d.x * 90.0 + 99.0, y: d.y * 90.0 + 99.0, z: d.z * 90.0 + 99.0 }) - 0.5
+                let other = bnd.sim.noise(seed + 6, bnd.sim.Vec3 { x: d.x * 90.0 + 99.0, y: d.y * 90.0 + 99.0, z: d.z * 90.0 + 99.0 }) - 0.5
+                let c = bnd.terrain.cell_of(bnd.sim.Vec3 { x: d.x + grain * 0.016, y: d.y + other * 0.016, z: d.z - grain * 0.016 }.unit())
+                owner = w.owner[c]
+                let land = w.land.continent[c] > 0
+                let sun = 0.16 + 0.95 * std.num.max(n.dot(light), 0.0)
+                let v = sun * (shades[c] + (if land { grain * 0.30 } else { grain * 0.05 }))
+                let level = BAYER[(sy % 4) * 4 + sx % 4].to_f64()
+                let on = v > (level + 0.5) / 16.0
+                let edge = (before != owner && before > 0 && owner > 0) || (above[sx] != owner && above[sx] > 0 && owner > 0)
+                let mine = owner == chosen || (edge && (before == chosen || above[sx] == chosen))
+                let color = if edge { if mine { RED } else { NIGHT } }
+                    else if land && w.land.river[c] && cam.zoom > 0 { NIGHT }
+                    else if on { if mine { RED } else { INK } }
+                    else { NIGHT }
+                px[sy * W + sx] = color
+            }
+            before = owner
+            above[sx] = owner
+        }
+    }
+
+    let used: Vec<Box4> = []
+    // Dos pasadas: primero lo elegido, que tiene prioridad para etiquetarse.
+    for pass in 0u64..2 {
+        for i in 0..w.settlements.len() {
+            let s = w.settlements[i]
+            let mine = s.nation == nation
+            let capital = w.nations[s.nation].towns[0] == i
+            let rank = s.size.rank()
+            let shown = i == town || capital || (if cam.zoom == 0 { mine && rank >= 3 } else if cam.zoom == 1 { rank >= 3 || mine } else { true })
+            let first = i == town || (mine && capital)
+            let v = l.to_view(w.land.dirs[s.cell])
+            if shown && first == (pass == 0) && v.z > 0.12 {
+                let x = CX + std.f64.round(v.x * l.radius).to_i64()
+                let y = CY + std.f64.round(v.y * l.radius).to_i64()
+                if x > 2 && y > 2 && x < VIEW_W.to_i64() - 3 && y < H.to_i64() - 3 {
+                    let r = 0.6 + rank.to_f64() * 0.5
+                    disc(mut px, x.to_f64(), y.to_f64(), 0.0, r + 1.6, NIGHT)
+                    disc(mut px, x.to_f64(), y.to_f64(), 0.0, r, INK)
+                    if i == town {
+                        let fx = x.to_f64()
+                        let fy = y.to_f64()
+                        disc(mut px, fx, fy, 5.6, 10.0, NIGHT)
+                        disc(mut px, fx, fy, 7.0, 8.6, INK)
+                        line(mut px, fx - 11.0, fy, fx - 6.0, fy, INK)
+                        line(mut px, fx + 6.0, fy, fx + 11.0, fy, INK)
+                        line(mut px, fx, fy - 11.0, fx, fy - 6.0, INK)
+                        line(mut px, fx, fy + 6.0, fx, fy + 11.0, INK)
+                    }
+                    if first || (cam.zoom == 1 && capital) || (cam.zoom == 2 && rank >= 2) {
+                        tag(mut px, mut used, s.name, if i == town { x + 6 } else { x }, y, if mine { RED } else { GREY })
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn nation_title(n: bnd.world.Nation) -> str {
+    if n.regime == bnd.world.Regime.Kingdom { "REINO DE ${n.name}" } else { "REPÚBLICA DE ${n.name}" }
+}
+
+pub fn ruler_title(n: bnd.world.Nation) -> str {
+    match n.regime {
+        .Kingdom => if n.woman { "REINA" } else { "REY" },
+        .Senate => if n.woman { "PRESIDENTA DEL SENADO" } else { "PRESIDENTE DEL SENADO" },
+        .Ministry => if n.woman { "PRIMERA MINISTRA" } else { "PRIMER MINISTRO" },
+    }
+}
+
+/// Miles separados por punto.
+pub fn count(n: u64) -> str {
+    if n < 1000 { return "$n" }
+    let r = n % 1000
+    let pad = if r < 10 { "00" } else if r < 100 { "0" } else { "" }
+    "${count(n / 1000)}.$pad$r"
+}
+
+fn panel(mut px: [u32], w: bnd.world.World, nation: u64, town: u64, note: str) {
+    let x: i64 = 300
+    fill(mut px, VIEW_W.to_i64(), 0, W.to_i64(), H.to_i64(), NIGHT)
+    for y in 0i64..246 { if y % 3 == 0 { put(mut px, 291, y, DIM) } }
+    let n = w.nations[nation]
+    text(mut px, "NACIÓN ${nation + 1} DE ${w.nations.len()}", x, 12, DIM)
+    text(mut px, nation_title(n), x, 26, RED)
+    text(mut px, "CONTINENTE: ${w.continent_names[n.continent]}", x, 39, GREY)
+    text(mut px, ruler_title(n), x, 54, DIM)
+    text(mut px, n.ruler, x, 65, INK)
+
+    let people: u64 = 0
+    let tally = Vec.filled<u64>(6, 0u64)
+    for i in n.towns {
+        people += w.settlements[i].people
+        tally[w.settlements[i].size.rank()] += 1
+    }
+    text(mut px, "POBLACIÓN: ${count(people)}", x, 80, GREY)
+    let kinds: Vec<bnd.world.Size> = [.Metropolis, .City, .SmallCity, .Town, .SmallTown, .Hamlet]
+    let y: i64 = 94
+    for k in kinds {
+        let much = tally[k.rank()]
+        text(mut px, k.label(), x, y, if much > 0 { GREY } else { DIM })
+        let t = "$much"
+        text(mut px, t, 468 - width(t), y, if much > 0 { INK } else { DIM })
+        y += 11
+    }
+
+    let s = w.settlements[town]
+    let g = n.domains[s.domain]
+    line(mut px, 300.0, 164.0, 468.0, 164.0, DIM)
+    text(mut px, if town == w.start { "PUEBLO INICIAL" } else if n.towns[0] == town { "CAPITAL" } else { "ASENTAMIENTO" }, x, 171, DIM)
+    text(mut px, s.name, x, 184, RED)
+    text(mut px, "${s.size.label()}: ${count(s.people)}", x, 196, GREY)
+    let (kind, holder) = match n.regime {
+        .Kingdom => ("SEÑORÍO", g.rank.label()),
+        .Senate => ("PROVINCIA", "ESCAÑO EN EL SENADO"),
+        .Ministry => ("DISTRITO", "ESCAÑO DE DISTRITO"),
+    }
+    text(mut px, "$kind: ${g.name}", x, 210, GREY)
+    text(mut px, holder, x, 223, DIM)
+    text(mut px, g.holder, x, 234, INK)
+    text(mut px, note, 468 - width(note), 12, RED)
+}
+
+/// Mapa completo. `town` es un índice en `World.settlements`.
+pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: u64, town: u64, note: str) {
+    sky(mut px, w.setup.seed)
+    globe(mut px, w, shades, cam, nation, town)
+    panel(mut px, w, nation, town, note)
+    fill(mut px, 0, 249, W.to_i64(), H.to_i64(), NIGHT)
+    fill(mut px, 10, 6, 20 + width("MUNDO ${w.setup.seed}"), 22, NIGHT)
+    text(mut px, "MUNDO ${w.setup.seed}", 14, 12, INK)
+    text(mut px, "FLECHAS GIRAR  Z X ZOOM  TAB NACIÓN  A LUGAR  I INICIO  G GUARDAR  N NUEVO", 14, 256, GREY)
+}
+
+/// Pantalla de creación. `row` es la fila activa.
+pub fn create(mut px: [u32], s: bnd.world.Setup, row: u64, busy: bool) {
+    sky(mut px, s.seed)
+    fill(mut px, 126, 50, 350, 236, NIGHT)
+    text(mut px, "CREAR MUNDO", 150, 62, RED)
+    let names: Vec<str> = ["SEMILLA", "CONTINENTES", "NACIONES: MÍNIMO", "NACIONES: MÁXIMO"]
+    let values: Vec<u64> = [s.seed, s.continents, s.min_nations, s.max_nations]
+    for i in 0..names.len() {
+        let y = 92 + i.to_i64() * 18
+        let hot = i == row
+        let v = "${values[i]}"
+        text(mut px, names[i], 150, y, if hot { INK } else { GREY })
+        text(mut px, v, 330 - width(v), y, if hot { RED } else { INK })
+        if hot { disc(mut px, 140.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
+    }
+    if busy { text(mut px, "CREANDO EL MUNDO...", 150, 178, RED) }
+    else {
+        text(mut px, "ENTRAR: CREAR", 150, 178, INK)
+        text(mut px, "FLECHAS: ELEGIR Y CAMBIAR", 150, 196, DIM)
+        text(mut px, "CIFRAS: ESCRIBIR SEMILLA", 150, 208, DIM)
+        text(mut px, "R: SEMILLA AL AZAR", 150, 220, DIM)
+    }
+}

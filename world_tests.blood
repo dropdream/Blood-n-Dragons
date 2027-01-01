@@ -1,0 +1,60 @@
+namespace bnd.world
+
+fn check_world(s: Setup) -> bool {
+    let w = World.new(s)
+    let n = w.nations.len()
+    if n < s.min_nations || n > s.max_nations { return false }
+    if w.settlements[w.start].size != Size.SmallTown { return false }
+    let names: Set<str> = Set.new<str>()
+    let cells: Set<u64> = Set.new<u64>()
+    for t in w.settlements {
+        if !names.insert(t.name.clone()) || !cells.insert(t.cell) { return false }
+        // Nadie vive en el mar ni fuera de su nación.
+        if w.owner[t.cell] != t.nation + 1 { return false }
+        if t.domain >= w.nations[t.nation].domains.len() { return false }
+    }
+    let metropolis = false
+    for k in w.nations {
+        if k.towns.len() < 4 || k.domains.len() < 3 { return false }
+        let capital = w.settlements[k.towns[0]].size.rank()
+        let high = false
+        let low = false
+        for g in k.domains {
+            if g.rank == Rank.High { high = true }
+            if g.rank == Rank.Low { low = true }
+        }
+        if !high || !low { return false }
+        for i in k.towns { if w.settlements[i].size.rank() > capital { return false } }
+        if capital == 5 { metropolis = true }
+    }
+    // Con naciones suficientes, no queda ningún continente vacío.
+    if n >= s.continents {
+        for c in 0..w.owner.len() { if w.land.continent[c] > 0 && w.owner[c] == 0 { return false } }
+    }
+    metropolis
+}
+
+test "los mundos cumplen las reglas con cualquier configuración" {
+    for i in 0u64..8 {
+        let s = Setup { seed: i * 7919 + 1, continents: i + 1, min_nations: 1 + i * 2, max_nations: 3 + i * 3 }
+        assert check_world(s)
+    }
+}
+
+test "extremos: pocas naciones y muchas" {
+    assert check_world(Setup { seed: 5, continents: 8, min_nations: 1, max_nations: 1 })
+    assert check_world(Setup { seed: 6, continents: 1, min_nations: 24, max_nations: 24 })
+    assert check_world(Setup { seed: 7, continents: 8, min_nations: 24, max_nations: 24 })
+}
+
+test "la misma configuración da el mismo mundo" {
+    let s = Setup { seed: 822465, continents: 4, min_nations: 6, max_nations: 12 }
+    let a = World.new(s)
+    let b = World.new(s)
+    assert a.nations.len() == b.nations.len()
+    assert a.settlements.len() == b.settlements.len()
+    for i in 0..a.settlements.len() {
+        assert a.settlements[i].name == b.settlements[i].name
+        assert a.settlements[i].cell == b.settlements[i].cell
+    }
+}

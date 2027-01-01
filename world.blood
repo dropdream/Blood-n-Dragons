@@ -1,0 +1,257 @@
+/// Naciones, gobiernos y asentamientos sobre el terreno.
+namespace bnd.world
+
+/// Lo que elige el jugador al crear la partida. Junto con `GENERATOR` determina todo el mundo.
+@derive(std.Json, Copy, Eq, Show) pub struct Setup { seed: u64, continents: u64, min_nations: u64, max_nations: u64 }
+
+/// Sube cuando un cambio hace que la misma semilla dé otro mundo.
+pub const GENERATOR: u64 = 2
+pub const MAX_CONTINENTS: u64 = 8
+pub const MAX_NATIONS: u64 = 24
+
+pub fn Setup.valid(s: Setup) -> bool {
+    s.continents >= 1 && s.continents <= MAX_CONTINENTS && s.min_nations >= 1
+        && s.min_nations <= s.max_nations && s.max_nations <= MAX_NATIONS
+}
+
+@derive(Copy, Eq) pub enum Regime { Kingdom, Senate, Ministry }
+
+/// De menor a mayor.
+@derive(Copy, Eq) pub enum Size { Hamlet, SmallTown, Town, SmallCity, City, Metropolis }
+
+pub fn Size.rank(s: Size) -> u64 {
+    match s { .Hamlet => 0, .SmallTown => 1, .Town => 2, .SmallCity => 3, .City => 4, .Metropolis => 5 }
+}
+
+pub fn Size.label(s: Size) -> str {
+    match s {
+        .Hamlet => "ALDEA",
+        .SmallTown => "POBLADO PEQUEÑO",
+        .Town => "POBLADO MEDIANO",
+        .SmallCity => "CIUDAD PEQUEÑA",
+        .City => "CIUDAD MEDIANA",
+        .Metropolis => "METRÓPOLIS",
+    }
+}
+
+@derive(Copy, Eq) pub enum Rank { High, Middle, Low }
+
+pub fn Rank.label(r: Rank) -> str {
+    match r { .High => "ALTA NOBLEZA", .Middle => "MEDIA NOBLEZA", .Low => "BAJA NOBLEZA" }
+}
+
+pub struct Settlement { name: str, cell: u64, nation: u64, domain: u64, size: Size, people: u64 }
+
+/// Señorío de una casa noble, provincia o distrito, según el régimen. `rank` solo cuenta en los reinos.
+pub struct Domain { name: str, holder: str, rank: Rank, seat: u64, people: u64 }
+
+pub struct Nation {
+    name: str
+    regime: Regime
+    ruler: str
+    woman: bool
+    continent: u64
+    area: f64
+    /// Índices en `World.settlements`; el primero es la capital.
+    towns: Vec<u64>
+    domains: Vec<Domain>
+}
+
+pub struct World {
+    setup: Setup
+    land: bnd.terrain.Terrain
+    continent_names: Vec<str>
+    /// Nación de cada celda: 0 es mar o tierra salvaje; las naciones empiezan en 1.
+    owner: Vec<u64>
+    nations: Vec<Nation>
+    settlements: Vec<Settlement>
+    /// Poblado pequeño donde empieza la partida.
+    start: u64
+}
+
+/// Continente de cada capital: uno por continente mientras alcance, y luego según superficie.
+fn share(mut r: bnd.sim.Rng, size: [f64], n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let count = Vec.filled<u64>(size.len(), 0u64)
+    for _ in 0..n {
+        let best: u64 = 1
+        let most: f64 = -1.0
+        for k in 1..size.len() {
+            let free = if count[k] == 0 { 1.0e9f64 } else { 0.0 }
+            let v = free + size[k] / (count[k] + 1).to_f64() * r.between(0.7, 1.3)
+            if v > most { most = v; best = k }
+        }
+        count[best] += 1
+        out.push(best)
+    }
+    out
+}
+
+fn comfort(t: bnd.terrain.Terrain, c: u64) -> f64 {
+    let base = match t.biome[c] {
+        .Plain => 1.0, .Forest => 0.8, .Jungle => 0.55, .Desert => 0.35,
+        .Tundra => 0.4, .Mountain => 0.25, .Ice => 0.1, .Sea => 0.0,
+    }
+    base + (if t.river[c] { 0.6 } else { 0.0 }) + (if t.coast[c] { 0.4 } else { 0.0 })
+}
+
+/// Celda acogedora y alejada de `others`, la mejor de `tries` intentos.
+fn settle(mut r: bnd.sim.Rng, t: bnd.terrain.Terrain, cells: [u64], others: [u64], tries: u64) -> Option<u64> {
+    let best: Option<u64> = .None
+    let top: f64 = 0.0
+    for _ in 0..tries {
+        let c: u64 = cells[r.pick(cells.len())]
+        let near: f64 = 2.0
+        for o in others { near = std.num.min(near, t.dirs[c].gap(t.dirs[o])) }
+        let v = near * (0.3 + comfort(t, c))
+        // Las celdas polares son diminutas: se eligen en proporción a su superficie.
+        if r.unit() < t.area[c] && v > top { top = v; best = .Some(c) }
+    }
+    best
+}
+
+fn size_of(i: u64, n: u64, largest: bool) -> Size {
+    if i == 0 {
+        if largest || n >= 20 { .Metropolis } else if n >= 10 { .City } else { .SmallCity }
+    } else {
+        let at = i.to_f64() / n.to_f64()
+        if at < 0.08 { .City }
+        else if at < 0.2 { .SmallCity }
+        else if at < 0.4 { .Town }
+        else if at < 0.7 { .SmallTown }
+        else { .Hamlet }
+    }
+}
+
+fn people_of(mut r: bnd.sim.Rng, s: Size) -> u64 {
+    let (lo, hi): (f64, f64) = match s {
+        .Hamlet => (40.0, 180.0),
+        .SmallTown => (250.0, 900.0),
+        .Town => (1200.0, 3500.0),
+        .SmallCity => (5000.0, 14000.0),
+        .City => (18000.0, 45000.0),
+        .Metropolis => (80000.0, 220000.0),
+    }
+    r.between(lo, hi).to_u64()
+}
+
+/// Agrupa los asentamientos de una nación en torno a los mayores y reparte el poder.
+fn divide(mut r: bnd.sim.Rng, t: bnd.terrain.Terrain, tongue: u64, towns: [u64], mut all: Vec<Settlement>, mut used: Set<str>) -> Vec<Domain> {
+    let n = std.num.clamp(towns.len() / 4, std.num.min(3, towns.len()), 9)
+    let weight = Vec.filled<u64>(n, 0u64)
+    let group = Vec.filled<u64>(towns.len(), 0u64)
+    for i in 0..towns.len() {
+        let best: u64 = 0
+        let near: f64 = 9.0
+        for k in 0..n {
+            let d = t.dirs[all[towns[i]].cell].gap(t.dirs[all[towns[k]].cell])
+            if d < near { near = d; best = k }
+        }
+        group[i] = best
+        weight[best] += all[towns[i]].people
+    }
+    // Las casas con más población a cargo son las de mayor rango.
+    let order: Vec<u64> = []
+    for k in 0..n { order.push(k) }
+    order.sort_by() { (a: u64, b: u64) -> Ordering => (weight[b], a).cmp((weight[a], b)) }
+    let out: Vec<Domain> = []
+    for i in 0..n {
+        let k: u64 = order[i]
+        let rank: Rank = if i * 3 / n == 0 { .High } else if i * 3 / n == 1 { .Middle } else { .Low }
+        for j in 0..towns.len() { if group[j] == k { all[towns[j]].domain = i } }
+        out.push(Domain {
+            name: bnd.names.place(mut r, tongue, mut used)
+            holder: bnd.names.person(mut r, tongue)
+            rank
+            seat: towns[k]
+            people: weight[k]
+        })
+    }
+    out
+}
+
+pub fn World.new(setup: Setup) -> World requires setup.valid() {
+    let land = bnd.terrain.Terrain.new(setup.seed, setup.continents)
+    let cells = bnd.terrain.GW * bnd.terrain.GH
+    let r = bnd.sim.Rng.new(setup.seed ^ 0xA110C8u64)
+    let used: Set<str> = Set.new<str>()
+
+    let size = Vec.filled<f64>(setup.continents + 1, 0.0f64)
+    let members: Vec<Vec<u64>> = []
+    for _ in 0..=setup.continents { members.push([]) }
+    for c in 0..cells {
+        let k: u64 = land.continent[c]
+        if k > 0 { size[k] += land.area[c]; members[k].push(c) }
+    }
+    let continent_names: Vec<str> = []
+    for _ in 0..setup.continents { continent_names.push(bnd.names.place(mut r, r.pick(4), mut used)) }
+
+    // Capitales y fronteras: montañas y ríos frenan la expansión.
+    let n = setup.min_nations + r.pick(setup.max_nations - setup.min_nations + 1)
+    let homes = share(mut r, size, n)
+    let capitals: Vec<u64> = []
+    for k in homes {
+        let found = settle(mut r, land, members[k], capitals, 60)
+        capitals.push(found ?? members[k][0])
+    }
+    let weight = Vec.filled<f64>(cells, -1.0f64)
+    for c in 0..cells {
+        if land.continent[c] > 0 {
+            let rough = match land.biome[c] { .Mountain => 5.0, .Ice => 3.0, .Desert => 1.6, .Jungle => 1.6, _ => 1.0 }
+            let wild = 0.6 + bnd.sim.noise(setup.seed + 61, bnd.sim.Vec3 {
+                x: land.dirs[c].x * 14.0 + 50.0, y: land.dirs[c].y * 14.0 + 50.0, z: land.dirs[c].z * 14.0 + 50.0 })
+            weight[c] = (rough + (if land.river[c] { 4.0 } else { 0.0 })) * wild
+        }
+    }
+    let owner = bnd.terrain.spread(land.dirs, weight, capitals).label
+    let area = Vec.filled<f64>(n + 1, 0.0f64)
+    let soil: Vec<Vec<u64>> = []
+    for _ in 0..=n { soil.push([]) }
+    for c in 0..cells {
+        let k: u64 = owner[c]
+        if k > 0 { area[k] += land.area[c]; soil[k].push(c) }
+    }
+    let largest: u64 = 1
+    for k in 1..=n { if area[k] > area[largest] { largest = k } }
+
+    let nations: Vec<Nation> = []
+    let settlements: Vec<Settlement> = []
+    for k in 1..=n {
+        let tongue = r.pick(4)
+        let name = bnd.names.place(mut r, tongue, mut used)
+        let roll = r.pick(100)
+        let regime: Regime = if roll < 50 { .Kingdom } else if roll < 75 { .Senate } else { .Ministry }
+        let want = std.num.min(5 + (area[k] / 170.0).to_u64(), 45)
+        let places: Vec<u64> = [capitals[k - 1]]
+        for _ in 1..want {
+            if settle(mut r, land, soil[k], places, 16) is .Some(c) { places.push(c) }
+        }
+        let towns: Vec<u64> = []
+        for i in 0..places.len() {
+            let s = size_of(i, places.len(), k == largest)
+            towns.push(settlements.len())
+            settlements.push(Settlement {
+                name: bnd.names.place(mut r, tongue, mut used)
+                cell: places[i]
+                nation: k - 1
+                domain: 0
+                size: s
+                people: people_of(mut r, s)
+            })
+        }
+        let domains = divide(mut r, land, tongue, towns, mut settlements, mut used)
+        let ruler = bnd.names.person(mut r, tongue)
+        nations.push(Nation {
+            name, regime, ruler
+            woman: r.pick(2) == 0
+            continent: homes[k - 1] - 1
+            area: area[k]
+            towns, domains
+        })
+    }
+
+    let small: Vec<u64> = []
+    for i in 0..settlements.len() { if settlements[i].size == Size.SmallTown { small.push(i) } }
+    let start: u64 = if small.len() > 0 { small[r.pick(small.len())] } else { 0 }
+    World { setup, land, continent_names, owner, nations, settlements, start }
+}

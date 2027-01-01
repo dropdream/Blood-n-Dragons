@@ -1,0 +1,20 @@
+namespace bnd.terrain
+
+test "salen exactamente los continentes pedidos, separados por mar" {
+    for n in 1u64..=8 {
+        let t = Terrain.new(n * 97, n)
+        let size = Vec.filled<f64>(n + 1, 0.0f64)
+        for c in 0..GW * GH {
+            size[t.continent[c]] += t.area[c]
+            for o in around(c) {
+                assert t.continent[c] == 0 || t.continent[o] == 0 || t.continent[c] == t.continent[o]
+            }
+        }
+        for k in 1..=n { assert size[k] > 800.0 }
+    }
+}
+
+test "cada celda se encuentra desde su dirección" {
+    let t = Terrain.new(3, 2)
+    for c in 0..GW * GH { assert cell_of(t.dirs[c]) == c }
+}

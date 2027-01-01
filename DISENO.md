@@ -44,6 +44,13 @@ El juego calcula una imagen en grises y le aplica el tramado al final. Así, un 
 
 Las mazmorras y los interiores se generan al visitarlos, a partir de la semilla. El guardado contiene la semilla, la versión del generador y los cambios hechos por los jugadores.
 
+**Hecho (generador 2):** continentes, relieve, climas, ríos, naciones, fronteras, gobiernos, división política, asentamientos y pueblo inicial. Faltan religiones, caminos, recursos, facciones y mazmorras.
+
+- Límites: de 1 a 8 continentes y de 1 a 24 naciones. Con menos naciones que continentes, los sobrantes quedan como tierra salvaje.
+- Las montañas y los ríos frenan la expansión de las naciones, así que muchas fronteras los siguen.
+- Cada asentamiento pertenece a un señorío, provincia o distrito. En los reinos, las casas que gobiernan a más población son las de mayor rango.
+- Si cambia el generador, las partidas de una versión anterior no se abren, porque darían otro mundo.
+
 ### Asentamientos [Pedido]
 
 Aldea → poblado pequeño → poblado mediano → ciudad pequeña → ciudad mediana → metrópolis.
@@ -173,7 +180,7 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 ## 8. Etapas
 
 1. **Viabilidad:** superada.
-2. **Mundo:** continentes, naciones, asentamientos y mapa navegable.
+2. **Mundo:** continentes, naciones, asentamientos y mapa navegable. Hecho, salvo religiones, caminos, recursos y mazmorras.
 3. **Personaje y pueblo inicial:** creador, movimiento, diálogo y guardado.
 4. **Primera partida completa:** una mazmorra, combate, botín y misiones de aventurero.
 5. **Mercenarios y comerciantes:** escoltas, defensas, mercado y tiendas.
@@ -182,7 +189,7 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 
 ## 9. Licencia del contenido
 
-Las reglas del SRD 5.1 y 5.2 se publican con [CC-BY-4.0](https://www.dndbeyond.com/srd), que exige atribución. Falta copiar el texto exacto de atribución desde el SRD antes de distribuir el juego. Usaremos solo contenido del SRD o propio, sin la marca «Dungeons & Dragons».
+Las reglas del SRD 5.1 y 5.2 se publican con [CC-BY-4.0](https://www.dndbeyond.com/srd), que exige atribución. El texto de atribución está en `CREDITOS.md`. Usaremos solo contenido del SRD o propio, sin la marca «Dungeons & Dragons».
 
 ## 10. Música
 

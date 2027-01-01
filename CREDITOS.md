@@ -10,11 +10,9 @@ Este archivo alimentará la ventana de créditos del juego. Cada recurso se anot
 
 ## Reglas
 
-| Recurso | Autoría | Licencia | Enlace |
-|---|---|---|---|
-| System Reference Document (SRD) | Wizards of the Coast | CC-BY-4.0 | https://www.dndbeyond.com/srd |
+Texto de atribución que exige el SRD 5.1; se conserva en inglés y sin cambios:
 
-Pendiente antes de distribuir: copiar aquí el texto exacto de atribución que pide el SRD.
+> This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.
 
 ## Música
 

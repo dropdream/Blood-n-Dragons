@@ -1,0 +1,64 @@
+/// Nombres inventados. Cada nación usa una de las cuatro lenguas.
+namespace bnd.names
+
+fn heads(tongue: u64) -> Vec<str> {
+    match tongue {
+        0 => ["VAL", "AUR", "MER", "CAS", "LUC", "TER", "SER", "OL", "BEL", "FLOR", "MAR", "COR", "GRAN", "SIL", "VER", "AL"],
+        1 => ["THOR", "BRU", "HEL", "SKA", "FRO", "KAL", "STEN", "ULF", "GRIM", "NOR", "RAG", "HAR", "EI", "JOR", "VID", "ASK"],
+        2 => ["ARTH", "MOR", "BRAN", "CAER", "LLYR", "DUN", "FEN", "GWYN", "RHI", "TAL", "ERIN", "CON", "AVA", "LOR", "PEN", "TRE"],
+        _ => ["ZAH", "KAR", "SAM", "NAS", "QAD", "RASH", "TAR", "JAL", "FAR", "MIR", "ISH", "BAS", "HAM", "SHIR", "DAM", "AZ"],
+    }
+}
+
+fn mids(tongue: u64) -> Vec<str> {
+    match tongue {
+        0 => ["E", "I", "A", "ENTI", "ANO", "ERI", "ATI", "ORA"],
+        1 => ["A", "E", "O", "UN", "EN", "AR", "ER", "IN"],
+        2 => ["A", "E", "WY", "IN", "EN", "AN", "OR", "YR"],
+        _ => ["A", "I", "U", "AMI", "ARI", "IRA", "ABA", "EDI"],
+    }
+}
+
+fn place_tails(tongue: u64) -> Vec<str> {
+    match tongue {
+        0 => ["RIA", "DORIA", "LIA", "MONTE", "VILLA", "NZA", "RO", "NA", "TIA", "LUNA", "FORTE", "PORTO"],
+        1 => ["GARD", "HEIM", "HOLM", "FELL", "VIK", "DAL", "BORG", "STAD", "FJORD", "LUND", "MARK", "BY"],
+        2 => ["DOR", "LYN", "MOOR", "WICK", "DUIN", "GLEN", "FORD", "NACH", "LOCH", "STEAD", "RATH", "MIR"],
+        _ => ["BAD", "RAH", "STAN", "DIR", "KAND", "ZAR", "MET", "QAR", "SUR", "HAN", "JID", "RIN"],
+    }
+}
+
+fn person_tails(tongue: u64) -> Vec<str> {
+    match tongue {
+        0 => ["NO", "RIO", "LIA", "NA", "TO", "SA", "VIO", "RA"],
+        1 => ["VALD", "MUND", "HILD", "RIK", "GERD", "NAR", "DIS", "BJORN"],
+        2 => ["WEN", "GAN", "RIC", "NNA", "LLYN", "DRED", "VAR", "NED"],
+        _ => ["IM", "IRA", "UD", "EEN", "AN", "AYA", "IF", "ISA"],
+    }
+}
+
+fn join(mut r: bnd.sim.Rng, tongue: u64, tails: [str], middle: bool) -> str {
+    let a = heads(tongue)
+    let b = mids(tongue)
+    let i = r.pick(a.len())
+    let j = r.pick(b.len())
+    let k = r.pick(tails.len())
+    if middle { "${a[i]}${b[j]}${tails[k]}" } else { "${a[i]}${tails[k]}" }
+}
+
+pub fn person(mut r: bnd.sim.Rng, tongue: u64) -> str {
+    let tails = person_tails(tongue)
+    join(mut r, tongue, tails, r.pick(3) == 0)
+}
+
+/// Nombre de lugar que aún no está en `used`. Lo añade.
+pub fn place(mut r: bnd.sim.Rng, tongue: u64, mut used: Set<str>) -> str {
+    let tails = place_tails(tongue)
+    let tries: u64 = 0
+    while true {
+        let s = join(mut r, tongue, tails, tries > 2 || r.pick(2) == 0)
+        if used.insert(s.clone()) { return s }
+        tries += 1
+    }
+    ""
+}
