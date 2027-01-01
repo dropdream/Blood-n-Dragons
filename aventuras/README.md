@@ -19,7 +19,7 @@ OPCIÓN Despertarlo con cuidado (Carisma 12)
 EN: Wake him gently
   BIEN: El músico sonríe y le da a {} unas monedas.
   EN: The musician smiles and gives {} some coins.
-    oro 8
+    plata 8
     recordar canción
   MAL: El músico grita, y su grito llega lejos.
   EN: The musician screams, and it carries far.
@@ -83,7 +83,7 @@ En las opciones se pueden usar `{pista}`, `{verdad}` y `{ruego}`, que son las fr
 | `recordar canción` | El juego recuerda «canción». Lo de una misión también sirve en las siguientes | En todas |
 | `herida 4` | Quita de 1 a 4 de vida; de 2 a 12 | En todas |
 | `ruido` | Las salas vecinas se ponen alerta | Sucesos, lugares y pasos |
-| `oro 12` | Da dos tiradas de 1 a 12 monedas; de 2 a 20 | Sucesos, lugares y misiones |
+| `plata 12` | Da dos tiradas de 1 a 12 platas de la nación; de 2 a 20. También `bronce 12`, `penique 12` y `oro 2`, este de 1 a 3 | Sucesos, lugares y misiones |
 | `poción` | Da una poción | Sucesos, lugares y misiones |
 | `objeto 1` | Da un objeto generado: 1 poco común, 2 raro, 3 épico | Sucesos, lugares y misiones |
 | `curar` | Cura al grupo | Sucesos, lugares y misiones |
@@ -153,7 +153,7 @@ Antes de la primera escena van:
 
 - `TIPO`: básica, historia, política, económica o religiosa. Las básicas vuelven a salir después de hacer otras; las demás ocurren una sola vez.
 - `GREMIO`: aventureros, mercenarios o comerciantes.
-- `PAGA`: las monedas, de 1 a 50. Las originales pagan entre 6 y 12 en el tablón, y más de 20 en el mesón.
+- `PAGA`: las platas, de 1 a 50. Las originales pagan entre 6 y 12 en el tablón, y más de 20 en el mesón.
 - `MESÓN 2`: la misión se ofrece en el mesón y pide haber cumplido 2 de ese gremio. Sin esta línea, sale en el tablón.
 - `TEXTO`: el resumen que se lee antes de aceptarla.
 - `SI`: cuándo se ofrece. Sin condiciones, siempre.

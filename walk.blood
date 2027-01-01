@@ -143,9 +143,11 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
         if t.taken is .Some(name) { a.take_on(name); t.agree(a.options.lang) }
         let deal = t.trade
         t.trade = false
+        let kind = t.kind
         let smith = t.kind == bnd.arch.Kind.Smith
         a.talk = if end { .None } else { .Some(move t) }
-        if deal { a.browse(.Market, smith) }
+        if deal && kind == bnd.arch.Kind.Exchange { a.tally(true) }
+        else if deal { a.browse(.Market, smith) }
         return
     }
     a.note = ""
@@ -163,7 +165,7 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
 
 /// Color of a building on the map: guilds use that of their banner.
 fn tint(k: bnd.arch.Kind) -> u32 {
-    match k { .Mercenaries => bnd.render.RED, .Merchants => bnd.render.GOLD, .Adventurers | .Watch => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
+    match k { .Mercenaries => bnd.render.RED, .Merchants | .Exchange => bnd.render.GOLD, .Adventurers | .Watch => bnd.render.INK, .House => bnd.render.DIM, _ => bnd.render.GREY }
 }
 
 /// Map with the same orientation as the town. Each tile is `k` dots tall and twice as wide; `cx` is the axis.

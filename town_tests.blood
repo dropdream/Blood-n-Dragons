@@ -42,7 +42,7 @@ test "all doors and all neighbors can be reached, in the four cultures" {
         for d in doors { assert d }
         for n in near { assert n }
         // Work for the three guilds and the basic services.
-        for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants, bnd.arch.Kind.Inn, bnd.arch.Kind.Temple, bnd.arch.Kind.Smith, bnd.arch.Kind.Shop, bnd.arch.Kind.Hall, bnd.arch.Kind.Watch] {
+        for k in [bnd.arch.Kind.Adventurers, bnd.arch.Kind.Mercenaries, bnd.arch.Kind.Merchants, bnd.arch.Kind.Inn, bnd.arch.Kind.Temple, bnd.arch.Kind.Smith, bnd.arch.Kind.Shop, bnd.arch.Kind.Hall, bnd.arch.Kind.Watch, bnd.arch.Kind.Exchange] {
             let n: u64 = 0
             for h in t.houses { if h.kind == k { n += 1 } }
             assert n == 1

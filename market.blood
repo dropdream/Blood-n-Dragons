@@ -3,7 +3,7 @@ namespace bnd.market
 
 /// Most items that fit in the pack.
 pub const ROOM: u64 = 40
-/// Potions per visit, and their price.
+/// Potions per visit, and their price in silver.
 pub const POTIONS: u64 = 3
 const DRAUGHT: u64 = 10
 
@@ -38,22 +38,23 @@ pub fn stock(seed: u64, smith: bool, round: u64, make: u64, c: bnd.hero.Calling)
     out
 }
 
-/// Price in hundredths of the base one. A good talker pays less; half-orcs are charged more, and dragonborn armor is made to measure.
+/// Price of a silver coin, in pennies. They are also hundredths of the base price. A good talker pays less; half-orcs are charged more, and dragonborn armor is made to measure.
 fn terms(h: bnd.hero.Hero, armor: bool) -> i64 {
     100 - std.num.clamp(bnd.tale.bonus(h, bnd.hero.CHA) * 3, -9, 21) + (if h.race == bnd.hero.Race.HalfOrc { 15 } else { 0 }) + (if armor && h.race == bnd.hero.Race.Dragonborn { 25 } else { 0 })
 }
 
+/// What it costs, in pennies.
 pub fn cost(h: bnd.hero.Hero, i: bnd.item.Item) -> u64 {
     let s = i.form.info().slot
     let armor = s == bnd.item.Slot.Body || s == bnd.item.Slot.Head || s == bnd.item.Slot.Feet
-    std.num.max((i.price().to_i64() * terms(h, armor) + 50) / 100, 1).to_u64()
+    (i.price().to_i64() * terms(h, armor)).to_u64()
 }
 
-pub fn draught(h: bnd.hero.Hero) -> u64 { ((DRAUGHT.to_i64() * terms(h, false) + 50) / 100).to_u64() }
+pub fn draught(h: bnd.hero.Hero) -> u64 { (DRAUGHT.to_i64() * terms(h, false)).to_u64() }
 
 /// What they pay for it: a third, and a little more to a good talker.
 pub fn offer(h: bnd.hero.Hero, i: bnd.item.Item) -> u64 {
-    std.num.max(i.price() * std.num.clamp(33 + bnd.tale.bonus(h, bnd.hero.CHA) * 2, 25, 47).to_u64() / 100, 1)
+    i.price() * std.num.clamp(33 + bnd.tale.bonus(h, bnd.hero.CHA) * 2, 25, 47).to_u64()
 }
 
 /// The character with `i` in use, and what was in its place.

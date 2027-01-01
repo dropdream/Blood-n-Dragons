@@ -280,7 +280,7 @@ pub fn Item.about(i: Item, l: bnd.lang.Lang) -> Vec<str> {
     if g.fire > 0 { out.push("${l.t("FUEGO AL ATACAR")}: +D${g.fire}") }
     if g.thorns > 0 { out.push("${l.t("QUIEN TE GOLPEA SUFRE")} ${g.thorns}") }
     if g.mend > 0 { out.push("+${g.mend} ${l.t("DE VIDA TRAS CADA COMBATE")}") }
-    if g.luck > 0 { out.push("+${g.luck}% ${l.t("DE ORO EN COFRES Y COMBATES")}") }
+    if g.luck > 0 { out.push("+${g.luck}% ${l.t("DE DINERO EN COFRES Y COMBATES")}") }
     if g.ready > 0 { out.push("${l.t("EMPIEZA CON LA BARRA")} +${g.ready}%") }
     for k in 0..bnd.hero.STATS { if g.checks[k] > 0 { out.push("+${g.checks[k]} ${l.t("A TIRADAS DE")} ${l.t(bnd.hero.stat_long(k))}") } }
     out

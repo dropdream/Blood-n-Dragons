@@ -1,10 +1,10 @@
 /// Shops and equipment: what is on each list, what is done with it and how it looks.
 namespace bnd
 
-/// Open list. `seen` is the item in the picture; `fresh` says that what the character wears has changed.
-struct Counter { smith: bool, sell: bool, at: u64, sure: bool, picture: Vec<u32>, seen: Option<bnd.item.Item>, fresh: bool }
+/// Open list. `desk` is the exchange house. `seen` is the item in the picture; `fresh` says that what the character wears has changed.
+struct Counter { smith: bool, desk: bool, sell: bool, at: u64, sure: bool, picture: Vec<u32>, seen: Option<bnd.item.Item>, fresh: bool }
 
-fn Counter.new(smith: bool) -> Counter { Counter { smith, sell: false, at: 0, sure: false, picture: [], seen: .None, fresh: false } }
+fn Counter.new(smith: bool) -> Counter { Counter { smith, desk: false, sell: false, at: 0, sure: false, picture: [], seen: .None, fresh: false } }
 
 /// A row: potion, slot of the character, something from the pack or something on sale, with its position.
 @derive(Copy, Eq) enum Ware { Potion, Slot(bnd.item.Slot), Pack(u64), Stock(u64) }
@@ -97,11 +97,9 @@ fn App.don(mut a: App, i: bnd.item.Item) {
 fn App.gain(mut a: App, i: bnd.item.Item) -> (str, u32) {
     let p = a.pack()
     if p.len() >= bnd.market.ROOM {
-        let bag = a.bag()
         let n = if a.save.hero is .Some(h) { bnd.market.offer(h, i) } else { 1 }
-        bag.gold += n
-        a.save.bag = .Some(bag)
-        return ("${a.options.lang.t("NO CABE MÁS: LO CAMBIAS POR")} $n ${a.options.lang.t("MONEDAS DE ORO")}", bnd.render.GOLD)
+        a.earn(a.mint(), n)
+        return ("${a.options.lang.t("NO CABE MÁS: LO CAMBIAS POR")} ${bnd.coin.words(n, a.options.lang)}", bnd.render.GOLD)
     }
     p.push(i)
     a.keep_pack(move p)
@@ -118,20 +116,22 @@ fn App.find(a: App, seed: u64, rarity: u64) -> bnd.item.Item {
     bnd.item.forge(mut r, form, rarity, make)
 }
 
-/// Gold found, with the luck of whoever carries something lucky.
+/// Money found, with the luck of whoever carries something lucky.
 fn App.bounty(a: App, gold: u64) -> u64 { if a.save.hero is .Some(h) { gold + gold * h.gains().luck / 100 } else { gold } }
 
 /// Carrying too much slows the player down.
 fn App.burdened(a: App) -> bool { if a.save.hero is .Some(h) { bnd.market.kilos(h, a.pack()) > h.load() } else { false } }
 
-fn App.buy(mut a: App, w: Ware) {
+fn App.buy(mut a: App, w: Ware, sure: bool) {
     let .Some(h) = a.save.hero.clone() else { return }
     let bag = a.bag()
     let item = a.thing(w)
     let price = if item is .Some(i) { bnd.market.cost(h, i) } else { bnd.market.draught(h) }
-    if bag.gold < price { a.note = "NO TE ALCANZA EL ORO"; return }
+    let .Some(bill) = a.bill(price) else { a.note = "NO TE ALCANZA EL DINERO"; return }
     if item.is_some() && a.pack().len() >= bnd.market.ROOM { a.note = "NO CABE NADA MÁS"; return }
-    bag.gold -= price
+    // Foreign money costs more: it has to be confirmed.
+    if !sure && (bill.len() > 1 || bill[0].mint != a.mint()) { a.counter.sure = true; a.note = "PAGAS CON MONEDA EXTRANJERA. ENTRAR OTRA VEZ"; return }
+    a.pay(bill)
     let t = a.trade()
     a.note = "COMPRADO"
     match w {
@@ -156,9 +156,7 @@ fn App.buy(mut a: App, w: Ware) {
 fn App.sell(mut a: App, k: u64) {
     let .Some(h) = a.save.hero.clone() else { return }
     let p = a.pack()
-    let bag = a.bag()
-    bag.gold += bnd.market.offer(h, p[k])
-    a.save.bag = .Some(bag)
+    a.earn(a.mint(), bnd.market.offer(h, p[k]))
     let _ = try p.remove(k)
     a.keep_pack(move p)
     a.note = "VENDIDO"
@@ -190,7 +188,7 @@ fn App.counter_key(mut a: App, key: i32) {
     }
     if key == 13 || key == 32 {
         match w {
-            .Potion | .Stock(_) => a.buy(w),
+            .Potion | .Stock(_) => { a.buy(w, sure); if a.counter.sure { return } },
             .Pack(k) => if shop { a.sell(k) } else {
                 let p = a.pack()
                 let i = p[k]
@@ -263,8 +261,7 @@ fn App.show_counter(a: App, mut px: [u32]) {
         let load = bnd.market.kilos(h, a.pack())
         bnd.render.text(mut px, "${l.t("CARGA")}: $load/${h.load()} KG", 34 + bnd.render.width(title), 14, if load > h.load() { red } else { grey })
     }
-    let gold = "${bag.gold} ${l.t("ORO")}"
-    bnd.render.text(mut px, gold, 306 - bnd.render.width(gold), 14, bnd.render.GOLD)
+    bnd.coin.draw(mut px, a.cash(), 306, 14, false)
     bnd.render.line(mut px, 14.0, 26.0, 308.0, 26.0, dim)
     // The list moves when the cursor reaches the end.
     let top = if a.counter.at >= SHOWN { a.counter.at + 1 - SHOWN } else { 0 }
@@ -281,8 +278,8 @@ fn App.show_counter(a: App, mut px: [u32]) {
             },
             _ => {
                 let price: u64 = match list[k] { .Potion => bnd.market.draught(h), .Stock(_) => if item is .Some(i) { bnd.market.cost(h, i) } else { 0 }, _ => if item is .Some(i) { bnd.market.offer(h, i) } else { 0 } }
-                if item is .Some(i) { bnd.render.text(mut px, clip(i.name(l), if shop { 42 } else { 47 }), 18, y, color) } else { bnd.render.text(mut px, l.t("POCIÓN"), 18, y, if hot { red } else { bnd.render.GREEN }) }
-                if shop { bnd.render.text(mut px, "$price", 306 - bnd.render.width("$price"), y, if !a.counter.sell && price > bag.gold { dim } else { bnd.render.GOLD }) }
+                if item is .Some(i) { bnd.render.text(mut px, clip(i.name(l), if shop { 37 } else { 47 }), 18, y, color) } else { bnd.render.text(mut px, l.t("POCIÓN"), 18, y, if hot { red } else { bnd.render.GREEN }) }
+                if shop { bnd.coin.draw(mut px, price, 306, y, !a.counter.sell && a.bill(price).is_none()) }
             },
         }
     }
@@ -306,8 +303,19 @@ fn App.show_counter(a: App, mut px: [u32]) {
         if !bnd.item.trained(h, i.form) { bnd.render.text(mut px, l.t("TU CLASE NO LO DOMINA: -2 PARA ACERTAR"), 18, 229, red) }
         else if a.burdened() { bnd.render.text(mut px, l.t("VAS CON DEMASIADA CARGA: -10 DE VELOCIDAD"), 18, 229, red) }
     }
+    if shop && a.counter.sure && list.len() > 0 {
+        // What the foreign payment takes.
+        let price = match list[a.counter.at] { .Potion => bnd.market.draught(h), _ => if item is .Some(i) { bnd.market.cost(h, i) } else { 0 } }
+        if a.bill(price) is .Some(bill) {
+            bnd.render.fill(mut px, 16, 214, 310, 238, bnd.render.NIGHT)
+            let k = bill.len() - 1
+            bnd.render.text(mut px, a.mint_name(bill[k].mint, l), 18, 217, bnd.render.GOLD)
+            bnd.coin.draw(mut px, bill[k].pence, 306, 217, false)
+            bnd.render.text(mut px, "${l.t("PENALIZACIÓN")}: ${a.bond(bill[k].mint).toll()}%", 18, 229, red)
+        }
+    }
     let note = l.t(a.note)
-    bnd.render.text(mut px, note, 18, 241, if a.counter.sure || a.note == "NO TE ALCANZA EL ORO" || a.note == "NO CABE NADA MÁS" { red } else { bnd.render.GREEN })
+    bnd.render.text(mut px, note, 18, 241, if a.counter.sure || a.note == "NO TE ALCANZA EL DINERO" || a.note == "NO CABE NADA MÁS" { red } else { bnd.render.GREEN })
     let help = if !shop { "ENTRAR: USAR   SUPR: TIRAR   ESC: VOLVER" } else if a.counter.sell { "LADOS: COMPRAR   ENTRAR: VENDER   ESC: SALIR" } else { "LADOS: VENDER   ENTRAR: COMPRAR   ESC: SALIR" }
     bnd.render.text(mut px, l.t(help), 18, 254, grey)
     // Detail, on the right.

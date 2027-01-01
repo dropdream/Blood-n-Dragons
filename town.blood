@@ -62,7 +62,7 @@ fn keeper(mut r: bnd.sim.Rng, tongue: u64, k: bnd.arch.Kind) -> Person {
     let (calling, clothes, hat): (bnd.hero.Calling, u64, u64) = match k {
         .Adventurers => (.Ranger, 2, 0), .Mercenaries => (.Fighter, 3, 0), .Merchants => (.Bard, 5, 2)
         .Temple => (.Cleric, 1, 0), .Smith => (.Barbarian, 2, 0), .Hall => (.Wizard, 1, 0), .Inn => (.Bard, 0, 0)
-        .Shop => (.Rogue, 5, 0), .House => (.Monk, r.pick(2), 0), .Watch => (.Fighter, 3, 3)
+        .Shop => (.Rogue, 5, 0), .House => (.Monk, r.pick(2), 0), .Watch => (.Fighter, 3, 3), .Exchange => (.Wizard, 5, 2)
     }
     person(dweller(mut r, tongue, calling, clothes, hat), .Keeper, 0, 0, 0)
 }
@@ -143,6 +143,11 @@ pub fn Town.new(w: bnd.world.World) -> Town {
         t.houses.push(House { kind, x: a, y: b, w: width, d: 5, variant: count, keeper: keeper(mut r, tongue, kind) })
         count += 1
     }
+
+    // The house next to the square is the exchange. It is chosen at the end so that older towns keep their layout.
+    let last = t.houses.len() - 1
+    t.houses[last].kind = .Exchange
+    t.houses[last].keeper.hero.look = bnd.hero.Look { clothes: 5, hat: 2, ..t.houses[last].keeper.hero.look }
 
     t.add(.Well, 19, 15, 0)
     t.add(.Stall, 15, 12, r.pick(3))

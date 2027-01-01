@@ -109,7 +109,7 @@ test "defeat costs half the gold; with permanent death, the character" {
             keys(mut a, [13])
             assert a.mode == (if mortal { Mode.Build } else { Mode.Town })
             assert a.save.hero.is_none() == mortal
-            if !mortal { assert a.bag().gold == 25; assert a.vigor().life > 1 }
+            if !mortal { assert a.cash() == 2500; assert a.vigor().life > 1 }
             else if bnd.saves.load(1) is .Some(s) { assert s.hero.is_none() } else { assert false }
             bnd.saves.remove(1)?
         }
@@ -127,13 +127,13 @@ test "the party walks to the chest by itself, and the stairs lead home" {
         for i in 0u64..7 { d.done.push(i) }
         a.save.crypt = .Some(move d)
         stand(mut a, room)
-        let before = a.bag().gold
+        let before = a.worth()
         let q = a.crypt[0].chests[a.crypt[0].coffer(room) ?? 0]
         take(mut a, 6)
         for _ in 0u64..3000 { if a.mode == Mode.Report { break }; let now = a.clock + 50; let _ = a.tick(now, 0, 0) }
         assert a.mode == Mode.Report
         if a.delve().inside is .Some(s) { assert bnd.crypt.gap(s.x, s.y, q.x, q.y) == 1 } else { assert false }
-        assert a.bag().gold == before + q.loot.gold
+        assert a.worth() == before + q.loot.gold * bnd.coin.SILVER
         assert a.delve().open.len() == 1
         until_asked(mut a)
         for e in a.scene_now[0].deeds { assert e.id != 6 && e.id != 7 }

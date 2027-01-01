@@ -1,0 +1,170 @@
+/// Money: four coins that carry the name of whoever mints them, and what they are worth abroad.
+namespace bnd.coin
+
+/// Value of each coin in pennies, from gold to penny.
+pub const GOLD: u64 = 1000
+pub const SILVER: u64 = 100
+pub const BRONZE: u64 = 10
+
+fn units() -> Vec<u64> { [GOLD, SILVER, BRONZE, 1] }
+
+/// Money of one mint, in pennies. `mint` is the first nation of the league, or the nation itself.
+@derive(std.Json, Copy, Eq, Show) pub struct Coins { mint: u64, pence: u64 }
+
+/// Most that fits in a purse. It only stops edited files from overflowing.
+pub const MOST: u64 = 1000000000
+
+/// Nations that share a coin. Most have only one member.
+pub struct Zone { mint: u64, members: Vec<u64>, es: str, en: str }
+
+pub fn Zone.name(z: Zone, l: bnd.lang.Lang) -> str { if l == bnd.lang.Lang.En { z.en.clone() } else { z.es.clone() } }
+
+/// How two nations get along, from -100 to 100. It comes from the seed, their government, their faith and their culture.
+pub fn accord(w: bnd.world.World, a: u64, b: u64) -> i64 {
+    if a == b { return 100 }
+    let (lo, hi) = (std.num.min(a, b), std.num.max(a, b))
+    let p = w.nations[lo]
+    let q = w.nations[hi]
+    let luck = (bnd.sim.mix(bnd.sim.mix(w.setup.seed ^ 0xC01) + lo * 64 + hi) % 111).to_i64() - 55
+    std.num.clamp(luck + (if p.regime == q.regime { 15 } else { -5 }) + (if p.faith == q.faith { 20 } else { -10 }) + (if p.culture == q.culture { 10 } else { 0 }), -100, 100)
+}
+
+@derive(Copy, Eq, Show) pub enum Bond { Allied, Friendly, Neutral, Rival, Enemy }
+
+pub fn bond(n: i64) -> Bond { if n >= 50 { .Allied } else if n >= 15 { .Friendly } else if n > -15 { .Neutral } else if n > -50 { .Rival } else { .Enemy } }
+
+pub fn Bond.label(b: Bond) -> str { match b { .Allied => "ALIADA", .Friendly => "AMIGA", .Neutral => "NEUTRAL", .Rival => "RIVAL", .Enemy => "ENEMIGA" } }
+
+/// Percentage kept by the exchange house.
+pub fn Bond.fee(b: Bond) -> u64 { match b { .Allied => 2, .Friendly => 5, .Neutral => 10, .Rival => 20, .Enemy => 35 } }
+
+/// Percentage lost by paying in a shop with foreign coins. Always more than at the exchange house.
+pub fn Bond.toll(b: Bond) -> u64 { match b { .Allied => 10, .Friendly => 20, .Neutral => 30, .Rival => 45, .Enemy => 60 } }
+
+const LEAGUE: u64 = 4
+
+/// Every coin in the world. Nations of the same faith or government that are all allied with each other share one.
+pub fn zones(w: bnd.world.World) -> Vec<Zone> {
+    let groups: Vec<Vec<u64>> = []
+    for n in 0..w.nations.len() {
+        let home: Option<u64> = .None
+        for g in 0..groups.len() {
+            let all = groups[g].len() < LEAGUE
+            let (faith, rule) = (true, true)
+            for m in groups[g] {
+                if bond(accord(w, m, n)) != Bond.Allied { all = false }
+                if w.nations[m].faith != w.nations[n].faith { faith = false }
+                if w.nations[m].regime != w.nations[n].regime { rule = false }
+            }
+            if home.is_none() && all && (faith || rule) { home = .Some(g) }
+        }
+        if home is .Some(g) { groups[g].push(n) } else { groups.push([n]) }
+    }
+    let out: Vec<Zone> = []
+    for g in groups {
+        let first = w.nations[g[0]]
+        let (es, en) = (first.name.clone(), first.name.clone())
+        if g.len() > 1 {
+            let faith = true
+            for m in g { if w.nations[m].faith != first.faith { faith = false } }
+            let (a, b) = if faith { match first.faith { .Dawn => ("LIGA DEL ALBA", "DAWN LEAGUE"), .Nahar => ("PACTO DE NAHAR", "NAHAR PACT"), .River => ("LIGA DEL RÍO", "RIVER LEAGUE") } }
+                else { match first.regime { .Kingdom => ("LIGA DE CORONAS", "LEAGUE OF CROWNS"), .Senate => ("LIGA DE SENADOS", "LEAGUE OF SENATES"), .Ministry => ("LIGA MINISTERIAL", "MINISTERIAL LEAGUE") } }
+            es = a.clone()
+            en = b.clone()
+            // A second league of the same kind also carries the name of its first nation.
+            for z in out { if z.es == a { es = "$a DE ${first.name}"; en = "$b OF ${first.name}" } }
+        }
+        out.push(Zone { mint: g[0], members: g.clone(), es, en })
+    }
+    out
+}
+
+/// Coin used in a nation.
+pub fn zone(list: [Zone], nation: u64) -> u64 {
+    for i in 0..list.len() { if list[i].members.contains(nation) { return i } }
+    0
+}
+
+/// Relations between two coins: the average of their nations.
+pub fn ties(w: bnd.world.World, a: Zone, b: Zone) -> i64 {
+    let sum: i64 = 0
+    for m in a.members { for n in b.members { sum += accord(w, m, n) } }
+    sum / (a.members.len() * b.members.len()).to_i64()
+}
+
+/// What is left of `n` after losing `cut` percent, rounded down.
+pub fn less(n: u64, cut: u64) -> u64 { n * (100 - cut) / 100 }
+
+/// Smallest amount that is still worth `n` after losing `cut` percent.
+pub fn gross(n: u64, cut: u64) -> u64 { (n * 100 + 99 - cut) / (100 - cut) }
+
+/// Names of the coins, without the ones that are not needed: `2 PLATAS, 5 BRONCES`.
+pub fn words(pence: u64, l: bnd.lang.Lang) -> str {
+    let en = l == bnd.lang.Lang.En
+    let names: Vec<(str, str)> = if en { [("GOLD", "GOLD"), ("SILVER", "SILVER"), ("BRONZE", "BRONZE"), ("PENNY", "PENNIES")] } else { [("ORO", "OROS"), ("PLATA", "PLATAS"), ("BRONCE", "BRONCES"), ("PENIQUE", "PENIQUES")] }
+    let out = ""
+    let rest = pence
+    for i in 0u64..4 {
+        let n = rest / units()[i]
+        rest %= units()[i]
+        if n > 0 || i == 3 && out.len() == 0 {
+            if out.len() > 0 { out.push(", ") }
+            out.push("$n ${if n == 1 { names[i].0 } else { names[i].1 }}")
+        }
+    }
+    out
+}
+
+/// The same with the name of the mint: `2 PLATAS DE NAVARIA`.
+pub fn full(pence: u64, mint: str, l: bnd.lang.Lang) -> str {
+    let en = l == bnd.lang.Lang.En
+    let link = if en { if mint.contains("LEAGUE") || mint.contains("PACT") { "OF THE" } else { "OF" } } else if mint.starts_with("LIGA") { "DE LA" } else if mint.starts_with("PACTO") { "DEL" } else { "DE" }
+    "${words(pence, l)} $link $mint"
+}
+
+/// Small coin: gold and silver are full; bronze is a ring and the penny, a dot.
+fn piece(mut px: [u32], k: u64, x: i64, y: i64, dim: bool) {
+    let c = if dim { bnd.render.DIM } else { match k { 0 => bnd.render.GOLD, 1 => bnd.render.INK, 2 => bnd.render.GOLD, _ => bnd.render.GREY } }
+    let (cx, cy) = (x.to_f64() + 2.0, y.to_f64() + 3.0)
+    bnd.render.disc(mut px, cx, cy, if k == 2 { 1.5 } else { 0.0 }, if k == 3 { 1.2 } else { 2.5 }, c)
+}
+
+pub fn wide(pence: u64) -> i64 {
+    let sum: i64 = 0
+    let rest = pence
+    for i in 0u64..4 {
+        let n = rest / units()[i]
+        rest %= units()[i]
+        if n > 0 || i == 3 && sum == 0 { sum += bnd.render.width("$n") + 9 }
+    }
+    sum - 3
+}
+
+/// Draws an amount ending at `right`, with each number followed by its coin.
+pub fn draw(mut px: [u32], pence: u64, right: i64, y: i64, dim: bool) {
+    let x = right - wide(pence)
+    let rest = pence
+    let some = false
+    for i in 0u64..4 {
+        let n = rest / units()[i]
+        rest %= units()[i]
+        if n > 0 || i == 3 && !some {
+            some = true
+            bnd.render.text(mut px, "$n", x, y, if dim { bnd.render.DIM } else { bnd.render.INK })
+            x += bnd.render.width("$n")
+            piece(mut px, i, x, y, dim)
+            x += 9
+        }
+    }
+}
+
+/// Which coin is which, for the foot of the screen.
+pub fn key(mut px: [u32], x0: i64, y: i64, l: bnd.lang.Lang) {
+    let x = x0
+    for i in 0u64..4 {
+        piece(mut px, i, x, y, false)
+        let s = "${words(units()[i], l)}${if i < 3 { " = 10" } else { "" }}"
+        bnd.render.text(mut px, s, x + 9, y, bnd.render.GREY)
+        x += bnd.render.width(s) + 21
+    }
+}

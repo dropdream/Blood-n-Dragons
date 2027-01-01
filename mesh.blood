@@ -41,7 +41,7 @@ fn courses(u: f64, v: f64, wide: f64, high: f64, gap: f64, dark: f64, low: f64, 
     if joint(v, high, 0.055) || joint(x, wide, gap) { dark } else { low + vary * hash(cell(x / wide), row) }
 }
 
-/// Sign emblem, in coordinates from -1 to 1: 1 star, 2 sword, 3 coin, 4 jug, 5 anvil, 6 shield, 7 dawn, 8 eight-pointed star, 9 river.
+/// Sign emblem, in coordinates from -1 to 1: 1 star, 2 sword, 3 coin, 4 jug, 5 anvil, 6 shield, 7 dawn, 8 eight-pointed star, 9 river, 10 scales.
 fn emblem(mark: u64, x: f64, y: f64) -> bool {
     let ax = std.f64.abs(x)
     let ay = std.f64.abs(y)
@@ -54,6 +54,7 @@ fn emblem(mark: u64, x: f64, y: f64) -> bool {
         7 => { let r = std.f64.sqrt(x * x + (y + 0.3) * (y + 0.3)); y > -0.3 && (r < 0.38 || r > 0.5 && r < 0.85 && std.f64.abs(std.f64.sin(std.f64.atan2(y + 0.3, x) * 5.0)) > 0.75) || y < -0.38 && y > -0.52 && ax < 0.8 },
         8 => { let (u, v) = (std.f64.abs(x + y) * 0.7071, std.f64.abs(x - y) * 0.7071); let inner = std.num.max(ax, ay) < 0.36 || std.num.max(u, v) < 0.36; (std.num.max(ax, ay) < 0.55 || std.num.max(u, v) < 0.55) && !inner },
         9 => std.f64.abs(frac(y * 1.6 + 0.16 * std.f64.sin(x * 6.0)) - 0.5) < 0.17 && ax < 0.75 && ay < 0.7,
+        10 => ax < 0.09 && y > -0.7 && y < 0.65 || ax < 0.75 && y > -0.62 && y < -0.44 || ax < 0.4 && y > 0.5 && y < 0.68 || std.f64.abs(ax - 0.58) < 0.26 && y > 0.05 && y < 0.24 || std.f64.abs(ax - 0.58) < 0.05 && y > -0.5 && y < 0.1,
         _ => y > 0.1 && y < 0.5 && ax < 0.7 || ax < 0.22 && ay < 0.5 || y < -0.3 && y > -0.6 && ax < 0.5,
     }
 }

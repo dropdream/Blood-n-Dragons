@@ -28,6 +28,8 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, pase
 
 ![La herrería, con lo que cambiaría al ponerse la pieza](docs/tienda.png)
 
+![La casa de cambios](docs/cambios.png)
+
 ![Mapa del mundo](docs/mundo.png)
 
 ![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
@@ -45,6 +47,7 @@ Existe:
 - Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
 - Trece misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
 - Más de tres millones de objetos posibles, generados por combinación y dibujados por piezas. Se compran y venden en la herrería y la tienda, se encuentran en cofres y misiones, y se ven en la figura al ponérselos.
+- Peniques, bronces, platas y oros con el nombre de cada nación, o de la liga que comparte moneda. Una casa de cambios las convierte según la relación política entre naciones.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
 Todavía **no** hay aventuras largas, enciclopedia de objetos, otros pueblos visitables, sonido ni multijugador.

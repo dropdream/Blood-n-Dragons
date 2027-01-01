@@ -156,7 +156,7 @@ Una **aventura** es una sucesión de misiones que narra una historia hasta un ob
 
 - Se lleva una misión cada vez. Se puede volver al pueblo y seguir luego en la misma escena; huir o perder un combate tampoco la cancela.
 - Las básicas vuelven a salir tras hacer otras; las demás ocurren una sola vez.
-- El tablón da 50 de experiencia y de 6 a 12 monedas, salvo la oculta, que da 25; el mesón, 100 y de 20 a 24. El acompañante se lleva su mitad.
+- El tablón da 50 de experiencia y de 6 a 12 platas, salvo la oculta, que da 25; el mesón, 100 y de 20 a 24. El acompañante se lleva su mitad.
 - El mesón abre sus misiones con dos cumplidas para ese gremio. Ese recuento es, por ahora, toda la reputación. Un personaje nuevo empieza de cero, pero el mundo recuerda lo ocurrido.
 - Los multiplicadores de paga por pertenecer al gremio llegarán con los rangos.
 - En una simulación de 39 misiones por clase, con decisiones al azar y a nivel 1, a solas se completa entre el 59 % y el 97 %, y en compañía, entre el 87 % y el 100 %.
@@ -311,8 +311,8 @@ EN: Earn its trust
 
 **[Propuesta]** Por revisar tras jugarla:
 
-- **Acompañante.** Un aventurero espera en la cripta y cubre lo que falta al personaje: cura o combate. Lo maneja el jugador, pide la mitad del oro y permite los ataques combinados. También se puede bajar a solas; entonces cada grupo tiene un monstruo menos.
-- **Derrota.** Sin muerte permanente, se despierta en el templo con la mitad del oro. Con ella, se pierden el personaje y su acompañante cuando cae todo el grupo; el mundo sigue y se crea otro. Quien cae en un combate que el grupo gana, se levanta con poca vida.
+- **Acompañante.** Un aventurero espera en la cripta y cubre lo que falta al personaje: cura o combate. Lo maneja el jugador, pide la mitad del dinero y permite los ataques combinados. También se puede bajar a solas; entonces cada grupo tiene un monstruo menos.
+- **Derrota.** Sin muerte permanente, se despierta en el templo con la mitad del dinero. Con ella, se pierden el personaje y su acompañante cuando cae todo el grupo; el mundo sigue y se crea otro. Quien cae en un combate que el grupo gana, se levanta con poca vida.
 - **Niveles.** La experiencia necesaria es la del SRD. De momento se llega al quinto.
 
 ### Combate
@@ -336,7 +336,7 @@ EN: Earn its trust
 - La herrería vende armas y armaduras; la tienda, ropa, adornos, arcos y hasta tres pociones por entrega. Casi todo es común y siempre hay algo que destaca. El género cambia al cumplir misiones o limpiar criptas, no por esperar.
 - Se vende por bastante menos de lo que cuesta. El Carisma y la raza cambian los precios, pero nunca se gana revendiendo.
 - Los cofres de la cripta dan un objeto poco común y el del final, uno raro. Las misiones del mesón y las ocultas añaden uno raro. Los archivos de la comunidad pueden darlos con `objeto`.
-- En la bolsa caben 40 cosas; lo que no cabe se cambia por oro. Ir con demasiado peso resta 10 de velocidad en combate.
+- En la bolsa caben 40 cosas; lo que no cabe se cambia por dinero. Ir con demasiado peso resta 10 de velocidad en combate.
 - El acompañante conserva su propio equipo.
 
 Medido con personajes de nivel 2 y los cinco lugares ocupados, 400 combates a solas por caso: contra un cavador, el clérigo gana el 47 % sin objetos, el 67 % con comunes y el 90 % con raros; el bardo pasa del 64 % al 77 % y al 93 %. Las clases que ya ganaban casi siempre apenas lo notan, así que harán falta monstruos más fuertes.
@@ -422,6 +422,32 @@ El tablón y el mesón del pueblo inicial ya dan misiones. Faltan las ventas, la
 ### Riqueza
 
 **[Pedido]** Además de la reputación por nación, cuentan la **riqueza de cada jugador** y la **riqueza del grupo**.
+
+#### Monedas
+
+**[Pedido]** Hay cuatro monedas: peniques, bronces, platas y oros. Llevan por apellido el nombre de su nación o, si varias naciones muy afines comparten moneda, el de su liga. Cambiar dinero cuesta según la afinidad política entre las dos naciones, y comprar directamente con dinero extranjero sale más caro.
+
+**Hecho.** Los números son **[Propuesta]**:
+
+- 1 oro = 10 platas = 100 bronces = 1.000 peniques. El cambio entre las cuatro es automático.
+- La afinidad entre dos naciones va de -100 a 100. Sale de la semilla y sube si comparten gobierno, religión o cultura. Más adelante podrán moverla las misiones y las guerras.
+
+| Relación | Afinidad | Pierdes en la casa de cambios | Pierdes al pagar en una tienda |
+|---|---|---|---|
+| Aliada | 50 o más | 2 % | 10 % |
+| Amiga | de 15 a 49 | 5 % | 20 % |
+| Neutral | de -14 a 14 | 10 % | 30 % |
+| Rival | de -49 a -15 | 20 % | 45 % |
+| Enemiga | -50 o menos | 35 % | 60 % |
+
+- **Ligas.** De dos a cuatro naciones comparten moneda si todas son aliadas entre sí y tienen la misma religión o el mismo gobierno: Liga del Alba, Pacto de Nahar, Liga del Río, Liga de Coronas, Liga de Senados o Liga Ministerial. Dentro de la liga no se cambia ni se pierde nada. Entre ligas cuenta la media de sus naciones.
+- **Casa de cambios.** Está junto a la plaza del pueblo inicial. Cambia dinero extranjero por el local y vende el de cualquier otra nación, para preparar un viaje.
+- **Tiendas.** Cobran primero en moneda local. Si no alcanza, avisan de la penalización y piden confirmación antes de tomar la extranjera.
+- **De dónde sale.** Los gremios pagan en la moneda local. En cofres y combates, una de cada tres veces aparece dinero de otra nación, casi siempre del mismo continente.
+- El oro de las partidas anteriores pasa a ser la misma cantidad de platas, y los precios también, así que se compra lo mismo que antes.
+- Desde la ficha, la M enseña todas las monedas que llevas.
+
+**[Propuesta]** Cuando se pueda viajar, habrá casa de cambios desde poblado mediano; en los más pequeños, solo se podrá pagar con penalización.
 
 **[Propuesta]** La riqueza personal suma dinero, bienes y propiedades. La del grupo es una bolsa común, a la que cada jugador aporta lo que quiere, más lo que compren juntos. Las dos influyen en el trato de los NPC y en los encargos que se ofrecen.
 
@@ -527,6 +553,7 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Gremios | Aventureros, mercenarios y comerciantes, con razas y clases afines. Las misiones propias pagan x1,5, x1 o x0,5 según cuántos del grupo sean del gremio, y las bonificaciones tienen tope. Sedes desde poblado mediano y en el pueblo inicial; en el resto, un Tablón del pueblo |
 | Naciones | Cuatro arquitecturas y tres religiones. Reglas de afinidad religiosa aprobadas |
 | Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
+| Dinero | Peniques, bronces, platas y oros de cada nación o liga. Se cambian según la afinidad política, y pagar con moneda extranjera cuesta más. Hecho |
 | Objetos | Generados por combinación, con equipo y tiendas (hecho); faltan la enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
 | Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
 | Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay trece misiones; faltan las aventuras |

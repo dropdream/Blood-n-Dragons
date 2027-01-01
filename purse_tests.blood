@@ -1,0 +1,123 @@
+namespace bnd
+
+/// Everything carried, without looking at who minted it.
+fn App.worth(a: App) -> u64 { let n: u64 = 0; for c in a.purse() { n += c.pence }; n }
+
+fn traveler(seed: u64) -> App {
+    let a = App.new(bnd.options.Options.standard())
+    a.setup = bnd.world.Setup { seed, continents: 2, min_nations: 12, max_nations: 12 }
+    a.game = .Some(Session.new(a.setup))
+    a.save.setup = a.setup
+    a.save.hero = .Some(bnd.hero.Hero { name: "ANA", ..bnd.hero.Hero.new() })
+    a
+}
+
+test "amounts are told with the fewest coins" {
+    assert bnd.coin.words(0, .Es) == "0 PENIQUES"
+    assert bnd.coin.words(1, .Es) == "1 PENIQUE"
+    assert bnd.coin.words(2345, .Es) == "2 OROS, 3 PLATAS, 4 BRONCES, 5 PENIQUES"
+    assert bnd.coin.words(1010, .En) == "1 GOLD, 1 BRONZE"
+    assert bnd.coin.full(200, "HELFELL", .Es) == "2 PLATAS DE HELFELL"
+    assert bnd.coin.full(200, "LIGA DEL ALBA", .Es) == "2 PLATAS DE LA LIGA DEL ALBA"
+}
+
+test "relations are mutual, and every nation has exactly one coin" {
+    let seen: Vec<bnd.coin.Bond> = []
+    let shared = 0u64
+    for seed in 1u64..5 {
+        let a = traveler(seed)
+        let .Some(g) = a.game else { assert false; return }
+        let list = a.zones()
+        for n in 0..12u64 {
+            for m in 0..12u64 { assert bnd.coin.accord(g.world, n, m) == bnd.coin.accord(g.world, m, n); let b = bnd.coin.bond(bnd.coin.accord(g.world, n, m)); if !seen.contains(b) { seen.push(b) } }
+            let k = 0u64
+            for z in list { if z.members.contains(n) { k += 1 } }
+            assert k == 1
+        }
+        for i in 0..list.len() {
+            if list[i].members.len() > 1 { shared += 1 }
+            for m in list[i].members { for n in list[i].members { if m != n { assert bnd.coin.bond(bnd.coin.accord(g.world, m, n)) == bnd.coin.Bond.Allied } } }
+            for j in 0..i { assert list[i].es != list[j].es }
+        }
+    }
+    assert seen.len() == 5
+    assert shared > 0
+}
+
+test "paying abroad always costs more than changing first" {
+    for b in [bnd.coin.Bond.Allied, .Friendly, .Neutral, .Rival, .Enemy] {
+        assert b.toll() > b.fee()
+        for n in [1u64, 7, 99, 1234, 98765] {
+            assert bnd.coin.less(bnd.coin.gross(n, b.toll()), b.toll()) >= n
+            assert bnd.coin.less(bnd.coin.gross(n, b.toll()) - 1, b.toll()) < n
+            assert bnd.coin.gross(n, b.toll()) >= bnd.coin.gross(n, b.fee())
+        }
+    }
+}
+
+test "the exchange house never gives money away" {
+    let a = traveler(2)
+    a.save.purse = .Some([bnd.coin.Coins { mint: a.mint(), pence: 5000 }])
+    a.tally(true)
+    a.coins_key(39)
+    let n = a.coins().len()
+    assert n > 3
+    for k in 0..n { let before = a.worth(); a.counter.at = k; a.coins_key(13); if k < 5 { assert a.worth() < before; assert a.held(a.coins()[k]) > 0 } }
+    assert a.cash() == 0
+    assert a.note == "NO ALCANZA PARA CAMBIAR"
+    a.coins_key(39)
+    for _ in 0..n { a.coins_key(13) }
+    assert a.coins().len() == 0
+    assert a.cash() > 0 && a.cash() < 5000
+}
+
+test "a shop takes foreign coins after asking, and charges more" {
+    let a = traveler(2)
+    let home = a.mint()
+    let other: u64 = 99
+    for z in a.zones() { if z.mint != home { other = z.mint } }
+    a.save.purse = .Some([bnd.coin.Coins { mint: home, pence: 100 }, bnd.coin.Coins { mint: other, pence: 900000 }])
+    a.browse(.Market, false)
+    let pots = a.bag().potions
+    let h = a.save.hero.clone() ?? bnd.hero.Hero.new()
+    let price = bnd.market.draught(h)
+    a.counter_key(13)
+    assert a.bag().potions == pots && a.counter.sure
+    let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+    a.show(mut px)
+    a.counter_key(13)
+    assert a.bag().potions == pots + 1
+    assert a.cash() == 0
+    assert 900000 - a.held(other) == bnd.coin.gross(price - 100, a.bond(other).toll())
+}
+
+test "older saves keep their money as silver, and foreign coins turn up" {
+    let a = traveler(3)
+    a.save.bag = .Some(bnd.party.Bag { gold: 30, ..bnd.party.Bag.new() })
+    assert a.cash() == 3000
+    let away = 0u64
+    for s in 0u64..300 { if a.stray(s) != a.mint() { away += 1 } }
+    assert away > 60 && away < 140
+}
+
+test "the money changer works from the town, and the screens fit" {
+    provide { std.sys.MemFs } {
+        for lang in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            let a = traveler(2)
+            a.options.lang = lang
+            let _ = a.visit()
+            a.task = .None
+            let .Some(t) = a.town.clone() else { assert false; return }
+            for h in t.houses { if h.kind == bnd.arch.Kind.Exchange { if a.game is .Some(g) { if a.save.hero.clone() is .Some(hero) { a.talk = .Some(bnd.talk.indoors(g.world, h, hero, lang)) } } } }
+            a.press(13, 0)
+            assert a.mode == Mode.Coins && a.counter.desk
+            let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+            a.show(mut px)
+            a.press(39, 0)
+            a.press(13, 0)
+            a.show(mut px)
+            a.press(27, 0)
+            assert a.mode == Mode.Town && a.talk.is_some()
+        }
+    }
+}

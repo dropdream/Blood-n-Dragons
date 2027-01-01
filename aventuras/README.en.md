@@ -19,7 +19,7 @@ OPTION Wake him gently (Charisma 12)
 ES: Despertarlo con cuidado
   SUCCESS: The musician smiles and gives {} some coins.
   ES: El músico sonríe y le da a {} unas monedas.
-    gold 8
+    silver 8
     remember song
   FAILURE: The musician screams, and it carries far.
   ES: El músico grita, y su grito llega lejos.
@@ -83,7 +83,7 @@ Options can use `{clue}`, `{truth}` and `{plea}`, which are the lines of the cur
 | `remember song` | The game remembers «song». What a mission remembers also counts in later ones | Anywhere |
 | `hurt 4` | Takes 1 to 4 life; from 2 to 12 | Anywhere |
 | `noise` | Nearby rooms become alert | Events, places and passages |
-| `gold 12` | Gives two rolls of 1 to 12 coins; from 2 to 20 | Events, places and missions |
+| `silver 12` | Gives two rolls of 1 to 12 silver coins of the nation; from 2 to 20. Also `bronze 12`, `penny 12` and `gold 2`, this one from 1 to 3 | Events, places and missions |
 | `potion` | Gives a potion | Events, places and missions |
 | `item 1` | Gives a generated item: 1 uncommon, 2 rare, 3 epic | Events, places and missions |
 | `heal` | Heals the party | Events, places and missions |
@@ -153,7 +153,7 @@ Before the first scene:
 
 - `KIND`: basic, story, political, economic or religious. Basic ones come back after doing others; the rest happen only once.
 - `GUILD`: adventurers, mercenaries or merchants.
-- `PAY`: the coins, from 1 to 50. The original ones pay 6 to 12 on the board, and 20 or more at the desk.
+- `PAY`: the silver coins, from 1 to 50. The original ones pay 6 to 12 on the board, and 20 or more at the desk.
 - `DESK 2`: the mission is offered at the front desk and needs 2 completed missions of that guild. Without this line, it goes on the board.
 - `TEXT`: the summary read before accepting it.
 - `IF`: when it is offered. Without conditions, always.

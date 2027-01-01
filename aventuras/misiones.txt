@@ -56,7 +56,7 @@ OPCIÓN Contar las ovejas (Inteligencia 11)
 EN: Count the sheep
   BIEN: Diecinueve. La que falta ha encontrado una bolsa de monedas.
   EN: Nineteen. The missing one has found a bag of coins.
-    oro 6
+    plata 6
   MAL: {} se duerme en la séptima. Despierta con frío y una rata en la bota.
   EN: {} falls asleep at seven, and wakes cold with a rat in one boot.
     combate rata
@@ -137,7 +137,7 @@ OPCIÓN Descolgarse (Destreza 13)
 EN: Climb down a rope
   BIEN: {} llega al fondo sin despertar a la guardia.
   EN: {} reaches the bottom without waking the guard.
-    oro 8
+    plata 8
   MAL: La cuerda aguanta. El techo, no.
   EN: The rope holds. The ceiling does not.
     herida 6
@@ -146,7 +146,7 @@ EN: Go to the marked room
 SI recuerda torre hundida
   BIEN: La cruz del mapa no mentía: hay un cofre pequeño y seco.
   EN: The cross on the map was true: there is a small, dry chest.
-    oro 14
+    plata 14
     objeto 1
 
 ESCENA fondo
@@ -262,7 +262,7 @@ SI recuerda palabra limada
   BIEN: {} la pronuncia, y el frasco se abre solo. El ladrón llora de alivio.
   EN: {} speaks it, and the jar opens by itself. The thief weeps with relief.
     recordar nombre del demonio
-    oro 8
+    plata 8
 
 
 MISIÓN La biblioteca de ceniza
@@ -313,7 +313,7 @@ OPCIÓN Buscar el libro (Inteligencia 13)
 EN: Look for the book
   BIEN: {} entiende el orden: los libros van por el miedo que daban.
   EN: {} understands the order: books are sorted by the fear they caused.
-    oro 10
+    plata 10
   MAL: {} saca el libro equivocado. El estante lo protege alguien.
   EN: {} takes the wrong book. That shelf has a keeper.
     combate necrófago
@@ -427,7 +427,7 @@ EN: Speak as the dragon did
 SI recuerda voz del dragón
   BIEN: {} dice una sola palabra. Donde estaba la cosa queda ceniza, y unas monedas viejas.
   EN: {} says a single word. Where the thing stood there is ash, and some old coins.
-    oro 20
+    plata 20
 OPCIÓN Preguntarle qué teme (Carisma 15)
 EN: Ask what it fears
   BIEN: Duda. Nadie se lo había preguntado. Cuando parpadeáis, ya no está.
@@ -491,7 +491,7 @@ OPCIÓN Bajar a mirar
 EN: Go down and look
   BIEN: Alguien escondía aquí el grano para venderlo. Ha dejado la caja, y un guardián.
   EN: Someone hid the grain here to sell it. They left the cash box, and a guard.
-    oro 12
+    plata 12
     combate esqueleto
 
 ESCENA túnel
@@ -502,7 +502,7 @@ OPCIÓN Seguir las botas (Sabiduría 12)
 EN: Follow the boots
   BIEN: El dueño de las botas paga por vuestro silencio. Luego lo contáis igual.
   EN: The owner of the boots pays for your silence. Then you tell everyone anyway.
-    oro 12
+    plata 12
   MAL: Las botas eran de {}.
   EN: The boots were {}'s own.
 OPCIÓN Coser el saco y avisar
@@ -571,7 +571,7 @@ EN: Share the bridge
   BIEN: Mitad para cada uno. Alguien pinta una raya, y es casi un tratado.
   EN: Half for each side. Someone paints a line, and it is almost a treaty.
     recordar tregua del puente
-    oro 8
+    plata 8
   MAL: Nadie desenvaina, pero alguien tira una piedra. Acierta.
   EN: Nobody draws a blade, but someone throws a stone. It hits.
     herida 5
@@ -589,7 +589,7 @@ OPCIÓN Abrir el cofre (Fuerza 12)
 EN: Open the chest
   BIEN: La paga de un regimiento, menos lo que se han llevado cien inviernos.
   EN: A regiment's wages, minus what a hundred winters have taken.
-    oro 15
+    plata 15
   MAL: La tapa tenía dueño, y el dueño tenía hambre.
   EN: The lid had an owner, and the owner was hungry.
     combate necrófago
@@ -641,7 +641,7 @@ EN: Show them the potato
 SI recuerda sello de patata
   BIEN: Se echan a llorar y devuelven la caja. La patata la quieren conservar.
   EN: They burst into tears and return the box. They would like to keep the potato.
-    oro 12
+    plata 12
 OPCIÓN Ganarse su confianza (Carisma 12)
 EN: Win their trust
   BIEN: «Viene de noche y no deja huellas», dicen. Os enseñan dónde.
@@ -671,7 +671,7 @@ OPCIÓN Esperar a que salga (Destreza 13)
 EN: Wait until he leaves
   BIEN: {} entra, coge la caja y sale antes de que las columnas lo noten.
   EN: {} goes in, takes the box, and leaves before the columns notice.
-    oro 10
+    plata 10
   MAL: No había salido.
   EN: He had not left.
     combate necrófago
@@ -757,7 +757,7 @@ EN: Speak of the road
   BIEN: {} cuenta quién quería que no llegarais. La firma se seca antes que el silencio.
   EN: {} tells who wanted you not to arrive. The signature dries before the silence does.
     recordar tregua firmada
-    oro 15
+    plata 15
   MAL: {} habla de más. La tregua se firma, pero por tres meses.
   EN: {} says too much. The truce is signed, but for three months.
     recordar tregua firmada
@@ -777,7 +777,7 @@ EN: Win over one hand
   BIEN: {} convence a una, y la otra sube por no quedarse sola.
   EN: {} wins over one, and the other goes up so as not to be left alone.
     recordar tregua firmada
-    oro 15
+    plata 15
   MAL: {} convence a la mano equivocada. Hay que votar otra vez, y otra.
   EN: {} wins over the wrong hand. They must vote again, and again.
     recordar tregua firmada
@@ -830,7 +830,7 @@ OPCIÓN Hacer palanca (Inteligencia 12)
 EN: Use a lever
   BIEN: {} encuentra el punto justo. La conductora os paga el ingenio.
   EN: {} finds just the right spot. The driver pays for the wit.
-    oro 8
+    plata 8
   MAL: La palanca se parte y le da a {} en la frente.
   EN: The lever snaps and hits {} on the forehead.
     herida 5
@@ -871,7 +871,7 @@ OPCIÓN Vender un saco a escondidas
 EN: Secretly sell one sack
   BIEN: Nadie cuenta los sacos. El desconocido sonríe demasiado.
   EN: Nobody counts the sacks. The stranger smiles a little too much.
-    oro 20
+    plata 20
     recordar sal vendida
 OPCIÓN Sonsacarle (Carisma 13)
 EN: Draw him out
@@ -923,7 +923,7 @@ OPCIÓN Apagar la luz (Sabiduría 12)
 EN: Put out the light
   BIEN: A oscuras, las crías duermen. {} sale con seda y unas monedas de otro valiente.
   EN: In the dark, the young sleep. {} leaves with silk and some coins of a previous hero.
-    oro 9
+    plata 9
   MAL: A oscuras se oye mucho mejor cuántas son.
   EN: In the dark it is much easier to hear how many there are.
     combate araña 2
@@ -963,7 +963,7 @@ OPCIÓN Regatear (Carisma 12)
 EN: Haggle
   BIEN: El vendedor baja el precio a la mitad. Quiere librarse de ella.
   EN: The seller halves the price. He wants to be rid of it.
-    oro 8
+    plata 8
   MAL: Mientras discutís, unas manos pequeñas os aligeran el equipaje.
   EN: While you argue, small paws lighten your luggage.
     combate rata
@@ -986,7 +986,7 @@ OPCIÓN Coger otra (Destreza 14)
 EN: Take another one
   BIEN: {} elige la más pequeña. Nadie tiene por qué saberlo.
   EN: {} picks the smallest one. Nobody needs to know.
-    oro 20
+    plata 20
   MAL: El montón se desliza, y debajo dormía quien las barría.
   EN: The pile slides, and beneath it slept the one who swept them.
     combate necrófago
@@ -1075,7 +1075,7 @@ EN: Show the note
 SI recuerda pagaré
   BIEN: La firma es clara. La sonrisa, menos. Os pagan una parte en mano.
   EN: The signature is clear. The smile, less so. You are paid a share on the spot.
-    oro 20
+    plata 20
     recordar deuda cobrada
 OPCIÓN Leer el libro en alto
 EN: Read the ledger aloud
@@ -1083,7 +1083,7 @@ SI recuerda libro de cuentas
   BIEN: A la tercera línea, {nación} entera sabría en qué se gastó. Firman antes de la cuarta.
   EN: Three lines in, all of {nation} might learn where it went. They sign before the fourth.
     recordar secreto del palacio
-    oro 12
+    plata 12
 OPCIÓN Insistir (Carisma 14)
 EN: Insist
   BIEN: {} insiste con tanta educación que negarse parecería de mala familia.

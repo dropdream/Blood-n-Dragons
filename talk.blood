@@ -1,9 +1,9 @@
 /// Conversations: what each neighbor says and what each building offers, in both languages.
 namespace bnd.talk
 
-@derive(Copy, Eq, Show) pub enum Topic { Trade, Board, Desk, About, Chat, Leave }
+@derive(Copy, Eq, Show) pub enum Topic { Trade, Swap, Board, Desk, About, Chat, Leave }
 
-/// Mission on offer. Pays in gold coins.
+/// Mission on offer. Pays in silver coins.
 pub struct Mission { name: str, title: str, about: str, pay: u64, group: str }
 
 pub struct Talk {
@@ -42,7 +42,7 @@ pub fn house_name(k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
         .House => pick(l, "CASA", "HOUSE"), .Hall => pick(l, "CASA DEL CONSEJO", "COUNCIL HOUSE"), .Inn => pick(l, "POSADA", "INN")
         .Temple => pick(l, "TEMPLO", "TEMPLE"), .Smith => pick(l, "HERRERÍA", "SMITHY"), .Shop => pick(l, "TIENDA", "SHOP"), .Watch => pick(l, "CASA DE LA GUARDIA", "GUARDHOUSE")
         .Adventurers => pick(l, "GREMIO DE AVENTUREROS", "ADVENTURERS' GUILD"), .Mercenaries => pick(l, "GREMIO DE MERCENARIOS", "MERCENARIES' GUILD")
-        .Merchants => pick(l, "GREMIO DE COMERCIANTES", "MERCHANTS' GUILD")
+        .Merchants => pick(l, "GREMIO DE COMERCIANTES", "MERCHANTS' GUILD"), .Exchange => pick(l, "CASA DE CAMBIOS", "EXCHANGE HOUSE")
     }
 }
 
@@ -57,6 +57,7 @@ pub fn role_name(r: bnd.town.Role, l: bnd.lang.Lang) -> str {
 pub fn topic_name(t: Topic, k: bnd.arch.Kind, l: bnd.lang.Lang) -> str {
     match t {
         .Trade => pick(l, "COMPRAR Y VENDER", "BUY AND SELL")
+        .Swap => pick(l, "CAMBIAR MONEDAS", "EXCHANGE MONEY")
         .Board => pick(l, "TABLÓN DE MISIONES", "MISSION BOARD"), .Desk => pick(l, "MESÓN DE RECEPCIÓN", "FRONT DESK")
         .About => pick(l, "SOBRE EL GREMIO", "ABOUT THE GUILD"), .Leave => pick(l, "SALIR", "LEAVE")
         .Chat => match k {
@@ -160,8 +161,27 @@ fn greeting(k: bnd.arch.Kind, hero: bnd.hero.Hero, l: bnd.lang.Lang) -> str {
         .Shop => pick(l, "Cuerda, antorchas, aceite... Todo lo que se olvida hasta que hace falta.", "Rope, torches, oil... Everything you forget until you need it."),
         .Hall => pick(l, "Aquí se decide lo poco que nos dejan decidir. ¿En qué puedo ayudarte?", "This is where we decide what little we are allowed to. How can I help?"),
         .Watch => pick(l, "Casa de la guardia. Aquí la gente es tranquila y así queremos que siga. ¿Qué ocurre?", "Guardhouse. Folk are quiet here and we mean to keep it so. What is it?"),
+        .Exchange => pick(l, "Aquí toda moneda tiene su precio. El de la tuya depende de quién la acuñó y de cómo nos llevamos.", "Every coin has its price here. Yours depends on who minted it and how well we get along."),
         .House => pick(l, "¿Te has perdido? No pasa nada, aquí la puerta nunca está cerrada.", "Are you lost? Never mind, our door is never locked."),
     }
+}
+
+/// What the money changer says about the best and worst neighbor.
+fn gossip(w: bnd.world.World, home: u64, l: bnd.lang.Lang) -> Vec<str> {
+    let out: Vec<str> = [pick(l, "Si pagas en una tienda con dinero de fuera, te cobran bastante más. Pasa antes por aquí.", "Pay in a shop with foreign money and they charge you quite a bit more. Come here first.")]
+    if w.nations.len() < 2 { return out }
+    let first: u64 = if home == 0 { 1 } else { 0 }
+    let (best, worst) = (first, first)
+    for n in 0..w.nations.len() {
+        if n == home { continue }
+        if bnd.coin.accord(w, home, n) > bnd.coin.accord(w, home, best) { best = n }
+        if bnd.coin.accord(w, home, n) < bnd.coin.accord(w, home, worst) { worst = n }
+    }
+    let good = bnd.coin.bond(bnd.coin.accord(w, home, best))
+    let bad = bnd.coin.bond(bnd.coin.accord(w, home, worst))
+    if good == bnd.coin.Bond.Allied || good == bnd.coin.Bond.Friendly { out.push(pick(l, "Con ${w.nations[best].name} nos entendemos bien, y se nota en el cambio.", "We get along well with ${w.nations[best].name}, and the rate shows it.")) }
+    if bad == bnd.coin.Bond.Rival || bad == bnd.coin.Bond.Enemy { out.push(pick(l, "El dinero de ${w.nations[worst].name} lo acepto porque es mi trabajo. Otros ni lo tocan.", "I take money from ${w.nations[worst].name} because it's my job. Others won't even touch it.")) }
+    out
 }
 
 /// Conversation inside a building.
@@ -196,7 +216,7 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
         }
         return t
     }
-    t.topics = if bnd.market.sells(k) { [.Trade, .Chat, .Leave] } else { [.Chat, .Leave] }
+    t.topics = if k == bnd.arch.Kind.Exchange { [.Swap, .Chat, .Leave] } else if bnd.market.sells(k) { [.Trade, .Chat, .Leave] } else { [.Chat, .Leave] }
     t.desk = match k {
         .Inn => [
             pick(l, "Dicen que en la cripta vieja se oye picar piedra. Los muertos no pican piedra, ¿verdad?", "They say you can hear digging in the old crypt. The dead don't dig, do they?")
@@ -216,6 +236,7 @@ pub fn indoors(w: bnd.world.World, h: bnd.town.House, hero: bnd.hero.Hero, l: bn
             .River => pick(l, "Esta es la Vía del Río Quieto. Lo que empujas se te escapa; lo que dejas correr te lleva.", "This is the Way of the Still River. What you push slips away; what you let flow carries you.")
         }, pick(l, "Cada pueblo reza a su manera. Nosotros curamos primero y preguntamos después.", "Every town prays in its own way. We heal first and ask questions later.")],
         .Smith => [pick(l, "El hierro bueno llega a cuentagotas. Cuando vuelvas de tu próxima salida tendré otras cosas.", "Good iron comes in drips and drops. When you're back from your next outing I'll have other things.")],
+        .Exchange => gossip(w, s.nation, l),
         .Shop => [pick(l, "Si vas a la cripta, lleva dos antorchas. La segunda es para cuando se te caiga la primera.", "If you go to the crypt, take two torches. The second is for when you drop the first.")],
         _ => [
             pick(l, "Mi familia lleva aquí toda la vida. Lo único que cambia es quién cobra los impuestos.", "My family has always lived here. The only thing that changes is who collects the taxes.")
@@ -263,7 +284,7 @@ pub fn Talk.press(mut t: Talk, key: i32) -> bool {
     if t.topics.len() == 0 { return true }
     match t.topics[t.row] {
         .Leave => return true,
-        .Trade => { t.trade = true },
+        .Trade | .Swap => { t.trade = true },
         .Board => { t.board = true; t.special = false; t.at = 0 },
         .Desk if t.desks.len() > 0 => { t.board = true; t.special = true; t.at = 0 },
         .About => { t.pages = t.about.clone(); t.page = 0 },
@@ -309,10 +330,9 @@ pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
         for i in 0..list.len() {
             let m = list[i]
             let y = 82 + i.to_i64() * 14
-            let pay = "${m.pay} ${pick(l, "DE ORO", "GOLD")}"
             bnd.render.text(mut px, m.title, 72, y, if i == t.at { bnd.render.RED } else { bnd.render.INK })
             bnd.render.text(mut px, m.group, 304, y, bnd.render.DIM)
-            bnd.render.text(mut px, pay, 424 - bnd.render.width(pay), y, bnd.render.GOLD)
+            bnd.coin.draw(mut px, m.pay * bnd.coin.SILVER, 424, y, false)
             if i == t.at { bnd.render.disc(mut px, 63.0, y.to_f64() + 3.0, 0.0, 2.3, bnd.render.RED) }
         }
         if list.len() == 0 { bnd.render.text(mut px, pick(l, "HOY NO HAY NADA NUEVO.", "NOTHING NEW TODAY."), 58, 82, bnd.render.GREY) }

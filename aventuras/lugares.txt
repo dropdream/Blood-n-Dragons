@@ -10,7 +10,7 @@ OPCIÓN Buscar entre los huesos (Sabiduría 12)
 EN: Search the bones
   BIEN: Entre los huesos, {} encuentra una bolsa que nadie reclamó.
   EN: Among the bones, {} finds a purse nobody claimed.
-    oro 12
+    plata 12
   MAL: La pila se vence con estruendo sobre {}.
   EN: The pile comes crashing down on {}.
     herida 4
@@ -61,7 +61,7 @@ EN: Open the drain
   BIEN: El agua baja con un gemido y descubre unas monedas. En toda la cripta, el aire se vuelve seco.
   EN: The water drains with a groan and uncovers some coins. All over the crypt, the air turns dry.
     recordar aire seco
-    oro 8
+    plata 8
   MAL: El desagüe escupe agua helada y piedras sobre {}.
   EN: The drain spits icy water and stones at {}.
     herida 4
@@ -95,7 +95,7 @@ OPCIÓN Cavar entre las piedras (Fuerza 12)
 EN: Dig in the rubble
   BIEN: Bajo la última piedra, {} encuentra lo que alguien quiso salvar.
   EN: Under the last stone, {} finds what someone tried to save.
-    oro 12
+    plata 12
   MAL: El techo suelta otra carga sobre {}.
   EN: The ceiling drops another load on {}.
     herida 6
@@ -110,7 +110,7 @@ OPCIÓN Terminar la partida (Carisma 12)
 EN: Finish the game
   BIEN: Una mano invisible empuja sus monedas hacia {}.
   EN: An invisible hand pushes its coins towards {}.
-    oro 10
+    plata 10
   MAL: Los dados ruedan solos. Un frío le atraviesa el pecho a {}.
   EN: The dice roll by themselves. A chill runs through {}'s chest.
     herida 4

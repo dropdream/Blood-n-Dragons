@@ -13,6 +13,8 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - La herrería y la tienda compran y venden. El género cambia según avanzas.
 - Pantalla de equipo, desde la ficha con E: compara lo que llevas con lo que tienes, y la figura cambia de arma y de ropa.
 - Cofres y misiones difíciles dan objetos, y los archivos de `aventuras/` también pueden darlos.
+- Cuatro monedas: peniques, bronces, platas y oros. Cada nación acuña las suyas, y las naciones muy afines comparten una liga. El oro de las partidas anteriores pasa a ser la misma cantidad de platas.
+- Casa de cambios junto a la plaza. El cambio depende de la relación política entre naciones, y pagar en una tienda con dinero extranjero sale más caro.
 - El juego ya dibuja las comillas « » y la Ü.
 
 ## v0.2.0-pre-alpha (1 de enero de 2027)

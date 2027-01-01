@@ -2,7 +2,7 @@
 /// References: English timber-framed houses, Norwegian wooden churches, Persian adobe houses and Song dynasty halls.
 namespace bnd.arch
 
-@derive(Copy, Eq, Show) pub enum Kind { House, Hall, Inn, Temple, Smith, Shop, Adventurers, Mercenaries, Merchants, Watch }
+@derive(Copy, Eq, Show) pub enum Kind { House, Hall, Inn, Temple, Smith, Shop, Adventurers, Mercenaries, Merchants, Watch, Exchange }
 
 const INK: u32 = bnd.render.INK
 fn p(x: f64, y: f64, z: f64) -> bnd.mesh.P { bnd.mesh.p(x, y, z) }
@@ -176,7 +176,7 @@ fn smoke_stack(mut c: bnd.mesh.Canvas, x: f64, y: f64, z: f64, m: bnd.mesh.Mat) 
 fn sign(mut c: bnd.mesh.Canvas, k: Kind, x: f64, y: f64, z: f64) {
     let (mark, ink): (u64, u32) = match k {
         .Adventurers => (1, INK), .Mercenaries => (2, bnd.render.RED), .Merchants => (3, bnd.render.GOLD)
-        .Inn => (4, INK), .Smith => (5, INK), .Watch => (6, INK), _ => (0, INK)
+        .Inn => (4, INK), .Smith => (5, INK), .Watch => (6, INK), .Exchange => (10, bnd.render.GOLD), _ => (0, INK)
     }
     if mark == 0 { return }
     let guild = mark < 4 || mark == 6

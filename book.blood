@@ -13,7 +13,8 @@ fn same(s: str) -> Words { Words { es: s.clone(), en: s.clone() } }
 
 /// Consequence of an attempt. The figures are the sides of the die rolled.
 @derive(Eq, Show) pub enum Effect {
-    Gold(u64), Hurt(u64), Fact(str), Reveal, Clue, Heal, Potion, Noise
+    /// Two rolls of a die of a coin: its value in pennies and the faces.
+    Money(u64, u64), Hurt(u64), Fact(str), Reveal, Clue, Heal, Potion, Noise
     /// Something generated, from 1, uncommon, to 3, epic.
     Item(u64)
     /// Combat starts. `Mine`: the party surprises; `Theirs`: it is surprised; `Wound`: they start wounded; `Fewer`: one less.
@@ -360,7 +361,7 @@ fn Reader.cond(mut r: Reader, mut p: Piece, rest: str) {
 /// Consequence written in a line, or none if the word is not one.
 fn Reader.effect(mut r: Reader, w: str, rest: str) -> Option<Effect> {
     .Some(match w {
-        "oro" | "gold" => .Gold(r.number(rest, 2, 20)), "herida" | "hurt" => .Hurt(r.number(rest, 2, 12))
+        "oro" | "gold" => .Money(1000, r.number(rest, 1, 3)), "plata" | "silver" => .Money(100, r.number(rest, 2, 20)), "bronce" | "bronze" => .Money(10, r.number(rest, 2, 20)), "penique" | "penny" => .Money(1, r.number(rest, 2, 20)), "herida" | "hurt" => .Hurt(r.number(rest, 2, 12))
         "recordar" | "remember" => { if rest.len() == 0 { r.fail("di qué hay que recordar", "say what to remember") }; .Fact(fold(rest)) },
         "mostrar" | "reveal" => .Reveal, "pista" | "clue" => .Clue, "curar" | "heal" => .Heal, "pocion" | "potion" => .Potion, "objeto" | "item" => .Item(r.number(rest, 1, 3)), "ruido" | "noise" => .Noise
         "combate" | "fight" => {
@@ -388,7 +389,7 @@ fn Reader.apply(mut r: Reader, mut p: Piece, e: Effect) {
     let quest = p.kind == Kind.Mission
     let ok = match e {
         .Band(_, _) | .To(_) | .Done | .Fail | .Stay => quest
-        .Gold(_) | .Heal | .Potion | .Item(_) if quest => true
+        .Money(_, _) | .Heal | .Potion | .Item(_) if quest => true
         .Mine | .Theirs | .Wound if quest => true
         .Fight | .Mine | .Theirs | .Wound | .Fewer | .Clear => foes
         .Fact(_) | .Hurt(_) => true
@@ -520,8 +521,8 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
 fn guess(w: str) -> str {
     let best = ""
     let least: u64 = 3
-    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "cumplir", "fracasar", "quedarse",
-        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "succeed", "stay"] {
+    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "plata", "bronce", "penique", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "cumplir", "fracasar", "quedarse",
+        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "silver", "bronze", "penny", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "succeed", "stay"] {
         if std.text.damerau_levenshtein(w, k, 2) is .Some(d) { if d < least && d * 2 < k.len() { least = d; best = k.clone() } }
     }
     best

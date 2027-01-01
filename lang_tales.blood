@@ -42,7 +42,6 @@ fn tales(es: str) -> Option<str> {
         "El fuego devuelve el calor a las manos. Por un rato, nadie habla." => .Some("The fire brings warmth back to the hands. For a while, nobody speaks."),
         "SUBIR AL PUEBLO" => .Some("CLIMB BACK TO TOWN"),
         "El grupo escapa por donde vino. Detrás, algo sigue despierto." => .Some("The party escapes the way it came. Behind, something is still awake."),
-        "(+# monedas de oro)" => .Some("(+# gold coins)"),
         "(-# de vida a los dos)" => .Some("(-# life for both)"),
         "(-# de vida)" => .Some("(-# life)"),
         "(+1 poción)" => .Some("(+1 potion)"),

@@ -34,7 +34,7 @@ test "the examples of both guides work" {
             let b = read(example)
             assert b.faults.len() == 0
             assert b.pieces.len() == 2
-            assert b.pieces[0].choices[0].gain == [Effect.Gold(8), Effect.Fact(if f == "aventuras/README.md" { "cancion" } else { "song" })]
+            assert b.pieces[0].choices[0].gain == [Effect.Money(100, 8), Effect.Fact(if f == "aventuras/README.md" { "cancion" } else { "song" })]
             assert b.pieces[0].texts[0].en == "A musician sleeps with his arms around his lute."
             let more = std.sys.Fs.read_text(f)?.replace("\r", "").split("```text\n")[2].clone()
             let m = read(more.split("```")[0])
@@ -48,7 +48,8 @@ test "each mistake is reported on its line" {
     assert wrong("TEXTO: a", 1, "start with a piece")
     assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oor 5", 8, "gold") == false
     assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oor 5", 8, "oro")
-    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oro 50", 8, "between 2 and 20")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    oro 50", 8, "between 1 and 3")
+    assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    plata 50", 8, "between 2 and 20")
     assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c (Fuersa 12)\nEN: c\n  BIEN: d\n  EN: d", 4, "roll")
     assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c (Fuerza 12)\nEN: c\n  BIEN: d\n  EN: d", 1, "FAILURE")
     assert wrong("SUCESO a\nTEXTO: b\nEN: b\nOPCIÓN c\nEN: c\n  BIEN: d\n  EN: d\n    combate", 8, "cannot be used")

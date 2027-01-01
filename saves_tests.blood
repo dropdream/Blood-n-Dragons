@@ -18,7 +18,7 @@ test "saving and loading preserves the game" {
             quest: .Some(bnd.quest.Quest { name: "a", scene: .Some(1), out: true, seed: 5, spent: ["b"] })
             record: .Some(bnd.quest.Record { done: ["c"], lost: [], memory: ["d"], fame: [1, 0, 2] })
             pack: .Some([bnd.item.Item { form: .Boots, stuff: 2, grade: 1, make: 3, first: .Swift, rank: 1, second: .Nothing, extra: 0 }])
-            trade: .Some(bnd.market.Trade { round: 2, sold: [1, 4] })
+            trade: .Some(bnd.market.Trade { round: 2, sold: [1, 4] }), purse: .Some([bnd.coin.Coins { mint: 2, pence: 1234 }])
         }
         store(0, s)?
         assert load(0) == Option.Some(s.clone())
@@ -40,7 +40,7 @@ test "saves from before there were characters can be opened" {
 test "each new game takes a free slot and never overwrites another" {
     provide { std.sys.MemFs } {
         let s = Save {
-            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None
+            generator: bnd.world.GENERATOR, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None
             setup: bnd.world.Setup { seed: 1, continents: 1, min_nations: 1, max_nations: 1 }
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
@@ -63,13 +63,13 @@ test "each new game takes a free slot and never overwrites another" {
 test "characters from before there were items can be opened" {
     provide { std.sys.MemFs } {
         let s = Save {
-            generator: bnd.world.GENERATOR, nation: 0, town: 0, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None
+            generator: bnd.world.GENERATOR, nation: 0, town: 0, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None
             hero: .Some(bnd.hero.Hero { name: "ANA", ..bnd.hero.Hero.new() })
             setup: bnd.world.Setup { seed: 1, continents: 1, min_nations: 1, max_nations: 1 }
             camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
         }
         let now = std.json.encode(s)
-        let old = now.replace(",\"worn\":null", "").replace(",\"pack\":null", "").replace(",\"trade\":null", "")
+        let old = now.replace(",\"worn\":null", "").replace(",\"pack\":null", "").replace(",\"trade\":null", "").replace(",\"purse\":null", "")
         assert !old.contains("worn") && !old.contains("pack")
         std.sys.write_text("partida.json", old)?
         assert load(0) == Option.Some(s.clone())

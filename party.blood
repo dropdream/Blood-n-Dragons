@@ -13,7 +13,7 @@ pub fn Rules.standard() -> Rules { Rules { mortal: false, wait: true } }
 
 @derive(std.Json, Copy, Eq, Show) pub struct Vigor { life: u64, energy: u64, xp: u64 }
 
-/// `blade` and `ward` improve the party's weapons and armor.
+/// `gold` is only the silver a character starts with, or what saves from before there were coins carry; then `Save.purse` counts. `blade` and `ward` improve the party's weapons and armor.
 @derive(std.Json, Copy, Eq, Show) pub struct Bag { gold: u64, potions: u64, blade: u64, ward: u64 }
 
 @derive(std.Json, Eq, Show) pub struct Mate { hero: bnd.hero.Hero, vigor: Vigor }

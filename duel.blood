@@ -423,11 +423,11 @@ pub fn Duel.xp(d: Duel) -> u64 {
     n
 }
 
-/// Gold they were carrying.
-pub fn Duel.gold(mut d: Duel) -> u64 {
+/// Money they were carrying, in pennies.
+pub fn Duel.loot(mut d: Duel) -> u64 {
     let n: u64 = 0
     for i in d.heroes..d.all.len() {
-        n += match d.all[i].beast ?? bnd.crypt.Beast.Rat { .Rat | .Spider => d.luck.pick(3), .Skeleton => 2 + d.luck.pick(5), .Ghoul => 5 + d.luck.pick(8), .Digger => 20 + d.luck.pick(11) }
+        n += match d.all[i].beast ?? bnd.crypt.Beast.Rat { .Rat | .Spider => d.luck.pick(200), .Skeleton => 200 + d.luck.pick(400), .Ghoul => 500 + d.luck.pick(700), .Digger => 2000 + d.luck.pick(1000) }
     }
     n
 }

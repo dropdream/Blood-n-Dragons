@@ -43,7 +43,7 @@ test "every mission can be played to its end, alone or with company" {
         for i in a.book.of(.Mission) {
             let name = a.book.pieces[i].name.clone()
             for turn in 0u64..3 {
-                let gold = a.bag().gold
+                let gold = a.cash()
                 a.save.record = .None
                 set_off(mut a, name, turn == 0)
                 assert a.mode == Mode.Quest
@@ -62,7 +62,7 @@ test "every mission can be played to its end, alone or with company" {
                 assert a.save.quest.is_none()
                 let r = a.record()
                 assert r.done == [name.clone()] || r.lost == [name.clone()]
-                if r.done.len() > 0 { assert a.bag().gold > gold && r.fame != [0u64, 0, 0] }
+                if r.done.len() > 0 { assert a.cash() > gold && r.fame != [0u64, 0, 0] }
             }
         }
     }

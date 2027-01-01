@@ -23,12 +23,12 @@ test "buying takes the gold and the item, and selling never pays back what it co
         let h = a.save.hero.clone() ?? bnd.hero.Hero.new()
         assert a.pack().len() + h.items().len() == n - (if smith { 0 } else { 1 })
         assert h.valid()
-        let left = a.bag().gold
-        assert left < 5000
+        let left = a.cash()
+        assert left < 500000
         a.counter_key(39)
         for _ in 0u64..20 { a.counter_key(13) }
         assert a.pack().len() == 0
-        assert a.bag().gold > left && a.bag().gold < 5000
+        assert a.cash() > left && a.cash() < 500000
     }
 }
 
@@ -38,7 +38,7 @@ test "without gold nothing is bought" {
     let n = a.wares().len()
     a.counter_key(13)
     assert a.wares().len() == n
-    assert a.note == "NO TE ALCANZA EL ORO"
+    assert a.note == "NO TE ALCANZA EL DINERO"
 }
 
 test "the stock changes after outings, not by waiting" {
@@ -91,7 +91,7 @@ test "a full pack turns what is found into coins" {
     let i = a.find(99, 2)
     let _ = a.gain(i)
     assert a.pack().len() == bnd.market.ROOM
-    assert a.bag().gold > 0
+    assert a.cash() > 0
 }
 
 test "shop and equipment screens fit in both languages" {
@@ -113,7 +113,7 @@ test "the smith opens the shop from the conversation and leaving returns to it" 
         a.press(13, 0)
         assert a.mode == Mode.Market && a.counter.smith
         a.press(13, 0)
-        assert a.bag().gold < 500
+        assert a.cash() < 50000
         a.press(27, 0)
         assert a.mode == Mode.Town && a.talk.is_some()
         a.press(27, 0)
