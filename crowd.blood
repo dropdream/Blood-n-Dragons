@@ -33,6 +33,37 @@ fn Town.route(t: Town, from: (u64, u64), goal: (u64, u64), block: (u64, u64)) ->
     out
 }
 
+/// Steps in all eight directions to the nearest of `goals`. If none can be reached, to the tile closest to `near`.
+fn Town.trail(t: Town, from: (u64, u64), goals: Vec<(u64, u64)>, near: (u64, u64)) -> Vec<(u64, u64)> {
+    let none = t.n * t.n
+    let back = Vec.filled<u64>(none, none)
+    let first = t.at(from.0, from.1)
+    let queue: Vec<u64> = [first]
+    back[first] = first
+    let (last, gap): (u64, i64) = (first, 1000000)
+    let i: u64 = 0
+    while i < queue.len() {
+        let k = queue[i]
+        i += 1
+        let (x, y) = (k % t.n, k / t.n)
+        if goals.contains((x, y)) { last = k; break }
+        let (a, b) = (x.to_i64() - near.0.to_i64(), y.to_i64() - near.1.to_i64())
+        if a * a + b * b < gap { gap = a * a + b * b; last = k }
+        for d in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)] {
+            let q = (x.to_i64() + d.0, y.to_i64() + d.1)
+            if !t.open(q.0, q.1) { continue }
+            let next = (q.0.to_u64(), q.1.to_u64())
+            if back[t.at(next.0, next.1)] == none && t.walk(x, y, d.0, d.1) == Option.Some(next) { back[t.at(next.0, next.1)] = k; queue.push(t.at(next.0, next.1)) }
+        }
+    }
+    let turned: Vec<u64> = []
+    let k = last
+    while k != first { turned.push(k); k = back[k] }
+    let out: Vec<(u64, u64)> = []
+    for j in 0..turned.len() { let q = turned[turned.len() - 1 - j]; out.push((q % t.n, q / t.n)) }
+    out
+}
+
 /// Takes someone to the neighbouring tile `to`.
 fn Person.advance(mut n: Person, to: (u64, u64), now: u64) {
     n.from = (n.x, n.y)

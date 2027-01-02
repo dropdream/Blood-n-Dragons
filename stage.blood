@@ -196,22 +196,23 @@ fn prop(mut c: bnd.mesh.Canvas, t: bnd.town.Town, q: bnd.town.Prop) {
 fn fuzz(x: f64, y: f64, k: f64) -> f64 { bnd.sim.noise(23, bnd.sim.Vec3 { x: x + 50.0, y: y + 50.0, z: k }) }
 
 /// Gray of the ground at a point.
+/// The ground stays dark and quiet, so that people stand out on it.
 fn soil(t: bnd.town.Town, x: f64, y: f64) -> f64 {
     // The edges of the streets are irregular.
     let m = t.n.to_f64() - 0.01
     let a = std.num.clamp(x + (fuzz(x * 1.7, y * 1.7, 1.0) - 0.5) * 0.9, 0.0, m).to_u64()
     let b = std.num.clamp(y + (fuzz(x * 1.7, y * 1.7, 2.0) - 0.5) * 0.9, 0.0, m).to_u64()
-    let dry = if t.culture == bnd.world.Culture.Levant { 0.16 } else { 0.0 }
+    let dry = if t.culture == bnd.world.Culture.Levant { 0.06 } else { 0.0 }
     let base: f64 = match t.soil[b * t.n + a] {
         .Grass => { let n = fuzz(x * 6.0, y * 6.0, 3.0); 0.05 + dry + 0.07 * fuzz(x * 0.8, y * 0.8, 4.0) + (if n > 0.72 { 0.26 } else { 0.0 }) },
-        .Road => 0.22 + dry * 0.6 + 0.14 * fuzz(x * 3.0, y * 3.0, 5.0),
+        .Road => 0.14 + dry * 0.6 + 0.05 * fuzz(x * 3.0, y * 3.0, 5.0),
         .Plaza => {
             let big = t.culture == bnd.world.Culture.Levant || t.culture == bnd.world.Culture.China
             let s = if big { 1.0 } else { 0.5 }
             let row = std.f64.floor(y / s)
             let u = x / s + (if row.to_i64() % 2 == 0 { 0.0 } else { 0.5 })
             let (fu, fv) = (u - std.f64.floor(u), y / s - row)
-            if fu < 0.07 / s || fv < 0.07 / s { 0.10 } else { 0.30 + 0.16 * bnd.sim.lattice(5, u.to_i64(), row.to_i64(), 1) }
+            if fu < 0.07 / s || fv < 0.07 / s { 0.03 } else { 0.16 + 0.06 * bnd.sim.lattice(5, u.to_i64(), row.to_i64(), 1) }
         },
         .Field => { let v = (if t.swap { x } else { y }) * 2.0; let f = v - std.f64.floor(v); if f < 0.4 { 0.06 } else { 0.14 + 0.5 * fuzz(x * 6.0, y * 6.0, 6.0) } },
     }
@@ -249,14 +250,63 @@ fn Stage.spot(s: Stage, x: f64, y: f64) -> (i64, i64) {
     ((s.n.to_f64() * bnd.mesh.TX + (x - y) * bnd.mesh.TX).to_i64(), HEAD.to_i64() + ((x + y) * bnd.mesh.TY).to_i64())
 }
 
-/// Copies a figure with its feet on tile `x`, `y`. What a building covers remains as a dithered silhouette.
-fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64) {
+/// Point of the drawing that stays at the top left with the player at `x`, `y`.
+fn Stage.corner(s: Stage, spin: u64, x: f64, y: f64) -> (i64, i64) {
+    let (ax, ay) = bnd.mesh.turn(x + 0.5, y + 0.5, s.n.to_f64(), spin)
+    let (cx, cy) = s.spot(ax, ay)
+    (cx - bnd.render.W.to_i64() / 2, cy - 150)
+}
+
+/// What is seen at point `i`, `j` of the screen: terrain coordinates and height. Out of the town it is the ground that would be there.
+pub fn Stage.under(s: Stage, spin: u64, x: f64, y: f64, i: i64, j: i64) -> (f64, f64, f64) {
+    let (ox, oy) = s.corner(spin, x, y)
+    let (a, b) = (i + ox, j + oy)
+    let v = (a.to_f64() + 0.5) / bnd.mesh.TX - s.n.to_f64()
+    let row = (b.to_f64() + 0.5 - HEAD.to_f64()) / bnd.mesh.TY
+    let (sum, high) = (row, 0.0f64)
+    if a >= 0 && b >= 0 && a < s.w.to_i64() && b < s.h.to_i64() {
+        // Depth and row are two equations for the same two unknowns: how far down and how high.
+        let d = s.views[spin].depth[b.to_u64() * s.w + a.to_u64()]
+        if d > -50.0 { high = std.num.max((d - row) / (bnd.mesh.LIFT + bnd.mesh.TZ / bnd.mesh.TY), 0.0); sum = d - high * bnd.mesh.LIFT }
+    }
+    let (gx, gy) = bnd.mesh.turn((sum + v) * 0.5, (sum - v) * 0.5, s.n.to_f64(), 4 - spin)
+    (gx, gy, high)
+}
+
+/// Screen point of the center of a tile.
+pub fn Stage.tile(s: Stage, spin: u64, x: f64, y: f64, tx: f64, ty: f64) -> (i64, i64) {
+    let (ox, oy) = s.corner(spin, x, y)
+    let (u, v) = bnd.mesh.turn(tx + 0.5, ty + 0.5, s.n.to_f64(), spin)
+    let (i, j) = s.spot(u, v)
+    (i - ox, j - oy)
+}
+
+/// Copies a figure with its feet on tile `x`, `y`, inside a dark halo `rim` dots wide.
+/// What a building covers is not drawn, except the outline of the player.
+fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f64, y: f64, ox: i64, oy: i64, rim: i64) {
     let (fx, fy) = s.spot(x, y)
     let near = x + y + 0.45
     let (w, h, foot) = (cast.w.to_i64(), cast.h.to_i64(), cast.foot.to_i64())
     // Shadow at the feet.
     for dy in -3i64..4 { for dx in -8i64..9 {
         if dx * dx + dy * dy * 6 < 60 && (dx + dy) % 2 == 0 { bnd.render.put(mut px, fx + dx - ox, fy + dy - oy, bnd.render.NIGHT) }
+    } }
+    let me = rim > 2
+    let (sw, sh) = (s.w.to_i64(), s.h.to_i64())
+    // Halo: the outline of the figure is already dark and counts as its first dot.
+    for j in 0i64..h { for i in 0i64..w {
+        let shape = cast.frames[frame]
+        let k = (j * w + i).to_u64()
+        if shape[k] == 0 { continue }
+        let inner = i > 0 && j > 0 && i < w - 1 && j < h - 1 && shape[k - 1] != 0 && shape[k + 1] != 0 && shape[k - cast.w] != 0 && shape[k + cast.w] != 0
+        if inner { continue }
+        for b in 1 - rim..rim { for a in 1 - rim..rim {
+            if a * a + b * b >= rim * rim { continue }
+            let (wx, wy) = (fx - w / 2 + i + a, fy - h + foot + j + b)
+            if wx < 0 || wy < 0 || wx >= sw || wy >= sh { continue }
+            let high = std.num.max((fy - wy).to_f64(), 0.0) / bnd.mesh.TZ
+            if s.views[spin].depth[wy.to_u64() * s.w + wx.to_u64()] <= near + high * bnd.mesh.LIFT { bnd.render.put(mut px, wx - ox, wy - oy, bnd.render.NIGHT) }
+        } }
     } }
     for j in 0i64..h {
         for i in 0i64..w {
@@ -267,7 +317,13 @@ fn Stage.figure(s: Stage, mut px: [u32], spin: u64, cast: Cast, frame: u64, x: f
                 let high = std.num.max((fy - wy).to_f64(), 0.0) / bnd.mesh.TZ
                 let hidden = s.views[spin].depth[wy.to_u64() * s.w + wx.to_u64()] > near + high * bnd.mesh.LIFT
                 if !hidden { bnd.render.put(mut px, wx - ox, wy - oy, v) }
-                else if (wx + wy) % 2 == 0 { bnd.render.put(mut px, wx - ox, wy - oy, if v == bnd.render.NIGHT { v } else { bnd.render.GREY }) }
+                else if me {
+                    // Outline of the player behind a building: a light line on a dark edge.
+                    let k = (j * w + i).to_u64()
+                    let shape = cast.frames[frame]
+                    let border = i == 0 || j == 0 || i == w - 1 || j == h - 1 || shape[k - 1] == 0 || shape[k + 1] == 0 || shape[k - cast.w] == 0 || shape[k + cast.w] == 0
+                    bnd.render.put(mut px, wx - ox, wy - oy, if border { bnd.render.INK } else { bnd.render.NIGHT })
+                }
             }
         }
     }
@@ -282,9 +338,7 @@ pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64
     let tall = bnd.portrait.SH.to_i64() - 3 - (first / bnd.portrait.SW).to_i64()
     let n = t.n.to_f64()
     let (ax, ay) = bnd.mesh.turn(x + 0.5, y + 0.5, n, spin)
-    let (cx, cy) = s.spot(ax, ay)
-    let ox = cx - bnd.render.W.to_i64() / 2
-    let oy = cy - 150
+    let (ox, oy) = s.corner(spin, x, y)
     for j in 0..bnd.render.H {
         for i in 0..bnd.render.W {
             let a = i.to_i64() + ox
@@ -305,7 +359,7 @@ pub fn Stage.show(s: Stage, mut px: [u32], t: bnd.town.Town, spin: u64, now: u64
         while j > 0 && list[j - 1].0 + list[j - 1].1 > list[j].0 + list[j].1 { let k = list[j]; list[j] = list[j - 1]; list[j - 1] = k; j -= 1 }
     }
     for k in list {
-        if k.2 == t.people.len() { s.figure(mut px, spin, s.hero, k.3, k.0, k.1, ox, oy) } else { s.figure(mut px, spin, s.people[k.2], k.3, k.0, k.1, ox, oy) }
+        if k.2 == t.people.len() { s.figure(mut px, spin, s.hero, k.3, k.0, k.1, ox, oy, 3) } else { s.figure(mut px, spin, s.people[k.2], k.3, k.0, k.1, ox, oy, 2) }
     }
     // Arrow above the player, in the color of their dot on the map.
     let high: i64 = 150 - tall - 6

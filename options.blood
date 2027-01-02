@@ -1,6 +1,9 @@
 /// Player preferences, shared by all saved games.
 namespace bnd.options
 
+/// Largest window size that is remembered. What fits depends on the screen.
+const BIGGEST: u64 = 32
+
 const PATH: str = "opciones.json"
 pub const ACTIONS: u64 = 11
 
@@ -27,13 +30,16 @@ pub fn key_name(key: u64, l: bnd.lang.Lang) -> str {
 }
 
 pub fn Options.valid(o: Options) -> bool {
-    if o.scale < 1 || o.scale > 4 || o.keys.len() != ACTIONS { return false }
+    if o.scale < 1 || o.scale > BIGGEST || o.keys.len() != ACTIONS { return false }
     for i in 0..ACTIONS {
         if !usable(o.keys[i]) { return false }
         for j in 0..i { if o.keys[i] == o.keys[j] { return false } }
     }
     true
 }
+
+/// Nobody has chosen anything yet.
+pub fn fresh() -> bool needs { std.sys.Fs } { !(std.sys.Fs.exists(PATH) ?? true) }
 
 pub fn load() -> Options needs { std.sys.Fs } {
     let found: Option<Options> = try { std.json.decode<Options>(std.sys.Fs.read_text(PATH)?)? }

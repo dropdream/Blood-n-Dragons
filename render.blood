@@ -16,6 +16,8 @@ const BLUE: u32 = 0x4C9CF0u32
 /// Healing and poison.
 const GREEN: u32 = 0x5CC070u32
 const DIM: u32 = 0x5C5C5Cu32
+/// Secondary text. `DIM` is only for lines and textures: as text it can hardly be read.
+const SOFT: u32 = 0x848484u32
 /// Width of the planet area; the sheet goes to its right.
 const VIEW_W: u64 = 288
 const CX: i64 = 144
@@ -251,8 +253,8 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
     let used: Vec<Box4> = []
     // Names never cover where the party is.
     if l.spot(w.land.dirs[w.settlements[here].cell]) is .Some(p) { let (x, y) = (p.0.to_i64(), p.1.to_i64()); used.push(Box4 { x0: x - 6, y0: y - 6, x1: x + 7, y1: y + 7 }) }
-    // Two passes: first what is selected, which has priority for labeling.
-    for pass in 0u64..2 {
+    // First all the dots, then the names: of these, what is selected goes first and has priority.
+    for pass in 0u64..3 {
         for i in 0..w.settlements.len() {
             let s = w.settlements[i]
             let mine = s.nation == nation
@@ -261,11 +263,12 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
             let shown = i == town || capital || (if cam.zoom == 0 { mine && rank >= 3 } else if cam.zoom == 1 { rank >= 3 || mine } else { true })
             let first = i == town || (mine && capital)
             let v = l.to_view(w.land.dirs[s.cell])
-            if shown && first == (pass == 0) && v.z > 0.12 {
+            if shown && (pass == 0 || first == (pass == 1)) && v.z > 0.12 {
                 let x = CX + std.f64.round(v.x * l.radius).to_i64()
                 let y = CY + std.f64.round(v.y * l.radius).to_i64()
                 if x > 2 && y > 2 && x < VIEW_W.to_i64() - 3 && y < H.to_i64() - 3 {
                     let r = 0.6 + rank.to_f64() * 0.5
+                    if pass == 0 {
                     disc(mut px, x.to_f64(), y.to_f64(), 0.0, r + 1.6, NIGHT)
                     disc(mut px, x.to_f64(), y.to_f64(), 0.0, if i == here { 3.2 } else { r }, if i == here { GREEN } else { INK })
                     if i == town {
@@ -278,8 +281,10 @@ fn globe(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, nation: 
                         line(mut px, fx, fy - 11.0, fx, fy - 6.0, INK)
                         line(mut px, fx, fy + 6.0, fx, fy + 11.0, INK)
                     }
+                    continue
+                    }
                     if first || (cam.zoom == 1 && capital) || (cam.zoom == 2 && rank >= 2) {
-                        tag(mut px, mut used, s.name, if i == town { x + 6 } else { x }, y, if mine || i == town { RED } else { GREY })
+                        tag(mut px, mut used, s.name, if i == town { x + 10 } else { x }, y, if mine || i == town { RED } else { GREY })
                     }
                 }
             }
@@ -313,10 +318,10 @@ fn panel(mut px: [u32], w: bnd.world.World, here: u64, nation: u64, town: u64, n
     fill(mut px, VIEW_W.to_i64(), 0, W.to_i64(), H.to_i64(), NIGHT)
     for y in 0i64..246 { if y % 3 == 0 { put(mut px, 291, y, DIM) } }
     let n = w.nations[nation]
-    text(mut px, "${l.t("NACIÓN")} ${nation + 1} ${l.t("DE")} ${w.nations.len()}", x, 12, DIM)
+    text(mut px, "${l.t("NACIÓN")} ${nation + 1} ${l.t("DE")} ${w.nations.len()}", x, 12, SOFT)
     text(mut px, nation_title(n, l), x, 26, RED)
     text(mut px, "${l.t("CONTINENTE")}: ${w.continent_names[n.continent]}", x, 39, GREY)
-    text(mut px, ruler_title(n, l), x, 54, DIM)
+    text(mut px, ruler_title(n, l), x, 54, SOFT)
     text(mut px, n.ruler, x, 65, INK)
 
     let people: u64 = 0
@@ -330,16 +335,16 @@ fn panel(mut px: [u32], w: bnd.world.World, here: u64, nation: u64, town: u64, n
     let y: i64 = 94
     for k in kinds {
         let much = tally[k.rank()]
-        text(mut px, l.t(k.label()), x, y, if much > 0 { GREY } else { DIM })
+        text(mut px, l.t(k.label()), x, y, if much > 0 { GREY } else { SOFT })
         let t = "$much"
-        text(mut px, t, 468 - width(t), y, if much > 0 { INK } else { DIM })
+        text(mut px, t, 468 - width(t), y, if much > 0 { INK } else { SOFT })
         y += 11
     }
 
     let s = w.settlements[town]
     let g = n.domains[s.domain]
     line(mut px, 300.0, 164.0, 468.0, 164.0, DIM)
-    text(mut px, l.t(if town == here { "ESTÁS AQUÍ" } else if town == w.start { "PUEBLO INICIAL" } else if n.towns[0] == town { "CAPITAL" } else { "ASENTAMIENTO" }), x, 171, DIM)
+    text(mut px, l.t(if town == here { "ESTÁS AQUÍ" } else if town == w.start { "PUEBLO INICIAL" } else if n.towns[0] == town { "CAPITAL" } else { "ASENTAMIENTO" }), x, 171, SOFT)
     text(mut px, s.name, x, 184, RED)
     text(mut px, "${l.t(s.size.label())}: ${count(s.people, l)}", x, 196, GREY)
     let (kind, holder) = match n.regime {
@@ -348,7 +353,7 @@ fn panel(mut px: [u32], w: bnd.world.World, here: u64, nation: u64, town: u64, n
         .Ministry => ("DISTRITO", "ESCAÑO DE DISTRITO"),
     }
     text(mut px, "${l.t(kind)}: ${g.name}", x, 210, GREY)
-    text(mut px, l.t(holder), x, 223, DIM)
+    text(mut px, l.t(holder), x, 223, SOFT)
     text(mut px, g.holder, x, 234, INK)
     text(mut px, note, 468 - width(note), 12, RED)
 }
@@ -392,11 +397,39 @@ pub fn map(mut px: [u32], w: bnd.world.World, shades: [f64], cam: Camera, ways: 
     fill(mut px, 0, 246, W.to_i64(), H.to_i64(), NIGHT)
     fill(mut px, 10, 6, 20 + width("${l.t("MUNDO")} ${w.setup.seed}"), 22, NIGHT)
     text(mut px, "${l.t("MUNDO")} ${w.setup.seed}", 14, 12, INK)
-    let k = o.keys
+    let help = map_help(o, here == town)
+    text(mut px, help.0, 8, 250, GREY)
+    text(mut px, help.1, 8, 261, GREY)
+}
+
+/// The two help lines of the map.
+pub fn map_help(o: bnd.options.Options, here: bool) -> (str, str) {
+    let l = o.lang
     let name: Vec<str> = []
-    for code in k { name.push(bnd.options.key_name(code, l)) }
-    text(mut px, "${l.t("FLECHAS: GIRAR")}   ${name[5]}: ${l.t("ACERCAR")}   ${name[6]}: ${l.t("ALEJAR")}   ESC: ${l.t("MENÚ")}", 8, 250, GREY)
-    text(mut px, "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("AQUÍ")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t("ENTRAR: VISITAR")}", 8, 261, GREY)
+    for code in o.keys { name.push(bnd.options.key_name(code, l)) }
+    (
+        "${l.t("FLECHAS: GIRAR")}   ${name[5]}: ${l.t("ACERCAR")}   ${name[6]}: ${l.t("ALEJAR")}   ESC: ${l.t("MENÚ")}",
+        "${name[0]}: ${l.t("NACIÓN")}   ${name[1]}: ${l.t("LUGAR")}   ${name[2]}: ${l.t("AQUÍ")}   ${name[3]}: ${l.t("FICHA")}   ${name[4]}: ${l.t("GUARDAR")}   ${l.t(if here { "ENTRAR: VISITAR" } else { "ENTRAR: VIAJAR" })}"
+    )
+}
+
+/// Settlement drawn closest to a point of the map, if there is one within `reach` dots.
+pub fn town_at(w: bnd.world.World, cam: Camera, x: i64, y: i64, reach: f64) -> Option<u64> {
+    let l = Lens.new(cam)
+    let best = reach * reach
+    let out: Option<u64> = .None
+    for i in 0..w.settlements.len() {
+        if l.spot(w.land.dirs[w.settlements[i].cell]) is .Some(p) {
+            let (dx, dy) = (p.0 - x.to_f64(), p.1 - y.to_f64())
+            if dx * dx + dy * dy < best { best = dx * dx + dy * dy; out = .Some(i) }
+        }
+    }
+    out
+}
+
+/// The view after dragging the globe.
+pub fn Camera.dragged(c: Camera, dx: i64, dy: i64) -> Camera {
+    Camera { yaw: c.yaw + dx.to_f64() / c.radius(), pitch: std.num.clamp(c.pitch - dy.to_f64() / c.radius(), -1.5, 1.5), zoom: c.zoom }
 }
 
 /// Creation screen. `row` is the active row.
@@ -412,13 +445,15 @@ pub fn create(mut px: [u32], s: bnd.world.Setup, rules: bnd.party.Rules, row: u6
         let v = if i < 4 { "${values[i]}" } else if i == 4 { l.t(if rules.mortal { "SÍ" } else { "NO" }) } else { l.t(if rules.wait { "SE DETIENE" } else { "SIGUE" }) }
         text(mut px, l.t(names[i]), 150, y, if hot { INK } else { GREY })
         text(mut px, v, 340 - width(v), y, if hot { RED } else { INK })
+        if hot { text(mut px, "<", 332 - width(v), y, RED); text(mut px, ">", 344, y, RED) }
         if hot { disc(mut px, 140.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
     }
     if busy { text(mut px, l.t("CREANDO EL MUNDO..."), 150, 184, RED) }
     else {
         text(mut px, l.t("ENTRAR: CREAR"), 150, 184, INK)
-        text(mut px, l.t("FLECHAS: ELEGIR Y CAMBIAR"), 150, 204, DIM)
-        text(mut px, l.t("CIFRAS: ESCRIBIR SEMILLA"), 150, 216, DIM)
-        text(mut px, l.t("R: SEMILLA AL AZAR"), 150, 228, DIM)
+        text(mut px, l.t("FLECHAS: ELEGIR Y CAMBIAR"), 150, 204, SOFT)
+        text(mut px, l.t("CIFRAS: ESCRIBIR SEMILLA"), 150, 216, SOFT)
+        text(mut px, l.t("R: SEMILLA AL AZAR"), 150, 228, SOFT)
+        text(mut px, l.t("ESC: VOLVER"), 150, 240, SOFT)
     }
 }

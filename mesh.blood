@@ -19,7 +19,7 @@ fn P.len(a: P) -> f64 { std.f64.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) }
 pub fn P.depth(a: P) -> f64 { a.x + a.y + a.z * LIFT }
 
 @derive(Copy, Eq) pub enum Kind {
-    Plain, Plaster, Timber, Stone, Brick, Log, Stave, Thatch, Tile, Shingle, Turf, Tube, Mud, Wood, Lattice, Window
+    Plain, Plaster, Timber, Stone, Brick, Log, Stave, Thatch, Tile, Shingle, Turf, Tube, Mud, Wood, Door, Lattice, Window
     Cloth, Ember, Leaf, Bracket, RoundArch, PointArch, Rose, Banner, Crenel, Frond
 }
 
@@ -41,7 +41,7 @@ fn courses(u: f64, v: f64, wide: f64, high: f64, gap: f64, dark: f64, low: f64, 
     if joint(v, high, 0.055) || joint(x, wide, gap) { dark } else { low + vary * hash(cell(x / wide), row) }
 }
 
-/// Sign emblem, in coordinates from -1 to 1: 1 star, 2 sword, 3 coin, 4 jug, 5 anvil, 6 shield, 7 dawn, 8 eight-pointed star, 9 river, 10 scales.
+/// Sign emblem, in coordinates from -1 to 1: 1 star, 2 sword, 3 coin, 4 jug, 5 anvil, 6 shield, 7 dawn, 8 eight-pointed star, 9 river, 10 scales, 11 bag.
 fn emblem(mark: u64, x: f64, y: f64) -> bool {
     let ax = std.f64.abs(x)
     let ay = std.f64.abs(y)
@@ -55,6 +55,7 @@ fn emblem(mark: u64, x: f64, y: f64) -> bool {
         8 => { let (u, v) = (std.f64.abs(x + y) * 0.7071, std.f64.abs(x - y) * 0.7071); let inner = std.num.max(ax, ay) < 0.36 || std.num.max(u, v) < 0.36; (std.num.max(ax, ay) < 0.55 || std.num.max(u, v) < 0.55) && !inner },
         9 => std.f64.abs(frac(y * 1.6 + 0.16 * std.f64.sin(x * 6.0)) - 0.5) < 0.17 && ax < 0.75 && ay < 0.7,
         10 => ax < 0.09 && y > -0.7 && y < 0.65 || ax < 0.75 && y > -0.62 && y < -0.44 || ax < 0.4 && y > 0.5 && y < 0.68 || std.f64.abs(ax - 0.58) < 0.26 && y > 0.05 && y < 0.24 || std.f64.abs(ax - 0.58) < 0.05 && y > -0.5 && y < 0.1,
+        11 => { let r = std.f64.sqrt(x * x + (y + 0.18) * (y + 0.18) * 1.3); r < 0.6 || ax < 0.2 && y > 0.2 && y < 0.5 || ax < 0.42 && y > 0.5 && y < 0.72 },
         _ => y > 0.1 && y < 0.5 && ax < 0.7 || ax < 0.22 && ay < 0.5 || y < -0.3 && y > -0.6 && ax < 0.5,
     }
 }
@@ -79,14 +80,16 @@ fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
         .Stave => if joint(u, 0.3, 0.07) { 0.08 } else { 0.48 + 0.2 * hash(cell(u / 0.3), 5) },
         .Thatch => if joint(v, 0.85, 0.07) { 0.3 } else { 0.42 + 0.75 * fuzz(u * 8.0, v * 1.6, 3.0) },
         .Tile => { let row = cell(v / 0.3); let x = u + (if row % 2 == 0 { 0.0 } else { 0.16 }); let f = frac(x / 0.32) - 0.5; let e = frac(v / 0.3) + f * f * 1.2; if e > 0.95 { 0.14 } else { 0.56 + 0.24 * hash(cell(x / 0.32), row) } },
-        .Shingle => courses(u, v, 0.26, 0.28, 0.06, 0.12, 0.42, 0.26),
+        .Shingle => courses(u, v, 0.52, 0.42, 0.06, 0.12, 0.38, 0.08),
         .Turf => 0.12 + 0.75 * fuzz(u * 6.0, v * 6.0, 4.0) * (0.7 + 0.6 * fuzz(u * 1.3, v * 1.3, 9.0)),
         .Tube => { let f = frac(u / 0.32); if joint(v, 0.62, 0.05) { 0.2 } else { 0.10 + 0.72 * std.f64.sin(f * 3.14) } },
         .Mud => 0.92 + 0.3 * (fuzz(u * 1.1, v * 1.1, 5.0) - 0.5) - (if v < 0.2 { 0.2 } else { 0.0 }),
         .Wood => if u < 0.09 || u > m.w - 0.09 || v > m.h - 0.09 { 1.0 } else if joint(u, 0.24, 0.07) || std.f64.abs(v - m.h * 0.7) < 0.04 { 0.06 } else { 0.42 },
+        // A dark opening in a light frame: it must be told from the wall at a glance.
+        .Door => if u < 0.11 || u > m.w - 0.11 || v > m.h - 0.11 { return (1.0, true) } else if joint(u, 0.3, 0.05) || std.f64.abs(v - m.h * 0.45) < 0.05 && u > m.w * 0.68 { 0.30 } else { 0.04 },
         .Lattice => if u < 0.08 || u > m.w - 0.08 || v < 0.08 || v > m.h - 0.08 { 0.10 } else if joint(u, 0.19, 0.065) || joint(v, 0.16, 0.055) { 0.85 } else { 0.05 },
         .Window => if u < 0.07 || u > m.w - 0.07 || v < 0.07 || v > m.h - 0.07 { 0.85 } else if std.f64.abs(u - m.w * 0.5) < 0.04 || std.f64.abs(v - m.h * 0.5) < 0.035 { 0.7 } else { 0.03 },
-        .Cloth => if cell(u / 0.45) % 2 == 0 { 1.3 } else { 0.35 },
+        .Cloth => if cell(u / 0.45) % 2 == 0 { 0.75 } else { 0.20 },
         .Ember => return (if fuzz(u * 7.0, v * 7.0, 8.0) > 0.38 { 1.3 } else { 0.2 }, true),
         .Leaf => {
             // Leaf clusters with gaps, which break up the outline.
@@ -103,7 +106,7 @@ fn Mat.look(m: Mat, u: f64, v: f64, w: P) -> (f64, bool) {
             if v > top { return (-1.0, false) }
             if x > r - 0.10 || v > top - 0.12 { 1.15 }
             else if m.mark == 1 { 0.03 }
-            else if joint(u - r + 5.0, 0.25, 0.06) || x < 0.04 { 0.05 } else { 0.40 }
+            else if joint(u - r + 5.0, 0.25, 0.06) || x < 0.04 { 0.22 } else { 0.04 }
         },
         .Rose => {
             let x = u / m.w * 2.0 - 1.0

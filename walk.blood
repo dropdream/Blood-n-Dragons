@@ -65,18 +65,26 @@ fn App.tick(mut a: App, now: u64, right: i64, down: i64) -> bool {
             if t.stroll(now, s.x, s.y) { moved = true }
             a.town = .Some(move t)
         }
+        // The name under a still cursor changes when people or the camera move.
+        if a.over.is_some() { a.over = if a.pointed(a.mouse.0, a.mouse.1) is .Some(p) { p.2 } else { .None } }
     }
     if a.walk.on && now < a.walk.start + a.walk.len { return now != before }
     a.walk.on = false
-    if right != 0 || down != 0 { return a.stride(now, right, down) || moved }
+    if right != 0 || down != 0 { a.trek = Trek.none(); return a.stride(now, right, down) || moved }
+    if a.trek.on { return a.march(now) || moved }
     moved
 }
 
 fn App.stride(mut a: App, now: u64, right: i64, down: i64) -> bool {
-    let .Some(s) = a.save.spot else { return false }
     // From screen to terrain, depending on the side it is viewed from.
     let (sx, sy) = bnd.town.heading(right, down)
     let (dx, dy) = match a.spin { 0 => (sx, sy), 1 => (-sy, sx), 2 => (-sx, -sy), _ => (sy, -sx) }
+    a.tread(now, dx, dy)
+}
+
+/// One step in a direction of the terrain.
+fn App.tread(mut a: App, now: u64, dx: i64, dy: i64) -> bool {
+    let .Some(s) = a.save.spot else { return false }
     let face = bnd.town.facing(dx, dy)
     let next: Option<(u64, u64)> = .None
     let out = false
@@ -111,8 +119,9 @@ fn App.ahead(a: App) -> Option<Front> {
     .None
 }
 
-fn App.meet(mut a: App) {
-    let .Some(found) = a.ahead() else { return }
+fn App.meet(mut a: App) { if a.ahead() is .Some(f) { a.greet(f) } }
+
+fn App.greet(mut a: App, found: Front) {
     let .Some(s) = a.save.spot else { return }
     let .Some(hero) = a.save.hero.clone() else { return }
     let place = a.place()
@@ -217,6 +226,38 @@ fn plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, cx: i64, y
     bnd.render.disc(mut px, cx.to_f64() + sx, y0.to_f64() + sy, 0.0, 2.3, bnd.render.GREEN)
 }
 
+/// Where the player is seen, between two tiles while walking, and how much of the step is done.
+fn App.feet(a: App, s: bnd.town.Spot) -> (f64, f64, f64) {
+    if !a.walk.on { return (s.x.to_f64(), s.y.to_f64(), 1.0) }
+    let part: f64 = std.num.min((a.clock - std.num.min(a.walk.start, a.clock)).to_f64() / a.walk.len.to_f64(), 1.0)
+    (a.walk.x + (s.x.to_f64() - a.walk.x) * part, a.walk.y + (s.y.to_f64() - a.walk.y) * part, part)
+}
+
+/// Mark on the tile the player is heading for.
+fn ring(mut px: [u32], x: i64, y: i64) {
+    for j in -5i64..6 { for i in -10i64..11 {
+        let d = (if i < 0 { -i } else { i }) + (if j < 0 { -j } else { j }) * 2
+        if d == 9 || d == 10 { bnd.render.put(mut px, x + i, y + j, bnd.render.RED) } else if d == 8 || d == 11 || d == 12 { bnd.render.put(mut px, x + i, y + j, bnd.render.NIGHT) }
+    } }
+}
+
+/// The mission in progress, or how to get the first one.
+fn App.errand_line(a: App) -> str {
+    let l = a.options.lang
+    if a.mission() is .Some(m) {
+        let at = m.0.place ?? a.origin()
+        let where = if at == a.place() { l.t("SAL POR EL CAMINO") } else { "${l.t("TE ESPERA EN")} ${a.place_name(at)}" }
+        return "${l.t("MISIÓN")}: ${m.1.title.get(l)}. $where"
+    }
+    if a.record().done.len() == 0 && a.record().lost.len() == 0 { l.t("BUSCA TRABAJO EN UN GREMIO O EN EL TABLÓN") } else { "" }
+}
+
+fn App.town_help(a: App) -> str {
+    let l = a.options.lang
+    let k = a.options.keys
+    "${l.t("FLECHAS: ANDAR")}   ${bnd.options.key_name(k[8], l)}: ${l.t("PLANO")}   ${bnd.options.key_name(k[7], l)}: ${l.t("MAPA")}   ${bnd.options.key_name(k[9], l)}/${bnd.options.key_name(k[10], l)}: ${l.t("GIRAR")}   ${bnd.options.key_name(k[3], l)}: ${l.t("FICHA")}   ${bnd.options.key_name(k[4], l)}: ${l.t("GUARDAR")}"
+}
+
 fn App.show_town(a: App, mut px: [u32]) {
     let l = a.options.lang
     let .Some(s) = a.save.spot else { return }
@@ -224,9 +265,9 @@ fn App.show_town(a: App, mut px: [u32]) {
         let name = g.world.settlements[a.place()].name
         if a.mode == Mode.Plan { full_plan(mut px, t, a.spin, s, name, a.options); return }
         if a.stage is .Some(stage) && stage.ready(a.spin) {
-            let part: f64 = if a.walk.on { std.num.min((a.clock - a.walk.start).to_f64() / a.walk.len.to_f64(), 1.0) } else { 1.0 }
-            let (x, y): (f64, f64) = if a.walk.on { (a.walk.x + (s.x.to_f64() - a.walk.x) * part, a.walk.y + (s.y.to_f64() - a.walk.y) * part) } else { (s.x.to_f64(), s.y.to_f64()) }
+            let (x, y, part) = a.feet(s)
             stage.show(mut px, t, a.spin, a.clock, x, y, s.face, if a.walk.on && part > 0.15 && part < 0.85 { 1 + a.walk.foot } else { 0 })
+            if a.trek.on { let (i, j) = stage.tile(a.spin, x, y, a.trek.goal.0.to_f64(), a.trek.goal.1.to_f64()); ring(mut px, i, j) }
         } else {
             bnd.render.sky(mut px, 7)
             bnd.render.text(mut px, name, 240 - bnd.render.width(name) / 2, 120, bnd.render.INK)
@@ -243,25 +284,32 @@ fn App.show_town(a: App, mut px: [u32]) {
         let note = l.t(a.note)
         if note.len() > 0 {
             bnd.render.fill(mut px, 468 - bnd.render.width(note), 6, 476, 22, bnd.render.NIGHT)
-            bnd.render.text(mut px, note, 472 - bnd.render.width(note), 11, bnd.render.RED)
+            bnd.render.text(mut px, note, 472 - bnd.render.width(note), 11, note_hue(a.note))
         }
-        if a.ahead() is .Some(found) && !a.walk.on {
-            let what = match found { .Door(i) => bnd.talk.house_name(t.houses[i].kind, l), .Person(i) => "${l.t("HABLAR CON")} ${t.people[i].hero.name}", .Board => l.t("TABLÓN DEL PUEBLO") }
-            let tip = "${l.t("ENTRAR")}: $what"
+        // What to do next: the accepted mission or, for a newcomer, where to find the first one.
+        let errand = clip(a.errand_line(), 60)
+        if errand.len() > 0 {
+            bnd.render.fill(mut px, 4, 60, 12 + bnd.render.width(errand), 73, bnd.render.NIGHT)
+            bnd.render.text(mut px, errand, 8, 61, bnd.render.GREY)
+        }
+        // What the cursor points at, or what is in front.
+        let found: Option<Front> = if a.over.is_some() { a.over } else if a.walk.on || a.trek.on { .None } else { a.ahead() }
+        if found is .Some(f) {
+            let what = match f { .Door(i) => bnd.talk.house_name(t.houses[i].kind, l), .Person(i) => "${l.t("HABLAR CON")} ${t.people[i].hero.name}", .Board => l.t("TABLÓN DEL PUEBLO") }
+            let tip = if a.over.is_some() { what.clone() } else { "${l.t("ENTRAR")}: $what" }
             let wide = bnd.render.width(tip)
             bnd.render.fill(mut px, 232 - wide / 2, 226, 248 + wide / 2, 243, bnd.render.NIGHT)
             bnd.render.text(mut px, tip, 240 - wide / 2, 231, bnd.render.INK)
         }
         bnd.render.fill(mut px, 0, 254, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
-        let k = a.options.keys
-        bnd.render.text(mut px, "${l.t("FLECHAS: ANDAR")}   ${bnd.options.key_name(k[8], l)}: ${l.t("PLANO")}   ${bnd.options.key_name(k[7], l)}: ${l.t("MAPA")}   ${bnd.options.key_name(k[9], l)}/${bnd.options.key_name(k[10], l)}: ${l.t("GIRAR")}   ${bnd.options.key_name(k[3], l)}: ${l.t("FICHA")}   ${bnd.options.key_name(k[4], l)}: ${l.t("GUARDAR")}", 8, 259, bnd.render.GREY)
+        bnd.render.text(mut px, a.town_help(), 8, 259, bnd.render.GREY)
     }
 }
 
 fn full_plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, name: str, o: bnd.options.Options) {
     let l = o.lang
     bnd.render.fill(mut px, 0, 0, bnd.render.W.to_i64(), bnd.render.H.to_i64(), bnd.render.NIGHT)
-    bnd.render.text(mut px, l.t("PLANO DEL PUEBLO"), 14, 12, bnd.render.DIM)
+    bnd.render.text(mut px, l.t("PLANO DEL PUEBLO"), 14, 12, bnd.render.SOFT)
     bnd.render.text(mut px, name, 14, 25, bnd.render.INK)
     let k = 209.0 / t.n.to_f64()
     plan(mut px, t, spin, s, 236, 34, k)
@@ -288,6 +336,10 @@ fn full_plan(mut px: [u32], t: bnd.town.Town, spin: u64, s: bnd.town.Spot, name:
             bnd.render.text(mut px, "$n", px0 - 2, py0 - 3, tint(h.kind))
         }
     }
+    let back = l.t("ESC: VOLVER")
+    bnd.render.text(mut px, back, 240 - bnd.render.width(back) / 2, 258, bnd.render.GREY)
+    let tower = bnd.talk.house_name(.Tower, l)
+    for h in t.houses { if h.kind == bnd.arch.Kind.Tower { bnd.render.fill(mut px, 417, 26, 423, 32, tint(h.kind)); bnd.render.text(mut px, tower, 428, 25, bnd.render.INK); break } }
     bnd.render.disc(mut px, 420.0, 15.0, 0.0, 2.3, bnd.render.GREEN)
     bnd.render.text(mut px, l.t("TÚ"), 428, 12, bnd.render.INK)
 }

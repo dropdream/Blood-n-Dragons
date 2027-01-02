@@ -406,7 +406,16 @@ fn App.status(a: App, mut px: [u32]) {
     let note = l.t(a.note)
     if note.len() > 0 {
         bnd.render.fill(mut px, 236 - bnd.render.width(note) / 2, 6, 246 + bnd.render.width(note) / 2, 22, bnd.render.NIGHT)
-        bnd.render.text(mut px, note, 240 - bnd.render.width(note) / 2, 11, bnd.render.RED)
+        bnd.render.text(mut px, note, 240 - bnd.render.width(note) / 2, 11, note_hue(a.note))
+    }
+}
+
+/// Green what went well, white what only informs, red what failed or asks to confirm.
+fn note_hue(s: str) -> u32 {
+    match s {
+        "GUARDADO" | "GUARDADO EN LA BOLSA" | "HAS DESCANSADO" | "COMPRADO" | "COMPRADO Y PUESTO" | "VENDIDO" | "PUESTO" | "CAMBIADO" => bnd.render.GREEN,
+        "DE VUELTA DONDE EMPEZASTE" | "HAS HUIDO: LA MISIÓN SIGUE PENDIENTE" | "AHÍ LLEVAS LO DE TU CLASE" => bnd.render.INK,
+        _ => bnd.render.RED,
     }
 }
 
@@ -422,5 +431,5 @@ fn App.show_report(a: App, mut px: [u32]) {
     bnd.render.text(mut px, r.title, 240 - bnd.render.width(r.title) / 2, top + 14, r.color)
     for i in 0..r.lines.len() { bnd.render.text(mut px, r.lines[i].0, 240 - bnd.render.width(r.lines[i].0) / 2, top + 34 + i.to_i64() * 15, r.lines[i].1) }
     let s = l.t("ENTRAR: SEGUIR")
-    bnd.render.text(mut px, s, 240 - bnd.render.width(s) / 2, top + high - 19, bnd.render.DIM)
+    bnd.render.text(mut px, s, 240 - bnd.render.width(s) / 2, top + high - 19, bnd.render.SOFT)
 }

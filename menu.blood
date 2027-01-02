@@ -4,6 +4,7 @@ namespace bnd.menu
 const INK: u32 = bnd.render.INK
 const GREY: u32 = bnd.render.GREY
 const DIM: u32 = bnd.render.DIM
+const SOFT: u32 = bnd.render.SOFT
 const RED: u32 = bnd.render.RED
 const X: i64 = 40
 /// The same version as `package.blood` and `CAMBIOS.md`.
@@ -30,33 +31,38 @@ fn label(mut px: [u32], s: str, x: i64, y: i64, color: u32) {
     bnd.render.text(mut px, s, x, y, color)
 }
 
+/// Height of the first row and distance between rows. `logo` is the start menu.
+pub fn layout(logo: bool, n: u64) -> (i64, i64) { (if logo { 112 } else { 76 }, if n > 10 { 13 } else if n > 8 { 16 } else { 20 }) }
+
 /// List of options. With an empty `title` it shows the logo.
-pub fn show(mut px: [u32], scene: [u32], title: str, items: [Item], row: u64, note: str, help: str, l: bnd.lang.Lang) {
+pub fn show(mut px: [u32], scene: [u32], title: str, items: [Item], row: u64, note: str, tint: u32, help: str, l: bnd.lang.Lang) {
     backdrop(mut px, scene, help, l)
-    let top: i64 = if title.len() == 0 { 112 } else { 76 }
+    let (top, gap) = layout(title.len() == 0, items.len())
     if title.len() == 0 {
         bnd.logo.draw(mut px, false, 24, 18)
-        bnd.render.text(mut px, VERSION, 470 - bnd.render.width(VERSION), 256, DIM)
+        bnd.render.text(mut px, VERSION, 470 - bnd.render.width(VERSION), 256, SOFT)
     }
     else { bnd.render.text(mut px, l.t(title), X, 44, RED) }
-    let gap: i64 = if items.len() > 10 { 13 } else if items.len() > 8 { 16 } else { 20 }
     for i in 0..items.len() {
         let y = top + i.to_i64() * gap
         let hot = i == row
         let it = items[i]
-        label(mut px, l.t(it.label), X, y, if hot { RED } else if it.off { DIM } else { INK })
-        label(mut px, l.t(it.value), X + 130, y, if it.off { DIM } else { GREY })
+        label(mut px, l.t(it.label), X, y, if hot { RED } else if it.off { SOFT } else { INK })
+        label(mut px, l.t(it.value), X + 130, y, if it.off { SOFT } else { GREY })
         if hot { bnd.render.disc(mut px, 31.0, y.to_f64() + 3.0, 0.0, 2.3, RED) }
     }
-    label(mut px, l.t(note), X, 236, RED)
+    label(mut px, l.t(note), X, 236, tint)
 }
 
 /// Text rows that fit in the credits window.
 pub const ROWS: u64 = 17
 
+pub const SCROLL: str = "ARRIBA, ABAJO: MOVER   ESC: VOLVER"
+
+/// Black background: long texts are read here.
 pub fn credits(mut px: [u32], scene: [u32], lines: [bnd.credits.Line], from: u64, l: bnd.lang.Lang) {
-    backdrop(mut px, scene, "ARRIBA, ABAJO: MOVER   ESC: VOLVER", l)
-    bnd.render.fill(mut px, 24, 14, 456, 246, bnd.render.NIGHT)
+    backdrop(mut px, scene, SCROLL, l)
+    bnd.render.fill(mut px, 0, 0, 480, 250, bnd.render.NIGHT)
     for i in 0..ROWS {
         if from + i < lines.len() {
             let line = lines[from + i]

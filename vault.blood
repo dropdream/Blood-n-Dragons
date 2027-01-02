@@ -113,7 +113,7 @@ fn view(t: bnd.crypt.Crypt, spin: u64) -> View {
                 if edge {
                     c.at = p(x.to_f64(), y.to_f64(), 0.0)
                     let z = if back { LOW } else { HIGH }
-                    block(mut c, 0.0, 0.0, 0.0, 1.0, 1.0, z, mat(.Stone, 1.5), mat(.Plain, if back { 0.42 } else { 0.24 }))
+                    block(mut c, 0.0, 0.0, 0.0, 1.0, 1.0, z, mat(.Stone, 0.95), mat(.Plain, if back { 0.50 } else { 0.24 }))
                 }
             }
         }

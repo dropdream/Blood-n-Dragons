@@ -68,7 +68,8 @@ pub fn table(mut px: [u32], rolls: [bnd.duel.Roll], title: str, age: u64, l: bnd
     let rows = rolls.len().to_i64()
     let gap: i64 = if rows > 5 { 158 / rows } else { 30 }
     let high = 26 + rows * gap + 6
-    let top = std.num.max(104 - high / 2, 4)
+    // A short table stays above the heads of the fighters.
+    let top = if rows < 3 { 4 } else { std.num.max(104 - high / 2, 4) }
     let (x0, x1): (i64, i64) = (34, 446)
     bnd.talk.frame(mut px, x0, top, x1, top + high)
     // Wood grain.

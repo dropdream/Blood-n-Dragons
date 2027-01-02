@@ -1,0 +1,291 @@
+namespace bnd
+
+/// Code the window delivers. Kinds: 0 move, 1 press, 2 release, 3 right button, 4 and 5 wheel.
+fn mouse_code(kind: i32, x: i64, y: i64) -> i32 { MOUSE + kind * 262144 + (x * 512 + y).to_i32() }
+
+fn moved_to(mut a: App, x: i64, y: i64) needs { std.sys.Fs } { a.press(mouse_code(0, x, y), 7) }
+
+fn clicked(mut a: App, x: i64, y: i64) needs { std.sys.Fs } {
+    moved_to(mut a, x, y)
+    a.press(mouse_code(1, x, y), 7)
+    a.press(mouse_code(2, x, y), 7)
+}
+
+/// Clicks the middle of the place that does `h`.
+fn click_hit(mut a: App, h: Hit) needs { std.sys.Fs } {
+    let at: Option<(i64, i64)> = .None
+    for k in a.areas() { if k.hit == h { at = .Some(((k.x0 + k.x1) / 2, (k.y0 + k.y1) / 2)) } }
+    assert at.is_some()
+    if at is .Some(p) { clicked(mut a, p.0, p.1) }
+}
+
+fn has_ink(px: [u32], k: Area, color: Option<u32>) -> bool {
+    for y in std.num.max(k.y0, 0)..std.num.min(k.y1, 270) { for x in std.num.max(k.x0, 0)..std.num.min(k.x1, 480) {
+        let q = px[y.to_u64() * 480 + x.to_u64()]
+        if color is .Some(c) { if q == c { return true } } else if q != bnd.render.NIGHT { return true }
+    } }
+    false
+}
+
+/// What can be clicked is where it is drawn: every row, once marked with the mouse, is red there, and every button has letters.
+fn aligned(mut a: App) -> u64 needs { std.sys.Fs } {
+    let px = Vec.filled<u32>(480 * 270, 0u32)
+    let rows: u64 = 0
+    for k in a.areas() {
+        let row: Option<u64> = match k.hit { .Row(i) | .Pick(i, _) => .Some(i), _ => .None }
+        if row is .Some(i) {
+            let (x, y) = (k.x0 + 2, (k.y0 + k.y1) / 2)
+            if k.hit == Hit.Row(i) { moved_to(mut a, x, y) } else if a.marked() != i { a.press(mouse_code(1, x, y), 7) }
+            assert a.marked() == i
+            rows += 1
+            // Portraits take a while: in the creator, one row in four.
+            if a.mode == Mode.Build && i % 4 != 0 { continue }
+            a.show(mut px)
+            assert has_ink(px, k, .Some(bnd.render.RED))
+        }
+    }
+    a.show(mut px)
+    for k in a.areas() { if k.x1 - k.x0 < 300 { assert has_ink(px, k, .None) } }
+    rows
+}
+
+test "the mouse code goes back to its event and its point" {
+    assert decoded(mouse_code(1, 479, 269)) == (Move.Press, 479, 269)
+    assert decoded(mouse_code(5, 0, 0)) == (Move.Down, 0, 0)
+    assert decoded(mouse_code(0, 511, 511)) == (Move.Slide, -1, -1)
+}
+
+test "in the menus, rows and help are clicked where they are drawn, in both languages" {
+    provide { std.sys.MemFs } {
+        for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            let a = App.new(bnd.options.Options { lang: l, ..bnd.options.Options.standard() })
+            for m in [(Mode.Main, 5u64), (Mode.New, 3), (Mode.Options, 6), (Mode.Window, 3), (Mode.Lang, 3), (Mode.Keys, 12), (Mode.Setup, 6)] {
+                a.go(m.0, 0)
+                assert aligned(mut a) == m.1
+            }
+            a.go(.Build, 0)
+            a.game = .Some(Session.new(bnd.world.Setup { seed: 4, continents: 2, min_nations: 4, max_nations: 4 }))
+            for n in [9u64, 12, bnd.hero.TRAITS, bnd.hero.STATS] { assert aligned(mut a) == n; click_hit(mut a, .Key(13)) }
+            assert a.build.step == 4
+            let _ = aligned(mut a)
+            a.go(.Main, 0)
+        }
+    }
+}
+
+test "a whole game starts with the mouse alone" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        click_hit(mut a, .Row(0))
+        assert a.mode == Mode.New
+        click_hit(mut a, .Row(0))
+        assert a.mode == Mode.Setup
+        // The arrows beside the value.
+        click_hit(mut a, .Pick(1, 0))
+        let was = a.setup.continents
+        click_hit(mut a, .Turn(1, 37))
+        assert a.setup.continents == was - 1
+        click_hit(mut a, .Key(13))
+        a.work()
+        assert a.mode == Mode.Build
+        click_hit(mut a, .Pick(2, 0))
+        assert a.build.hero.race == bnd.hero.Race.Dwarf
+        click_hit(mut a, .Key(13))
+        click_hit(mut a, .Pick(5, 0))
+        assert a.build.hero.calling == bnd.hero.callings()[5]
+        click_hit(mut a, .Key(13))
+        click_hit(mut a, .Step(0))
+        assert a.build.step == 0
+        for _ in 0u64..4 { click_hit(mut a, .Key(13)) }
+        click_hit(mut a, .Key(9))
+        assert a.build.hero.name.len() > 0
+        click_hit(mut a, .Key(13))
+        click_hit(mut a, .Key(13))
+        assert a.mode == Mode.Town
+        // The right button goes back.
+        a.press(mouse_code(3, 200, 100), 7)
+        assert a.mode == Mode.Main
+    }
+}
+
+test "sheet, purse, equipment, encyclopedia, shop and journey are clicked where they are drawn" {
+    provide { std.sys.MemFs } {
+        for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            let a = App.new(bnd.options.Options { lang: l, ..bnd.options.Options.standard() })
+            pilgrim(mut a, 4)
+            a.go(.Card, 0)
+            let _ = aligned(mut a)
+            click_hit(mut a, .Key(78))
+            assert a.mode == Mode.Codex
+            assert aligned(mut a) == bnd.relic.COUNT
+            click_hit(mut a, .Key(39))
+            assert a.atlas.forms
+            assert aligned(mut a) == LINES
+            // The wheel reaches what does not fit, and the list stays still when clicking on it.
+            while a.marked() + 1 < bnd.item.forms().len() { a.press(mouse_code(5, 50, 100), 7) }
+            let top = a.atlas.top
+            assert top > 0 && aligned(mut a) == LINES && a.atlas.top == top
+            a.go(.Card, 0)
+            click_hit(mut a, .Key(69))
+            assert a.mode == Mode.Gear
+            assert aligned(mut a) > 4
+            a.browse(.Market, true)
+            assert aligned(mut a) > 5
+            click_hit(mut a, .Key(39))
+            assert a.counter.sell
+            a.tally(true)
+            click_hit(mut a, .Key(39))
+            assert a.counter.sell && aligned(mut a) > 0
+            a.go(.Travel, 0)
+            assert aligned(mut a) == a.exits().len()
+        }
+    }
+}
+
+test "buying needs a click to choose and another to pay" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        a.browse(.Market, false)
+        let cash = a.cash()
+        click_hit(mut a, .Pick(1, 13))
+        assert a.cash() == cash && a.counter.at == 1
+        click_hit(mut a, .Pick(1, 13))
+        assert a.cash() < cash
+    }
+}
+
+test "the globe is dragged, brought closer with the wheel, and a click chooses a town" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        a.go(.Map, 0)
+        let _ = aligned(mut a)
+        let was = a.save.camera
+        a.press(mouse_code(1, 20, 120), 7)
+        moved_to(mut a, 50, 120)
+        a.press(mouse_code(2, 50, 120), 7)
+        assert a.save.camera.yaw > was.yaw && a.mode == Mode.Map
+        a.press(mouse_code(4, 50, 120), 7)
+        assert a.save.camera.zoom == was.zoom + 1
+        // Another town in sight.
+        let goal: Option<(u64, i64, i64)> = .None
+        if a.game is .Some(g) {
+            a.save.camera = bnd.render.Camera.facing(g.world.land.dirs[g.world.settlements[g.world.nations[1].towns[0]].cell], 1)
+            for i in 0u64..144 { for j in 0u64..120 {
+                let (x, y) = (i.to_i64() * 2, j.to_i64() * 2)
+                if bnd.render.town_at(g.world, a.save.camera, x, y, 3.0) is .Some(k) { if k != a.save.town && a.touched(x, y).is_none() { goal = .Some((k, x, y)) } }
+            } }
+        }
+        let .Some(q) = goal else { assert false; return }
+        clicked(mut a, q.1, q.2)
+        assert a.save.town == q.0 && a.mode == Mode.Map
+        clicked(mut a, q.1, q.2)
+        assert a.mode == Mode.Travel
+    }
+}
+
+/// Point of the screen where the town shows something of the wanted kind.
+fn seen(a: App, kind: u64) -> Option<(i64, i64, Front)> {
+    for i in 1u64..79 { for j in 11u64..42 {
+        let (x, y) = (i.to_i64() * 6, j.to_i64() * 6)
+        if a.touched(x, y).is_some() { continue }
+        if a.pointed(x, y) is .Some(p) { if p.2 is .Some(f) { if (match f { .Person(_) => 0u64, .Door(_) => 1, .Board => 2 }) == kind { return .Some((x, y, f)) } } }
+    } }
+    .None
+}
+
+fn marched(mut a: App) { for _ in 0u64..900 { a.clock += 40; let now = a.clock; if a.trek.on || a.walk.on { let _ = a.tick(now, 0, 0) } } }
+
+/// Clicks a door and a neighbour with the town seen from one side.
+fn strolled(spin: u64) needs { std.sys.Fs } {
+    let a = App.new(bnd.options.load())
+    pilgrim(mut a, 4)
+    a.spin = spin
+    a.task = .Arrive
+    a.work()
+    // What is under each tile of the ground is that tile.
+    if a.stage is .Some(stage) && a.save.spot is .Some(s) {
+        let (x, y) = (s.x.to_f64(), s.y.to_f64())
+        let plain: u64 = 0
+        for ty in 0u64..stage.n { for tx in 0u64..stage.n {
+            let (i, j) = stage.tile(spin, x, y, tx.to_f64(), ty.to_f64())
+            let (gx, gy, high) = stage.under(spin, x, y, i, j)
+            // Behind a wall or a tree, what is seen is the wall or the tree.
+            if high < 0.01 { assert gx.to_u64() == tx && gy.to_u64() == ty; plain += 1 }
+        } }
+        assert plain > stage.n * stage.n / 4
+    }
+    let _ = aligned(mut a)
+    for kind in [1u64, 0] {
+        let .Some(q) = seen(a, kind) else { continue }
+        moved_to(mut a, q.0, q.1)
+        assert a.over == Option.Some(q.2) && a.hand
+        clicked(mut a, q.0, q.1)
+        assert a.trek.on
+        marched(mut a)
+        assert a.talk.is_some()
+        if q.2 is .Door(i) && a.talk is .Some(t) && a.town is .Some(w) { assert t.kind == w.houses[i].kind }
+        let _ = aligned(mut a)
+        while a.talk.is_some() { a.press(27, 7) }
+    }
+    // A key stops the walk.
+    a.trek = Trek { on: true, ..Trek.none() }
+    a.press(a.options.keys[9].to_i32(), 7)
+    assert !a.trek.on
+}
+
+test "in the town a click walks there, talks or goes in, seen from the front" { provide { std.sys.MemFs } { strolled(0) } }
+
+test "in the town a click walks there, talks or goes in, seen from the left" { provide { std.sys.MemFs } { strolled(1) } }
+
+test "in the town a click walks there, talks or goes in, seen from the back" { provide { std.sys.MemFs } { strolled(2) } }
+
+test "in the town a click walks there, talks or goes in, seen from the right" { provide { std.sys.MemFs } { strolled(3) } }
+
+test "options of a crypt and orders of a fight are clicked where they are drawn" {
+    provide { std.sys.MemFs } {
+        for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
+            let a = App.new(bnd.options.Options { lang: l, ..bnd.options.Options.standard() })
+            delved(mut a, 1)
+            until_asked(mut a)
+            a.task = .Arrive
+            a.work()
+            assert aligned(mut a) == a.scene_now[0].deeds.len()
+            a.scene_now[0].row = 0
+            a.scene_now[0].deeds[0].stat = 0
+            a.scene_now[0].ways = [Way { who: 0, help: false }]
+            assert aligned(mut a) == 1
+            click_hit(mut a, .Key(27))
+            assert a.scene_now[0].ways.len() == 0
+            clash_with(mut a, 0)
+            let side = a.clash[0].duel.heroes
+            for _ in 0..a.clash[0].duel.all.len() { a.clash[0].poses.push([]) }
+            a.clash[0].duel.all[0].bar = bnd.duel.FULL
+            a.clash[0].tick(a.clock + 20, true)
+            assert aligned(mut a) >= 4
+            click_hit(mut a, .Row(0))
+            if a.clash[0].aim.is_some() {
+                let last = a.clash[0].duel.all.len() - 1
+                click_hit(mut a, .Foe(last))
+                assert last >= side && a.clash[0].target == last
+            }
+            assert a.clash[0].who.is_none() && a.clash[0].duel.log.len() > 0
+        }
+    }
+}
+
+test "the window sizes end where the screen does" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        a.limit = 5
+        a.options.scale = 9
+        a.go(.Window, 0)
+        assert a.items().1[0].value == "2400 x 1350"
+        a.press(13, 7)
+        assert a.options.scale == 1 && a.resize
+        a.press(37, 7)
+        assert a.options.scale == 5
+        assert bnd.options.load().scale == 5 && !bnd.options.fresh()
+    }
+}

@@ -28,6 +28,14 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - Diez misiones nuevas, cinco encuentros de viaje y tres monstruos de alto rango: la Matriarca, el Rey Necrófago y el Campeón.
 - Enciclopedia, desde la ficha con N: lo desconocido se ve como silueta, y guarda las pistas, el mejor objeto de cada tipo y lo que falta por descubrir.
 - Los archivos de `aventuras/` pueden dar rumores, textos antiguos y objetos únicos.
+- Ratón en todo el juego: se elige con un clic, las ayudas del pie de pantalla son botones, la rueda recorre las listas y el botón derecho vuelve. En el pueblo, un clic lleva hasta una persona o una puerta; en el mapa, el planeta se arrastra.
+- En tiendas, equipo y partidas guardadas el primer clic solo señala; el segundo compra, pone o abre.
+- La ventana ofrece todos los tamaños que caben en la pantalla, también por encima de 1920 x 1080. La primera vez se abre a un tamaño acorde con el monitor.
+- Cerrar la ventana sin haber guardado avisa antes, y el menú permite guardar.
+- El pueblo indica dónde buscar trabajo o adónde ir con la misión aceptada.
+- En combate se ven la vida y el tiempo de los enemigos, y los repetidos llevan número.
+- Pueblos y cripta más legibles: suelo oscuro, figuras con halo, puertas y carteles visibles y tejados más discretos.
+- Textos secundarios con más contraste, y avisos en verde, blanco o rojo según lo que digan.
 
 ## v0.2.0-pre-alpha (1 de enero de 2027)
 

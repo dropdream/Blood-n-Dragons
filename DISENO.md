@@ -24,6 +24,7 @@ La referencia no es exactamente 16-bit: es **tramado (dithering) casi monocromo*
 - Fondo casi negro, luz representada por densidad de puntos y grises solo para la interfaz.
 - Tipografía monoespaciada y etiquetas unidas con líneas finas, como en la referencia.
 - Render a baja resolución interna, escalado en múltiplos enteros para que el punto quede nítido.
+- **[Pedido] Hecho:** la ventana admite cualquier múltiplo de 480 x 270 que quepa en la pantalla: hasta 2400 x 1350 en un monitor de 2560 x 1600, y 3840 x 2160 a pantalla completa en uno 4K. La imagen interna no cambia, así que se ve más grande, no con más detalle.
 - El mapa del mundo se muestra como un planeta tramado, con naciones y mazmorras señaladas.
 
 **[Pedido]** Colores con significado fijo, sobre una base de grises y con uno o dos acentos por pantalla:
@@ -502,6 +503,43 @@ El tablón y el mesón del pueblo inicial ya dan misiones. Faltan las ventas, la
 - **Opciones:** ventana, sonido, idioma (español e inglés) y teclas. El sonido todavía no tiene ajustes, porque el juego no suena.
 - **Créditos** y **Salir**.
 
+### Ratón [Pedido]
+
+**Hecho.** Todo lo que hace una tecla se puede hacer también con el ratón, y los dos se pueden mezclar:
+
+- **Menús, opciones del narrador y órdenes de combate:** pasar por encima marca y un clic acepta. En combate se pulsa también al enemigo.
+- **Tiendas, equipo, tablón, viajes y partidas guardadas:** un clic marca y otro sobre lo mismo acepta, para no comprar sin querer.
+- **Ayudas del pie, pestañas, miniatura y retrato:** son botones. Los valores que se cambian llevan una flecha a cada lado.
+- **Narración y dados:** un clic en cualquier parte sigue.
+- **Pueblo:** el personaje va andando a donde se pulsa; si es una persona, le habla, y si es un edificio, entra. El nombre de lo señalado se ve abajo.
+- **Mapa:** se arrastra para girar, la rueda acerca y un clic elige un asentamiento.
+- **Rueda y botón derecho:** recorrer la lista y volver.
+
+### Críticas independientes [Pedido]
+
+El 1 de enero de 2027, dos agentes independientes criticaron las 35 pantallas: uno, la interfaz; otro, la imagen tramada.
+
+**Interfaz, ya corregido:**
+
+- Cerrar la ventana con cambios sin guardar avisa antes, en cualquier pantalla, y el menú tiene «Guardar».
+- El pueblo dice qué hacer: buscar trabajo o, con una misión aceptada, adónde ir.
+- En combate se ven la vida y el tiempo de cada enemigo, y los que se llaman igual llevan número.
+- El texto secundario tiene más contraste. Los avisos buenos van en verde, los informativos en blanco y solo los fallos en rojo.
+- La cripta y las misiones anuncian la ficha, el guardado y el menú. El plano explica las torres, y el mapa distingue visitar de viajar.
+- «Nueva partida» propone cada vez una semilla distinta.
+
+**Imagen, ya corregido:**
+
+- El suelo de los pueblos es oscuro y tranquilo, y las figuras llevan un halo negro: dos puntos los vecinos y tres el jugador.
+- Lo que tapa un edificio no se dibuja; del jugador queda el contorno.
+- Las puertas son negras con marco claro, la tienda tiene cartel propio y los carteles de oficio son mayores.
+- Tejas de pizarra, toldos y azoteas son más discretos.
+- En la cripta, las paredes se separan del suelo y la rata se reconoce. La mesa de dados corta ya no tapa a los combatientes, y los nombres del mapa van encima de los puntos.
+
+**Regla para dibujar:** primero las personas, después puertas y carteles, luego los muros y al final el suelo.
+
+**Por hacer [Propuesta]:** guardado automático; pausa, velocidad del texto y espera de los dados en Opciones; «Empezar» rápido y «Personalizar» aparte al crear el mundo; recomprar lo recién vendido y confirmar las ventas valiosas; pausa en combate; restablecer teclas; separar lo puesto de la mochila; carteles de templo y consejo; menos rojo en la ropa de los vecinos; dibujar lo que cuenta cada encuentro, y una prueba con personas que no conozcan el juego.
+
 ### Versiones
 
 **[Pedido]** El juego está en **pre-alpha**. Cada entrega se etiqueta `v0.N.0-pre-alpha`, se anota en `CAMBIOS.md` y se publica en GitHub como versión preliminar con el ejecutable de Windows. Los arreglos suben la última cifra.
@@ -525,8 +563,8 @@ Según [su repositorio](https://github.com/anomalyco/blood), Blood compila a có
 
 - Simulación, sin gráficos: `sim`, `world`, `terrain`, `hero`, `town` (trazado del pueblo), `crowd` (gente que pasea), `crypt` (trazado de la cripta), `tale` (narrador: escenas, opciones y consecuencias), `duel` (combate) y `party` (vida, experiencia y bolsa).
 - Dibujo: `render` (planeta e interfaz), `mesh` y `arch` (edificios), `stage` (pueblo), `vault` (cripta), `sculpt` y `portrait` (personajes), `beast` (monstruos y figuras de combate), `battle` (escena del menú) y `logo`.
-- Pantallas: `app`, `menu`, `walk` (pueblo), `talk` (conversaciones), `delve` y `scene` (cripta y escena en curso), `arena` (combate) y `dice` (mesa de dados).
-- `platform`: ventana, teclado y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
+- Pantallas: `app`, `menu`, `walk` (pueblo), `talk` (conversaciones), `delve` y `scene` (cripta y escena en curso), `arena` (combate), `dice` (mesa de dados) y `mouse` (ratón: cada pantalla declara qué zonas se pueden pulsar).
+- `platform`: ventana, teclado, ratón y sonido mediante C propio; raylib o SDL si el sonido o los mandos lo piden.
 - `net`: más adelante.
 
 **Prueba de viabilidad: superada el 1 de enero de 2027** con Blood 0.0.30 en Windows 11. Abre una ventana, dibuja el planeta tramado a partir de una semilla, lee el teclado, guarda y recupera la partida. La ventana usa un archivo propio en C (`platform/window_win.c`), sin raylib. Faltan por probar sonido y red.
@@ -594,6 +632,8 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Código y versiones | Código en inglés, juego y README en español e inglés. Licencia MIT, releases en GitHub y todavía en pre-alpha |
 
 ### Pendiente
+
+Las mejoras de interfaz e imagen que quedan de las críticas están en la sección 8.
 
 Orden **[Propuesta]**; puedes cambiarlo:
 

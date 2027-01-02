@@ -142,6 +142,10 @@ fn App.coins_key(mut a: App, key: i32) {
     }
 }
 
+fn App.coins_help(a: App) -> str {
+    if !a.counter.desk { "FLECHAS: ELEGIR   ESC: VOLVER" } else if a.counter.sell { "LADOS: ENTREGAR   ENTRAR: COMPRAR CON 1 ORO   ESC: SALIR" } else { "LADOS: COMPRAR   ENTRAR: CAMBIARLO TODO   ESC: SALIR" }
+}
+
 fn App.show_coins(a: App, mut px: [u32]) {
     let l = a.options.lang
     let desk = a.counter.desk
@@ -152,19 +156,19 @@ fn App.show_coins(a: App, mut px: [u32]) {
     bnd.render.text(mut px, title, 16, 14, ink)
     if desk {
         let x = 34 + bnd.render.width(title)
-        bnd.render.text(mut px, l.t("ENTREGAR EXTRANJERAS"), x, 14, if a.counter.sell { dim } else { red })
-        bnd.render.text(mut px, l.t("COMPRARLAS"), x + bnd.render.width(l.t("ENTREGAR EXTRANJERAS")) + 14, 14, if a.counter.sell { red } else { dim })
+        bnd.render.text(mut px, l.t("ENTREGAR EXTRANJERAS"), x, 14, if a.counter.sell { bnd.render.SOFT } else { red })
+        bnd.render.text(mut px, l.t("COMPRARLAS"), x + bnd.render.width(l.t("ENTREGAR EXTRANJERAS")) + 14, 14, if a.counter.sell { red } else { bnd.render.SOFT })
     }
     bnd.coin.draw(mut px, a.cash(), 464, 14, false)
     bnd.render.line(mut px, 14.0, 26.0, 466.0, 26.0, dim)
-    bnd.render.text(mut px, l.t("MONEDA"), 18, 34, dim)
-    bnd.render.text(mut px, l.t("RELACIÓN"), 212, 34, dim)
-    bnd.render.text(mut px, l.t("CAMBIO"), 276, 34, dim)
-    bnd.render.text(mut px, l.t("EN TIENDAS"), 322, 34, dim)
+    bnd.render.text(mut px, l.t("MONEDA"), 18, 34, bnd.render.SOFT)
+    bnd.render.text(mut px, l.t("RELACIÓN"), 212, 34, bnd.render.SOFT)
+    bnd.render.text(mut px, l.t("CAMBIO"), 276, 34, bnd.render.SOFT)
+    bnd.render.text(mut px, l.t("EN TIENDAS"), 322, 34, bnd.render.SOFT)
     let have = l.t("TIENES")
-    bnd.render.text(mut px, have, 464 - bnd.render.width(have), 34, dim)
+    bnd.render.text(mut px, have, 464 - bnd.render.width(have), 34, bnd.render.SOFT)
     let list = a.coins()
-    let top = if a.counter.at >= ROWS { a.counter.at + 1 - ROWS } else { 0 }
+    let top = rolled(a.counter.top, a.counter.at, ROWS)
     for k in top..std.num.min(list.len(), top + ROWS) {
         let y = 48 + (k - top).to_i64() * 11
         let hot = k == a.counter.at
@@ -198,5 +202,5 @@ fn App.show_coins(a: App, mut px: [u32]) {
     }
     bnd.render.text(mut px, l.t(a.note), 18, 228, if a.note == "CAMBIADO" { bnd.render.GREEN } else { red })
     bnd.coin.key(mut px, 18, 241, l)
-    bnd.render.text(mut px, l.t(if !desk { "FLECHAS: ELEGIR   ESC: VOLVER" } else if a.counter.sell { "LADOS: ENTREGAR   ENTRAR: COMPRAR CON 1 ORO   ESC: SALIR" } else { "LADOS: COMPRAR   ENTRAR: CAMBIARLO TODO   ESC: SALIR" }), 18, 254, grey)
+    bnd.render.text(mut px, l.t(a.coins_help()), 18, 254, grey)
 }

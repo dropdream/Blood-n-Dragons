@@ -6,6 +6,8 @@ extern service Window {
     fn mode(scale: i32, full: i32) = "bnd_mode"
     fn present(px: [u32]) = "bnd_present"
     fn poll() -> i32 = "bnd_poll"
+    fn limit(w: i32, h: i32) -> i32 = "bnd_limit"
+    fn hand(on: i32) = "bnd_hand"
     fn held(key: i32) -> i32 = "bnd_held"
     fn sleep(ms: i32) = "bnd_sleep"
 }

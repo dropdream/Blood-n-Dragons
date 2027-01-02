@@ -296,6 +296,8 @@ fn frame_of(w: bnd.world.World, here: u64, to: u64) -> bnd.render.Camera {
     bnd.render.Camera.facing(mid, if gap < 0.42 { 2 } else if gap < 0.9 { 1 } else { 0 })
 }
 
+const TRAVEL_HELP: str = "FLECHAS: DESTINO   LADOS: COMPAÑÍA   ENTRAR: PARTIR   ESC: VOLVER"
+
 fn App.show_travel(a: App, mut px: [u32]) {
     let l = a.options.lang
     let (ink, grey, dim, red) = (bnd.render.INK, bnd.render.GREY, bnd.render.DIM, bnd.render.RED)
@@ -310,7 +312,7 @@ fn App.show_travel(a: App, mut px: [u32]) {
     bnd.render.fill(mut px, 288, 0, 480, 270, bnd.render.NIGHT)
     for y in 0i64..246 { if y % 3 == 0 { bnd.render.put(mut px, 291, y, dim) } }
     let x: i64 = 300
-    bnd.render.text(mut px, "${l.t("VIAJAR DESDE")} ${a.place_name(here)}", x, 12, dim)
+    bnd.render.text(mut px, "${l.t("VIAJAR DESDE")} ${a.place_name(here)}", x, 12, bnd.render.SOFT)
     for i in 0..list.len() {
         let way = g.ways[list[i].0]
         let y = 30 + i.to_i64() * 13
@@ -338,9 +340,9 @@ fn App.show_travel(a: App, mut px: [u32]) {
         if coin != a.mint() { bnd.render.text(mut px, l.t("OTRA MONEDA"), x, y + 48, bnd.render.GOLD); bnd.coin.draw(mut px, a.held(coin), 468, y + 48, a.held(coin) == 0) }
         bnd.render.text(mut px, l.t(if way.sea { "EN BARCO. PASAJE" } else { "A PIE, POR EL CAMINO" }), x, y + 60, if way.sea { bnd.render.BLUE } else { grey })
         if way.sea { bnd.coin.draw(mut px, a.fare(way, a.pair), 468, y + 60, false) }
-        bnd.render.text(mut px, if a.roam().seen.contains(to) { l.t("YA LO CONOCES") } else { l.t("NUNCA HAS ESTADO ALLÍ") }, x, y + 72, dim)
+        bnd.render.text(mut px, if a.roam().seen.contains(to) { l.t("YA LO CONOCES") } else { l.t("NUNCA HAS ESTADO ALLÍ") }, x, y + 72, bnd.render.SOFT)
         if a.ally() is .Some(m) { bnd.render.text(mut px, "${l.t(if a.pair { "VIENE" } else { "SE QUEDA" })}: ${m.hero.name}", x, y + 88, if a.pair { bnd.render.GREEN } else { grey }) }
-        else if !a.delve().gone { bnd.render.text(mut px, clip("${l.t("TE ESPERAN EN")} ${a.place_name(a.roam().pal)}", 28), x, y + 88, dim) }
+        else if !a.delve().gone { bnd.render.text(mut px, clip("${l.t("TE ESPERAN EN")} ${a.place_name(a.roam().pal)}", 28), x, y + 88, bnd.render.SOFT) }
     }
     if a.goal is .Some(far) {
         let days: u64 = 0
@@ -353,5 +355,5 @@ fn App.show_travel(a: App, mut px: [u32]) {
     }
     bnd.render.fill(mut px, 0, 246, 480, 270, bnd.render.NIGHT)
     bnd.render.text(mut px, l.t(a.note), x, 234, red)
-    bnd.render.text(mut px, l.t("FLECHAS: DESTINO   LADOS: COMPAÑÍA   ENTRAR: PARTIR   ESC: VOLVER"), 8, 255, grey)
+    bnd.render.text(mut px, l.t(TRAVEL_HELP), 8, 255, grey)
 }

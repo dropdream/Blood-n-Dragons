@@ -238,7 +238,7 @@ pub fn stamp(s: bnd.sculpt.Sculpt, w: u64, h: u64, zoom: f64, foot: u64) -> Vec<
             // The robes of someone kneeling do not go below the ground.
             if y > h - foot + 5 { continue }
             if b.owner[i] < full {
-                let t = 0.14 + b.tone[i] * 1.3
+                let t = if zoom < 0.5 { 0.30 + b.tone[i] * 1.5 } else { 0.18 + b.tone[i] * 1.3 }
                 let line = b.line(s, i, jump, s.pieces[b.owner[i]].stuff.grain == bnd.sculpt.Grain.Face)
                 if zoom < 0.5 { if line && b.tone[i] < 0.5 { t = 0.0 } } else if line { t = 0.0 }
                 let level = bnd.render.BAYER[(y % 4) * 4 + x % 4].to_f64()
@@ -251,7 +251,7 @@ pub fn stamp(s: bnd.sculpt.Sculpt, w: u64, h: u64, zoom: f64, foot: u64) -> Vec<
 
 /// Figure of a monster in the crypt, the same size as those in the town.
 pub fn small(b: bnd.crypt.Beast, turn: f64) -> Vec<u32> {
-    stamp(sculpt(b, turn, false), SW, SH, if b == bnd.crypt.Beast.Digger { 0.34 } else { 0.27 }, 4)
+    stamp(sculpt(b, turn, false), SW, SH, if b == bnd.crypt.Beast.Digger { 0.34 } else if b == bnd.crypt.Beast.Rat { 0.36 } else { 0.27 }, 4)
 }
 
 pub const SW: u64 = 64

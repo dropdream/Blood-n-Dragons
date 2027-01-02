@@ -64,6 +64,7 @@ Existe:
 - Peniques, bronces, platas y oros con el nombre de cada nación, o de la liga que comparte moneda. Una casa de cambios las convierte según la relación política entre naciones.
 - Viajes por caminos y en barco a cualquier asentamiento del mundo, con treinta y cinco encuentros contados por el narrador y fronteras que cobran según la política. Cada lugar, de la aldea a la metrópolis, tiene su tamaño, su arquitectura, sus tiendas, sus misiones y su moneda.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
+- Se juega con teclado, con ratón o con los dos, y la ventana crece hasta lo que permita la pantalla.
 
 Todavía **no** hay aventuras largas, sonido ni multijugador.
 

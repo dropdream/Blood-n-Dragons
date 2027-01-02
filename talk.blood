@@ -386,13 +386,13 @@ pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
     if t.board {
         frame(mut px, 40, 30, 440, 238)
         bnd.render.text(mut px, topic_name(if t.special { .Desk } else { .Board }, .Inn, l), 58, 46, bnd.render.INK)
-        bnd.render.text(mut px, t.title, 58, 60, bnd.render.DIM)
+        bnd.render.text(mut px, t.title, 58, 60, bnd.render.SOFT)
         let list = t.listed()
         for i in 0..list.len() {
             let m = list[i]
             let y = 82 + i.to_i64() * 14
             bnd.render.text(mut px, m.title, 72, y, if i == t.at { bnd.render.RED } else { bnd.render.INK })
-            bnd.render.text(mut px, m.group, 304, y, bnd.render.DIM)
+            bnd.render.text(mut px, m.group, 304, y, bnd.render.SOFT)
             bnd.coin.draw(mut px, m.pay * bnd.coin.SILVER, 424, y, false)
             if i == t.at { bnd.render.disc(mut px, 63.0, y.to_f64() + 3.0, 0.0, 2.3, bnd.render.RED) }
         }
@@ -403,13 +403,13 @@ pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
         }
         if t.sure { bnd.render.text(mut px, pick(l, "SI LA ACEPTAS, DEJAS LA QUE TIENES. ENTRAR OTRA VEZ", "ACCEPTING IT DROPS YOUR CURRENT ONE. ENTER AGAIN"), 58, 196, bnd.render.RED) }
         else if t.current.len() > 0 { bnd.render.text(mut px, "${pick(l, "TU MISIÓN", "YOUR MISSION")}: ${t.current}", 58, 196, bnd.render.GREEN) }
-        bnd.render.text(mut px, pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: CERRAR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: CLOSE"), 58, 216, bnd.render.GREY)
+        bnd.render.text(mut px, t.hint(l), 58, 216, bnd.render.GREY)
         return
     }
     frame(mut px, 0, TOP, w, bnd.render.H.to_i64())
     if t.face.len() == FW * FH { for y in 0..FH { for x in 0..FW { px[(y + 150) * bnd.render.W + x + 10] = t.face[y * FW + x] } } }
     bnd.render.text(mut px, t.title, 128, TOP + 14, bnd.render.INK)
-    bnd.render.text(mut px, t.who, 128, TOP + 26, bnd.render.DIM)
+    bnd.render.text(mut px, t.who, 128, TOP + 26, bnd.render.SOFT)
     let y = TOP + 44
     let rows = wrap(t.pages[t.page], 55)
     for i in 0..rows.len() { bnd.render.text(mut px, rows[i], 128, y + i.to_i64() * 12, bnd.render.INK) }
@@ -424,6 +424,13 @@ pub fn Talk.show(t: Talk, mut px: [u32], l: bnd.lang.Lang) {
             if hot { bnd.render.disc(mut px, 333.0, ty.to_f64() + 3.0, 0.0, 2.3, bnd.render.RED) }
         }
     }
-    let hint = if !last { pick(l, "ENTRAR: SEGUIR", "ENTER: NEXT") } else if t.topics.len() > 0 { pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: SALIR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: LEAVE") } else { pick(l, "ENTRAR: DESPEDIRSE", "ENTER: SAY GOODBYE") }
-    bnd.render.text(mut px, hint, 128, 253, bnd.render.DIM)
+    let hint = t.hint(l)
+    bnd.render.text(mut px, hint, 128, 253, bnd.render.SOFT)
+}
+
+/// Help line: on the board, the one of the board.
+pub fn Talk.hint(t: Talk, l: bnd.lang.Lang) -> str {
+    if t.board { return pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: CERRAR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: CLOSE") }
+    let last = t.page + 1 >= t.pages.len()
+    if !last { pick(l, "ENTRAR: SEGUIR", "ENTER: NEXT") } else if t.topics.len() > 0 { pick(l, "FLECHAS: ELEGIR   ENTRAR: ACEPTAR   ESC: SALIR", "ARROWS: CHOOSE   ENTER: ACCEPT   ESC: LEAVE") } else { pick(l, "ENTRAR: DESPEDIRSE", "ENTER: SAY GOODBYE") }
 }

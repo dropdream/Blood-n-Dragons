@@ -1,0 +1,469 @@
+/// The mouse. Each screen says which places can be clicked, and every one of them ends in something a key also does.
+namespace bnd
+
+/// From this code up, what `Window.poll` delivers is the mouse.
+const MOUSE: i32 = 0x1000000
+
+@derive(Copy, Eq, Show) enum Move { Slide, Press, Release, Right, Up, Down }
+
+/// Event and point of the picture. Out of it, -1.
+fn decoded(code: i32) -> (Move, i64, i64) {
+    let n = code.to_i64() - MOUSE.to_i64()
+    let (x, y) = ((n >> 9) & 511, n & 511)
+    let what: Move = match n >> 18 { 0 => .Slide, 1 => .Press, 2 => .Release, 3 => .Right, 4 => .Up, _ => .Down }
+    (what, if x == 511 { -1 } else { x }, if y == 511 { -1 } else { y })
+}
+
+/// What a click does.
+@derive(Copy, Eq, Show) enum Hit {
+    /// Row that is marked by passing over it and accepted with the click.
+    Row(u64)
+    /// Row marked with a click; another click on it sends the key, if it is not zero. For lists where something else acts on the marked row.
+    Pick(u64, i32)
+    Key(i32)
+    /// Marks the row and sends the key.
+    Turn(u64, i32)
+    /// Step of the creator already done.
+    Step(u64)
+    Foe(u64)
+}
+
+@derive(Copy) struct Area { x0: i64, y0: i64, x1: i64, y1: i64, hit: Hit }
+
+fn area(x0: i64, y0: i64, x1: i64, y1: i64, hit: Hit) -> Area { Area { x0, y0, x1, y1, hit } }
+
+/// The globe follows the cursor while the button is down. `Held` has not moved yet: it may be just a click.
+@derive(Copy, Eq) enum Grab { None, Held, Moved }
+
+/// Walk ordered with a click: tiles left, where it ends and what to do there.
+struct Trek { on: bool, steps: Vec<(u64, u64)>, goal: (u64, u64), front: Option<Front>, leave: bool, tries: u64 }
+
+fn Trek.none() -> Trek { Trek { on: false, steps: [], goal: (0, 0), front: .None, leave: false, tries: 0 } }
+
+/// Key named at the start of a help text such as "ESC: VOLVER". Arrows have no single key.
+fn key_of(s: str, l: bnd.lang.Lang) -> Option<i32> {
+    let name = s.split(":")[0]
+    let out: Option<i32> = match name {
+        "ENTRAR" | "ENTER" => .Some(13), "ESC" | "ENTRAR O ESC" | "ENTER OR ESC" => .Some(27), "SUPR" | "DEL" => .Some(46), "LADOS" | "SIDES" => .Some(39), _ => .None
+    }
+    if out.is_some() { return out }
+    // With two keys, the first one.
+    let first = name.split("/")[0]
+    for k in 9u64..124 { if bnd.options.usable(k) && bnd.options.key_name(k, l) == first { return .Some(k.to_i32()) } }
+    .None
+}
+
+/// Each part of a help line, drawn at `x0`, `y`, is a button.
+fn hints(mut out: Vec<Area>, s: str, x0: i64, y: i64, l: bnd.lang.Lang) {
+    let x = x0
+    for part in s.split("   ") {
+        let w = bnd.render.width(part)
+        if key_of(part, l) is .Some(k) { out.push(area(x - 3, y - 3, x + w + 2, y + 10, .Key(k))) }
+        x += w + 18
+    }
+}
+
+/// Places of the open screen that can be clicked. The last ones are on top.
+fn App.areas(a: App) -> Vec<Area> {
+    let l = a.options.lang
+    let o: Vec<Area> = []
+    let all = area(0, 0, 480, 270, .Key(13))
+    if a.task != Task.None { return o }
+    match a.mode {
+        .Splash | .Report => o.push(all),
+        .Plan => o.push(area(0, 0, 480, 270, .Key(27))),
+        .Credits | .Tales => hints(mut o, l.t(bnd.menu.SCROLL), 14, 256, l),
+        .Setup => {
+            for i in 0u64..6 {
+                let y = 66 + i.to_i64() * 18
+                o.push(area(132, y - 5, 356, y + 12, .Pick(i, 0)))
+                if i == a.row {
+                    o.push(area(200, y - 5, 340, y + 12, .Turn(i, 39)))
+                    o.push(area(200, y - 5, 340 - a.setup_wide(i), y + 12, .Turn(i, 37)))
+                    o.push(area(340, y - 5, 356, y + 12, .Turn(i, 39)))
+                }
+            }
+            hints(mut o, l.t("ENTRAR: CREAR"), 150, 184, l)
+            hints(mut o, l.t("R: SEMILLA AL AZAR"), 150, 228, l)
+            hints(mut o, l.t("ESC: VOLVER"), 150, 240, l)
+        },
+        .Build => a.build_areas(mut o),
+        .Map => {
+            let help = bnd.render.map_help(a.options, a.place() == a.save.town)
+            hints(mut o, help.0, 8, 250, l)
+            hints(mut o, help.1, 8, 261, l)
+        },
+        .Town => if a.talk is .Some(t) { talk_areas(mut o, t, l) } else {
+            o.push(area(4, 4, 88, 60, .Key(a.options.keys[8].to_i32())))
+            o.push(area(0, 254, 480, 270, .Key(0)))
+            hints(mut o, a.town_help(), 8, 259, l)
+        },
+        .Card => {
+            o.push(area(340, 36, 475, 253, .Key(90)))
+            hints(mut o, l.t(bnd.sheet.help(5, false, false)), 14, 256, l)
+            hints(mut o, "E: ${l.t("EQUIPO")}", 170, 256, l)
+            hints(mut o, "M: ${l.t("MONEDAS")}", 236, 256, l)
+            hints(mut o, "N: ${l.t("ENCICLOPEDIA")}", 306, 256, l)
+        },
+        .Travel => {
+            for i in 0..a.exits().len() { let y = 30 + i.to_i64() * 13; o.push(area(294, y - 3, 476, y + 10, .Pick(i, 13))) }
+            hints(mut o, l.t(TRAVEL_HELP), 8, 255, l)
+        },
+        .Crypt | .Quest => a.scene_areas(mut o),
+        .Duel => if a.clash.len() > 0 { duel_areas(mut o, a.clash[0], l) },
+        .Gear | .Market => {
+            let n = a.wares().len()
+            for k in a.counter.top..std.num.min(n, a.counter.top + SHOWN) { let y = 34 + (k - a.counter.top).to_i64() * 12; o.push(area(6, y - 2, 312, y + 10, .Pick(k, 13))) }
+            if a.mode == Mode.Market { tabs(mut o, bnd.talk.house_name(if a.counter.smith { .Smith } else { .Shop }, l), l.t("COMPRAR"), l.t("VENDER"), a.counter.sell) }
+            hints(mut o, l.t(a.counter_help()), 18, 254, l)
+        },
+        .Coins => {
+            let n = a.coins().len()
+            for k in a.counter.top..std.num.min(n, a.counter.top + ROWS) { let y = 48 + (k - a.counter.top).to_i64() * 11; o.push(area(6, y - 2, 470, y + 9, .Pick(k, if a.counter.desk { 13 } else { 0 }))) }
+            if a.counter.desk { tabs(mut o, bnd.talk.house_name(.Exchange, l), l.t("ENTREGAR EXTRANJERAS"), l.t("COMPRARLAS"), a.counter.sell) }
+            hints(mut o, l.t(a.coins_help()), 18, 254, l)
+        },
+        .Codex => {
+            let n = if a.atlas.forms { bnd.item.forms().len() } else { bnd.relic.COUNT }
+            for k in a.atlas.top..std.num.min(n, a.atlas.top + LINES) { let y = 34 + (k - a.atlas.top).to_i64() * 12; o.push(area(6, y - 2, 152, y + 10, .Pick(k, 0))) }
+            let (one, two) = a.codex_tabs()
+            tabs(mut o, l.t("ENCICLOPEDIA"), one, two, a.atlas.forms)
+            hints(mut o, l.t(CODEX_HELP), 18, 254, l)
+        },
+        _ => {
+            if a.capture { o.push(area(0, 0, 480, 270, .Key(27))); return o }
+            let (title, items) = a.items()
+            let (top, gap) = bnd.menu.layout(title.len() == 0, items.len())
+            for i in 0..items.len() {
+                let y = top + i.to_i64() * gap
+                let right = if items[i].value.len() > 0 { 174 + bnd.render.width(l.t(items[i].value)) } else { 44 + bnd.render.width(l.t(items[i].label)) }
+                // Deleting acts on the marked game, so passing over the others must not mark them.
+                o.push(area(24, y - gap / 2 + 3, std.num.max(right, 160), y + gap / 2 + 3, if a.mode == Mode.Saves { .Pick(i, 13) } else { .Row(i) }))
+            }
+            hints(mut o, l.t(a.menu_help()), 14, 256, l)
+        },
+    }
+    o
+}
+
+/// Width of the value of a row of the new world, with its arrow.
+fn App.setup_wide(a: App, i: u64) -> i64 {
+    let l = a.options.lang
+    let s = match i {
+        0 => "${a.setup.seed}", 1 => "${a.setup.continents}", 2 => "${a.setup.min_nations}", 3 => "${a.setup.max_nations}"
+        4 => l.t(if a.rules.mortal { "SÍ" } else { "NO" }), _ => l.t(if a.rules.wait { "SE DETIENE" } else { "SIGUE" })
+    }
+    bnd.render.width(s)
+}
+
+/// Two lists beside a title. The one that is not open can be clicked.
+fn tabs(mut o: Vec<Area>, title: str, one: str, two: str, second: bool) {
+    let x = 34 + bnd.render.width(title)
+    let y = x + bnd.render.width(one) + 14
+    if second { o.push(area(x - 4, 10, x + bnd.render.width(one) + 3, 24, .Key(39))) } else { o.push(area(y - 4, 10, y + bnd.render.width(two) + 3, 24, .Key(39))) }
+}
+
+fn App.build_areas(a: App, mut o: Vec<Area>) {
+    let l = a.options.lang
+    let b = a.build
+    let x: i64 = 14
+    let names = bnd.sheet.steps()
+    for i in 0..names.len() {
+        let w = bnd.render.width(l.t(names[i]))
+        if i < b.step { o.push(area(x - 4, 7, x + w + 3, 22, .Step(i))) }
+        x += w + 18
+    }
+    if b.step != 4 { o.push(area(340, 36, 475, 253, .Key(90))) }
+    if b.step < 2 {
+        let (n, gap): (u64, i64) = if b.step == 0 { (bnd.hero.races().len(), 18) } else { (bnd.hero.callings().len(), 16) }
+        for i in 0..n { let y = 42 + i.to_i64() * gap; o.push(area(10, y - gap / 2 + 3, 122, y + gap / 2 + 3, .Pick(i, 0))) }
+    }
+    if b.step == 2 || b.step == 3 {
+        let look = b.step == 2
+        let (n, top, gap, at): (u64, i64, i64, u64) = if look { (bnd.hero.TRAITS, 48, 20, b.feature) } else { (bnd.hero.STATS, 76, 18, b.row) }
+        let (less, more) = if look { (bnd.sheet.LESS, bnd.sheet.MORE) } else { (bnd.sheet.FEWER, bnd.sheet.FURTHER) }
+        for i in 0..n {
+            let (y0, y1) = (top + i.to_i64() * gap - 5, top + i.to_i64() * gap + 12)
+            o.push(area(10, y0, 326, y1, .Pick(i, 0)))
+            if i == at { o.push(area(less - 6, y0, less + 9, y1, .Turn(i, 37))); o.push(area(more - 5, y0, more + 11, y1, .Turn(i, 39))) }
+        }
+    }
+    hints(mut o, l.t(bnd.sheet.help(b.step, b.hero.race == bnd.hero.Race.HalfElf, true)), 14, 256, l)
+}
+
+fn talk_areas(mut o: Vec<Area>, t: bnd.talk.Talk, l: bnd.lang.Lang) {
+    if t.board {
+        for i in 0..t.listed().len() { let y = 82 + i.to_i64() * 14; o.push(area(52, y - 3, 434, y + 11, .Pick(i, 13))) }
+        hints(mut o, t.hint(l), 58, 216, l)
+        return
+    }
+    if t.page + 1 >= t.pages.len() && t.topics.len() > 0 {
+        let top = bnd.talk.TOP - 14 - t.topics.len().to_i64() * 13
+        for i in 0..t.topics.len() { let y = top + i.to_i64() * 13; o.push(area(324, y - 3, 480, y + 10, .Row(i))) }
+    } else { o.push(area(0, 0, 480, 270, .Key(13))) }
+    hints(mut o, t.hint(l), 128, 253, l)
+}
+
+fn App.scene_areas(a: App, mut o: Vec<Area>) {
+    if a.scene_now.len() == 0 { return }
+    let s = a.scene_now[0]
+    let moving = a.walk.on || s.path.len() > 0 || s.trial.is_some()
+    // While it is being told, or with the dice on the table, a click goes on.
+    if s.roll.len() > 0 || !a.told() || s.then != Then.Choose { o.push(area(0, 0, 480, 270, .Key(13))); return }
+    if moving { return }
+    if s.ways.len() > 0 {
+        for i in 0..s.ways.len() {
+            let (x, y) = (if i < 2 { 24i64 } else { 214 }, STORY + 66 + (i % 2).to_i64() * 12)
+            o.push(area(x - 12, y - 2, x + 176, y + 10, .Row(i)))
+        }
+        o.push(area(8, STORY + 96, 474, 270, .Key(27)))
+        return
+    }
+    let page = s.row / 8
+    for i in page * 8..std.num.min(page * 8 + 8, s.deeds.len()) {
+        let (x, y) = (if i % 8 < 4 { 24i64 } else { 254 }, STORY + 53 + (i % 4).to_i64() * 11)
+        o.push(area(x - 12, y - 2, x + 216, y + 9, .Row(i)))
+    }
+    if !s.deeds[s.row].edge { hints(mut o, a.story_help(), 14, STORY + 99, a.options.lang) }
+    // The page number leads to the next page.
+    if s.deeds.len() > 8 { o.push(area(438, STORY + 96, 474, STORY + 110, .Turn(((page + 1) * 8) % ((s.deeds.len() + 7) / 8 * 8), 0))) }
+}
+
+fn duel_areas(mut o: Vec<Area>, c: bnd.arena.Clash, l: bnd.lang.Lang) {
+    if c.rolling() { o.push(area(0, 0, 480, 270, .Key(13))); return }
+    let .Some(w) = c.who else { return }
+    if !c.calm() || !c.duel.alive(w) { return }
+    let top = bnd.arena.PANEL
+    if c.aim is .Some(act) {
+        for i in c.duel.targets(act) { let (x, y) = c.feet(i); o.push(area(x - 36, y - 84, x + 36, y + 8, .Foe(i))) }
+        o.push(area(8, top + 44, 260, 270, .Key(27)))
+        return
+    }
+    let n = c.acts(w).len()
+    for i in 0..n {
+        let (x, y) = bnd.arena.act_at(c.inner, n, i)
+        o.push(area(x - 12, y - 1, x + (if c.inner { 236 } else { 114 }), y + 9, .Row(i)))
+    }
+}
+
+fn App.touched(a: App, x: i64, y: i64) -> Option<Hit> {
+    let out: Option<Hit> = .None
+    for k in a.areas() { if x >= k.x0 && y >= k.y0 && x < k.x1 && y < k.y1 { out = .Some(k.hit) } }
+    out
+}
+
+fn place_of<T: Eq>(list: Vec<T>, x: T) -> u64 { for i in 0..list.len() { if list[i] == x { return i } }; 0 }
+
+/// Row marked now.
+fn App.marked(a: App) -> u64 {
+    match a.mode {
+        .Build => if a.build.step == 2 { a.build.feature } else if a.build.step == 3 { a.build.row } else if a.build.step == 0 { place_of(bnd.hero.races(), a.build.hero.race) } else { place_of(bnd.hero.callings(), a.build.hero.calling) },
+        .Town => if a.talk is .Some(t) { if t.board { t.at } else { t.row } } else { 0 },
+        .Crypt | .Quest => if a.scene_now.len() == 0 { 0 } else if a.scene_now[0].ways.len() > 0 { a.scene_now[0].pick } else { a.scene_now[0].row },
+        .Duel => if a.clash.len() > 0 { a.clash[0].row } else { 0 },
+        .Gear | .Market | .Coins => a.counter.at,
+        .Codex => a.atlas.at,
+        _ => a.row,
+    }
+}
+
+/// Marks a row, with the same effects as reaching it with the arrows.
+fn App.point(mut a: App, i: u64) {
+    if a.marked() == i { return }
+    match a.mode {
+        .Build => if a.build.step == 2 { a.build.feature = i } else if a.build.step == 3 { a.build.row = i } else {
+            for _ in 0u64..32 { if a.marked() != i { let _ = a.build.press(40, 0) } }
+        },
+        .Town => if a.talk.clone() is .Some(old) {
+            let t = old
+            if t.board { t.at = i; t.sure = false } else { t.row = i }
+            a.talk = .Some(move t)
+        },
+        .Crypt | .Quest => { a.note = ""; if a.scene_now[0].ways.len() > 0 { a.scene_now[0].pick = i } else { a.scene_now[0].row = i } },
+        .Duel => { a.clash[0].row = i },
+        .Gear | .Market => { a.counter.at = i; a.counter.sure = false; a.note = ""; a.study() },
+        .Coins => { a.counter.at = i; a.note = "" },
+        .Codex => { a.atlas.at = i; a.leaf() },
+        _ => { a.row = i; a.note = ""; a.warned = false },
+    }
+}
+
+/// Applies a mouse event.
+fn App.touch(mut a: App, code: i32, now: u64) needs { std.sys.Fs } {
+    let (what, x, y) = decoded(code)
+    let was = a.mouse
+    a.mouse = (x, y)
+    let map = a.mode == Mode.Map
+    match what {
+        .Right => { a.trek = Trek.none(); a.hit_key(27, now) },
+        .Up | .Down => {
+            let up = what == Move.Up
+            // On the globe the wheel brings it closer; elsewhere it moves through the list.
+            if map { a.hit_key(a.options.keys[if up { 5 } else { 6 }].to_i32(), now) }
+            else if a.mode == Mode.Credits || a.mode == Mode.Tales { for _ in 0u64..3 { a.hit_key(if up { 38 } else { 40 }, now) } }
+            else if a.mode != Mode.Plan && a.mode != Mode.Splash && !a.capture { a.hit_key(if up { 38 } else { 40 }, now) }
+        },
+        .Slide => {
+            if a.grab != Grab.None && map {
+                if x >= 0 && y >= 0 && was.0 >= 0 && was.1 >= 0 && was != (x, y) { a.save.camera = a.save.camera.dragged(x - was.0, y - was.1); a.grab = .Moved }
+            } else if a.touched(x, y) is .Some(h) {
+                if h is .Row(i) { a.point(i) }
+                if h is .Foe(i) { a.clash[0].target = i }
+            }
+        },
+        .Press => a.click(x, y, now),
+        .Release => {
+            // A click on the globe without dragging chooses a place.
+            if a.grab == Grab.Held && map { a.choose_town(x, y, now) }
+            a.grab = .None
+        },
+    }
+    a.settle()
+    a.hover()
+}
+
+fn App.click(mut a: App, x: i64, y: i64, now: u64) needs { std.sys.Fs } {
+    if x < 0 || y < 0 { return }
+    let .Some(h) = a.touched(x, y) else {
+        if a.mode == Mode.Map && x < 288 && y < 246 { a.grab = .Held }
+        if a.mode == Mode.Town && a.talk.is_none() { a.head_for(x, y) }
+        return
+    }
+    a.trek = Trek.none()
+    match h {
+        .Row(i) => { a.point(i); a.hit_key(13, now) },
+        .Pick(i, k) => if a.marked() != i { a.point(i) } else if k != 0 { a.hit_key(k, now) },
+        .Key(k) => if k != 0 { a.hit_key(k, now) },
+        .Turn(i, k) => { a.point(i); if k != 0 { a.hit_key(k, now) } },
+        .Step(i) => { while a.build.step > i { a.hit_key(27, now) } },
+        .Foe(i) => { a.clash[0].target = i; a.hit_key(13, now) },
+    }
+}
+
+/// The cursor changes over what can be clicked, and the town names what it points at.
+fn App.hover(mut a: App) {
+    let (x, y) = a.mouse
+    a.over = .None
+    a.hand = if a.touched(x, y) is .Some(h) { h != Hit.Key(0) } else { false }
+    if a.hand || a.task != Task.None { return }
+    if a.mode == Mode.Map { if a.game is .Some(g) { a.hand = x >= 0 && x < 288 && y >= 0 && y < 246 && bnd.render.town_at(g.world, a.save.camera, x, y, 8.0).is_some() } }
+    if a.mode == Mode.Town && a.talk.is_none() && y < 254 { if a.pointed(x, y) is .Some(p) { a.over = p.2; a.hand = p.2.is_some() } }
+}
+
+/// One click marks the place; another one on it visits it or plans the journey.
+fn App.choose_town(mut a: App, x: i64, y: i64, now: u64) needs { std.sys.Fs } {
+    let at: Option<u64> = .None
+    let nation: u64 = 0
+    if a.game is .Some(g) { at = bnd.render.town_at(g.world, a.save.camera, x, y, 8.0); if at is .Some(i) { nation = g.world.settlements[i].nation } }
+    let .Some(i) = at else { return }
+    if a.save.town == i { a.hit_key(13, now); return }
+    a.note = ""
+    a.save.town = i
+    a.save.nation = nation
+}
+
+/// Tile under a point of the screen, whether it is beyond the edge, and who or what is there.
+fn App.pointed(a: App, i: i64, j: i64) -> Option<((u64, u64), bool, Option<Front>)> {
+    let .Some(s) = a.save.spot else { return .None }
+    let .Some(t) = a.town else { return .None }
+    let .Some(stage) = a.stage else { return .None }
+    if i < 0 || j < 0 || !stage.ready(a.spin) { return .None }
+    let (x, y, _) = a.feet(s)
+    let n = t.n.to_f64()
+    let (gx, gy, high) = stage.under(a.spin, x, y, i, j)
+    let tile = (std.num.clamp(gx, 0.0, n - 0.01).to_u64(), std.num.clamp(gy, 0.0, n - 0.01).to_u64())
+    let outside = gx < 0.0 || gy < 0.0 || gx >= n || gy >= n
+    // People first: the closest one to the viewer.
+    let best: Option<u64> = .None
+    let front: i64 = -1
+    for k in 0..t.people.len() {
+        let (wx, wy, _) = t.people[k].place(a.clock)
+        let (fx, fy) = stage.tile(a.spin, x, y, wx, wy)
+        let half: i64 = if t.people[k].role == bnd.town.Role.Cart { 18 } else { 9 }
+        if i >= fx - half && i <= fx + half && j <= fy + 4 && j >= fy - 40 && fy > front { best = .Some(k); front = fy }
+    }
+    if best is .Some(k) { return .Some((tile, false, .Some(.Person(k)))) }
+    for q in t.props {
+        if q.thing == bnd.town.Thing.Board && t.board(q.x, q.y) {
+            let (dx, dy) = (gx - q.x.to_f64() - 0.5, gy - q.y.to_f64() - 0.5)
+            if dx * dx + dy * dy < 1.2 { return .Some(((q.x, q.y), false, .Some(.Board))) }
+        }
+    }
+    // Eaves stand out from the walls.
+    let edge = if high > 0.15 { 0.6 } else { 0.0 }
+    for k in 0..t.houses.len() {
+        let h = t.houses[k]
+        if h.kind == bnd.arch.Kind.Tower { continue }
+        let (w, d) = if t.swap { (h.d, h.w) } else { (h.w, h.d) }
+        if gx >= h.x.to_f64() - edge && gy >= h.y.to_f64() - edge && gx < (h.x + w).to_f64() + edge && gy < (h.y + d).to_f64() + edge { return .Some((tile, false, .Some(.Door(k)))) }
+    }
+    .Some((tile, outside, .None))
+}
+
+/// Tiles from which someone or something can be reached.
+fn posts(t: bnd.town.Town, f: Front) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    match f {
+        .Person(i) => {
+            let p = t.people[i]
+            for dy in 0u64..3 { for dx in 0u64..3 { if p.x + dx > 0 && p.y + dy > 0 { out.push((p.x + dx - 1, p.y + dy - 1)) } } }
+        },
+        .Door(i) => { for y in 0..t.n { for x in 0..t.n { if t.door(x, y) == Option.Some(i) { out.push((x, y)) } } } },
+        .Board => { for y in 0..t.n { for x in 0..t.n { if t.board(x, y) { out.push((x, y)) } } } },
+    }
+    out
+}
+
+/// Walks to what was clicked.
+fn App.head_for(mut a: App, i: i64, j: i64) {
+    let .Some(p) = a.pointed(i, j) else { return }
+    a.note = ""
+    a.plot_trek(p.0, p.2, p.1, 0)
+}
+
+fn App.plot_trek(mut a: App, tile: (u64, u64), front: Option<Front>, leave: bool, tries: u64) {
+    a.trek = Trek.none()
+    let .Some(s) = a.save.spot else { return }
+    if a.town is .Some(t) {
+        let goals: Vec<(u64, u64)> = if front is .Some(f) { posts(t, f) } else { [tile] }
+        if goals.len() == 0 { return }
+        let steps = t.trail((s.x, s.y), goals, tile)
+        let goal = if steps.len() > 0 { steps[steps.len() - 1] } else { (s.x, s.y) }
+        a.trek = Trek { on: true, steps: move steps, goal, front, leave, tries }
+    }
+}
+
+/// Next step of the ordered walk or, at the end, what it was for.
+fn App.march(mut a: App, now: u64) -> bool {
+    let .Some(s) = a.save.spot else { a.trek = Trek.none(); return false }
+    if a.trek.steps.len() > 0 {
+        let q = a.trek.steps[0]
+        let (dx, dy) = (q.0.to_i64() - s.x.to_i64(), q.1.to_i64() - s.y.to_i64())
+        let clear = if a.town is .Some(t) { t.walk(s.x, s.y, dx, dy) == Option.Some(q) } else { false }
+        if clear { let _ = try a.trek.steps.remove(0); return a.tread(now, dx, dy) }
+        // Someone is in the way: another route, a few times.
+        return a.again()
+    }
+    let (front, leave) = (a.trek.front, a.trek.leave)
+    let (there, beside) = if a.town is .Some(t) { if front is .Some(f) { (posts(t, f).contains((s.x, s.y)), true) } else { (true, leave && (s.x == 0 || s.y == 0 || s.x + 1 == t.n || s.y + 1 == t.n)) } } else { (false, false) }
+    if !there { return a.again() }
+    a.trek = Trek.none()
+    a.over = .None
+    if front is .Some(f) {
+        if f is .Person(i) { if a.town is .Some(t) {
+            let p = t.people[i]
+            a.save.spot = .Some(bnd.town.Spot { face: bnd.town.facing(p.x.to_i64() - s.x.to_i64(), p.y.to_i64() - s.y.to_i64()), ..s })
+            // Whoever pulls the cart answers for it.
+            if p.role == bnd.town.Role.Cart && p.lead is .Some(k) { a.greet(.Person(k)); return true }
+        } }
+        a.greet(f)
+    } else if beside { a.go(.Road, 0) }
+    true
+}
+
+fn App.again(mut a: App) -> bool {
+    let k = a.trek.clone()
+    if k.tries > 5 { a.trek = Trek.none(); return true }
+    a.plot_trek(k.goal, k.front, k.leave, k.tries + 1)
+    true
+}

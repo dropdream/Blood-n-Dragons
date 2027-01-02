@@ -2,9 +2,9 @@
 namespace bnd
 
 /// Open tab, row, and the picture of the chosen entry.
-struct Atlas { forms: bool, at: u64, picture: Vec<u32> }
+struct Atlas { forms: bool, at: u64, top: u64, picture: Vec<u32> }
 
-fn Atlas.new() -> Atlas { Atlas { forms: false, at: 0, picture: [] } }
+fn Atlas.new() -> Atlas { Atlas { forms: false, at: 0, top: 0, picture: [] } }
 
 const LINES: u64 = 17
 
@@ -109,6 +109,17 @@ fn App.codex_key(mut a: App, key: i32) {
 
 fn guild_of(p: bnd.book.Piece) -> str { match p.guild { "adventurers" => "AVENTUREROS", "mercenaries" => "MERCENARIOS", _ => "COMERCIANTES" } }
 
+const CODEX_HELP: str = "FLECHAS: ELEGIR   LADOS: CAMBIAR DE LISTA   ESC: VOLVER"
+
+/// Names of the two lists, with what is known of each.
+fn App.codex_tabs(a: App) -> (str, str) {
+    let l = a.options.lang
+    let c = a.codex()
+    let pages: u64 = 0
+    for p in c.pages { if p.best.is_some() { pages += 1 } }
+    ("${l.t("ÚNICOS")} ${c.met.len()}/${bnd.relic.COUNT}", "${l.t("OBJETOS")} $pages/${bnd.item.forms().len()}")
+}
+
 fn App.show_codex(a: App, mut px: [u32]) {
     let l = a.options.lang
     let (ink, grey, dim, red, gold, green) = (bnd.render.INK, bnd.render.GREY, bnd.render.DIM, bnd.render.RED, bnd.render.GOLD, bnd.render.GREEN)
@@ -118,28 +129,26 @@ fn App.show_codex(a: App, mut px: [u32]) {
     bnd.talk.frame(mut px, 0, 0, 480, 270)
     let title = l.t("ENCICLOPEDIA")
     bnd.render.text(mut px, title, 16, 14, ink)
-    let pages: u64 = 0
-    for p in c.pages { if p.best.is_some() { pages += 1 } }
-    let (one, two) = ("${l.t("ÚNICOS")} ${c.met.len()}/${bnd.relic.COUNT}", "${l.t("OBJETOS")} $pages/${forms.len()}")
+    let (one, two) = a.codex_tabs()
     let x = 34 + bnd.render.width(title)
-    bnd.render.text(mut px, one, x, 14, if a.atlas.forms { dim } else { red })
-    bnd.render.text(mut px, two, x + bnd.render.width(one) + 14, 14, if a.atlas.forms { red } else { dim })
+    bnd.render.text(mut px, one, x, 14, if a.atlas.forms { bnd.render.SOFT } else { red })
+    bnd.render.text(mut px, two, x + bnd.render.width(one) + 14, 14, if a.atlas.forms { red } else { bnd.render.SOFT })
     bnd.render.line(mut px, 14.0, 26.0, 326.0, 26.0, dim)
     let n = if a.atlas.forms { forms.len() } else { bnd.relic.COUNT }
-    let top = if at >= LINES { at + 1 - LINES } else { 0 }
+    let top = rolled(a.atlas.top, at, LINES)
     for k in top..std.num.min(n, top + LINES) {
         let y = 34 + (k - top).to_i64() * 12
         let hot = k == at
         if hot { bnd.render.disc(mut px, 11.0, y.to_f64() + 3.0, 0.0, 2.3, red) }
         let (s, color) = if a.atlas.forms {
             let f = forms[k].info()
-            (if l == bnd.lang.Lang.En { f.en } else { f.es }, if c.pages[k].best.is_some() { ink } else { dim })
+            (if l == bnd.lang.Lang.En { f.en } else { f.es }, if c.pages[k].best.is_some() { ink } else { bnd.render.SOFT })
         } else if c.met.contains(k) { (bnd.relic.of(k).name.get(l), gold) }
         else if c.heard(k) > 0 { (bnd.relic.of(k).name.get(l), grey) }
-        else { (l.t("SIN NOTICIAS"), dim) }
+        else { (l.t("SIN NOTICIAS"), bnd.render.SOFT) }
         bnd.render.text(mut px, s, 18, y, if hot { red } else { color })
     }
-    if n > top + LINES { bnd.render.text(mut px, "...", 18, 34 + LINES.to_i64() * 12 - 4, dim) }
+    if n > top + LINES { bnd.render.text(mut px, "...", 18, 34 + LINES.to_i64() * 12 - 4, bnd.render.SOFT) }
     // The chosen entry, on the right.
     bnd.render.line(mut px, 156.0, 32.0, 156.0, 246.0, dim)
     if a.atlas.picture.len() > 0 {
@@ -179,7 +188,7 @@ fn App.show_codex(a: App, mut px: [u32]) {
         for row in bnd.talk.wrap(if met || heard > 0 { r.name.get(l) } else { l.t("SIN NOTICIAS") }, 26) { bnd.render.text(mut px, row, 166, y, if met { gold } else { grey }); y += 11 }
         y += 2
         if met || heard > 0 { bnd.render.text(mut px, l.t(bnd.market.slot_name(r.item.form.info().slot)), 166, y, grey); y += 13 }
-        bnd.render.text(mut px, l.t(if c.held.contains(at) { "ES TUYO" } else if met { "SE PERDIÓ CON QUIEN LO LLEVABA" } else { "SOLO HAY UNO EN EL MUNDO" }), 166, y, if c.held.contains(at) { green } else { dim })
+        bnd.render.text(mut px, l.t(if c.held.contains(at) { "ES TUYO" } else if met { "SE PERDIÓ CON QUIEN LO LLEVABA" } else { "SOLO HAY UNO EN EL MUNDO" }), 166, y, if c.held.contains(at) { green } else { bnd.render.SOFT })
         y += 13
         // Where the trail leads.
         if c.open(at) {
@@ -201,13 +210,13 @@ fn App.show_codex(a: App, mut px: [u32]) {
             let lie = r.lie == j
             if met && !lie { continue }
             if met { bnd.render.text(mut px, l.t("ESTO ERA MENTIRA:"), 166, y, red); y += 10 }
-            for row in bnd.talk.wrap(r.clues[j].get(l), 49) { if y < 242 { bnd.render.text(mut px, row, 166, y, if met { dim } else { ink }); y += 10 } }
+            for row in bnd.talk.wrap(r.clues[j].get(l), 49) { if y < 242 { bnd.render.text(mut px, row, 166, y, if met { bnd.render.SOFT } else { ink }); y += 10 } }
             y += 5
         }
         if !met {
             let left = if at < bnd.relic.HOLY { l.t("Solo lo nombran los textos antiguos: búscalos en ruinas, desiertos, montañas y templos de capital.") } else { l.t("Pregunta en posadas, a la gente mayor y por los caminos. No todos los rumores son ciertos.") }
-            if !c.open(at) { for row in bnd.talk.wrap(left, 49) { if y < 244 { bnd.render.text(mut px, row, 166, y, dim); y += 10 } } }
+            if !c.open(at) { for row in bnd.talk.wrap(left, 49) { if y < 244 { bnd.render.text(mut px, row, 166, y, bnd.render.SOFT); y += 10 } } }
         }
     }
-    bnd.render.text(mut px, l.t("FLECHAS: ELEGIR   LADOS: CAMBIAR DE LISTA   ESC: VOLVER"), 18, 254, grey)
+    bnd.render.text(mut px, l.t(CODEX_HELP), 18, 254, grey)
 }

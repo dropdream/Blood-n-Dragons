@@ -276,6 +276,17 @@ pub fn Clash.show(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
             paste(mut px, c.poses[i][pose], x, y, hit, if falling && !hero { part } else { 0.0 }, hero && c.life[i] == 0)
         }
     }
+    // Life and time of each foe, at its feet.
+    for i in c.duel.heroes..c.duel.all.len() {
+        if c.life[i] == 0 { continue }
+        let (x, y) = c.feet(i)
+        let f = c.duel.all[i]
+        bar(mut px, x - 24, y + 5, 48, c.life[i], f.top, if f.venom > 0 { bnd.render.GREEN } else if c.life[i] * 4 <= f.top { bnd.render.RED } else { bnd.render.INK })
+        bar(mut px, x - 24, y + 10, 48, f.bar, bnd.duel.FULL, bnd.render.GREY)
+        let s = c.label(i, l)
+        let last = s[s.len() - 1..s.len()].clone()
+        if last == "1" || last == "2" || last == "3" { bnd.render.text(mut px, last, x - 33, y + 6, bnd.render.INK) }
+    }
     if event is .Some(e) { c.effect(mut px, e, part, l) }
     if c.aim.is_some() && c.calm() {
         let (x, y) = c.feet(c.target)
@@ -338,6 +349,19 @@ fn Clash.effect(c: Clash, mut px: [u32], e: bnd.duel.Event, part: f64, l: bnd.la
     bnd.render.text(mut px, s, bx - w / 2, y, hue(e.sign))
 }
 
+/// Place of action `i` of `n`. The inner list has a single column.
+fn act_at(inner: bool, n: u64, i: u64) -> (i64, i64) {
+    (if i < 4 || inner { 20 } else { 152 }, PANEL + (if inner && n > 4 { 6 + i.to_i64() * 9 } else if inner { 9 + i.to_i64() * 10 } else { 7 + (i % 4).to_i64() * 11 }))
+}
+
+/// Name of a fighter. Foes of the same kind are numbered.
+fn Clash.label(c: Clash, i: u64, l: bnd.lang.Lang) -> str {
+    let d = c.duel
+    let (n, same): (u64, u64) = (0, 0)
+    for j in d.heroes..d.all.len() { if d.all[j].name == d.all[i].name { same += 1; if j <= i { n += 1 } } }
+    if i >= d.heroes && same > 1 { "${l.t(d.all[i].name)} $n" } else { l.t(d.all[i].name) }
+}
+
 fn Clash.panel(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
     let d = c.duel
     bnd.talk.frame(mut px, 0, PANEL, 266, 270)
@@ -346,28 +370,27 @@ fn Clash.panel(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
         let acts = c.acts(w)
         if c.aim.is_some() {
             bnd.render.text(mut px, l.t("ELIGE ENEMIGO"), 14, PANEL + 11, bnd.render.INK)
-            bnd.render.text(mut px, l.t(d.all[c.target].name), 14, PANEL + 26, bnd.render.RED)
-            bnd.render.text(mut px, l.t("FLECHAS: CAMBIAR   ESC: VOLVER"), 14, PANEL + 48, bnd.render.DIM)
+            bnd.render.text(mut px, c.label(c.target, l), 14, PANEL + 26, bnd.render.RED)
+            bnd.render.text(mut px, l.t("FLECHAS: CAMBIAR   ESC: VOLVER"), 14, PANEL + 48, bnd.render.SOFT)
         } else {
             for i in 0..acts.len() {
-                let x: i64 = if i < 4 || c.inner { 20 } else { 152 }
-                let y = PANEL + (if c.inner && acts.len() > 4 { 6 + i.to_i64() * 9 } else if c.inner { 9 + i.to_i64() * 10 } else { 9 + (i % 4).to_i64() * 10 })
+                let (x, y) = act_at(c.inner, acts.len(), i)
                 let hot = i == c.row
                 let extra = if acts[i] == bnd.duel.Act.Potion { " ${d.potions}" } else { "" }
                 bnd.render.text(mut px, "${l.t(act_name(d, w, acts[i]))}$extra", x, y, if hot { bnd.render.RED } else { bnd.render.INK })
                 if hot { bnd.render.disc(mut px, x.to_f64() - 7.0, y.to_f64() + 3.0, 0.0, 2.0, bnd.render.RED) }
             }
-            bnd.render.text(mut px, l.t(about(d, w, acts[c.row])), 14, PANEL + 51, bnd.render.DIM)
+            bnd.render.text(mut px, l.t(about(d, w, acts[c.row])), 14, PANEL + 51, bnd.render.SOFT)
         }
     } else {
         let y = PANEL + 11
-        for i in d.heroes..d.all.len() { if c.life[i] > 0 { bnd.render.text(mut px, l.t(d.all[i].name), 14, y, bnd.render.GREY); y += 13 } }
+        for i in d.heroes..d.all.len() { if c.life[i] > 0 { bnd.render.text(mut px, c.label(i, l), 14, y, bnd.render.GREY); y += 13 } }
     }
     for i in 0..d.heroes {
         let f = d.all[i]
         let y = PANEL + 9 + i.to_i64() * 27
         let mine = c.who == Option.Some(i) && c.calm()
-        bnd.render.text(mut px, f.name, 278, y, if c.life[i] == 0 { bnd.render.DIM } else if mine { bnd.render.RED } else { bnd.render.INK })
+        bnd.render.text(mut px, f.name, 278, y, if c.life[i] == 0 { bnd.render.SOFT } else if mine { bnd.render.RED } else { bnd.render.INK })
         let s = "${c.life[i]}/${f.top}"
         bnd.render.text(mut px, s, 466 - bnd.render.width(s), y, if c.life[i] * 4 <= f.top { bnd.render.RED } else { bnd.render.INK })
         // Energy in dots and the two bars: health and time.

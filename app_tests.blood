@@ -196,3 +196,41 @@ test "the town set is drawn and one can talk in it" {
         assert a.talk.is_none()
     }
 }
+
+test "closing the window with unsaved changes warns first, whatever the screen" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        a.leave()
+        assert a.quit
+        let b = App.new(bnd.options.load())
+        start(mut b)
+        b.leave()
+        assert !b.quit
+        assert b.leaving
+        b.leave()
+        assert b.quit
+    }
+}
+
+test "the menu saves the open game" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        assert !a.choices().contains(Choice.Keep)
+        start(mut a)
+        keys(mut a, [27, 38, 38, 13])
+        assert a.note == "GUARDADO"
+        assert !a.unsaved
+    }
+}
+
+test "the town says what to do next" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        assert a.errand_line() == "BUSCA TRABAJO EN UN GREMIO O EN EL TABLÓN"
+        let name = ""
+        for p in a.book.pieces { if p.kind == bnd.book.Kind.Mission { name = p.name.clone() } }
+        a.take_on(name)
+        assert a.errand_line().contains("SAL POR EL CAMINO")
+    }
+}
