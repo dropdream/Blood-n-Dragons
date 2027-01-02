@@ -28,6 +28,8 @@ fn same(s: str) -> Words { Words { es: s.clone(), en: s.clone() } }
     Band(str, u64), To(str), Done, Fail, Stay
     /// In missions and journeys: silver coins to pay, or all that is carried if it is not enough.
     Toll(u64)
+    /// Something heard about a unique item, something read in an ancient text, and the item itself, which only missions give.
+    Rumour, Legend, Relic(u64)
 }
 
 /// No roll.
@@ -124,17 +126,17 @@ fn stat_of(k: str) -> Option<u64> {
 /// Key of the beast or class a piece talks about.
 fn subject(kind: Kind, k: str) -> Option<str> {
     let key = match k {
-        "rata" | "rat" => "rat", "esqueleto" | "skeleton" => "skeleton", "arana" | "araña" | "spider" => "spider", "necrofago" | "ghoul" => "ghoul", "cavador" | "digger" => "digger"
+        "rata" | "rat" => "rat", "esqueleto" | "skeleton" => "skeleton", "arana" | "araña" | "spider" => "spider", "necrofago" | "ghoul" => "ghoul", "cavador" | "digger" => "digger", "matriarca" | "matriarch" => "matriarch", "rey" | "king" => "king", "campeon" | "champion" => "champion"
         "barbaro" | "barbarian" => "barbarian", "guerrero" | "fighter" => "fighter", "paladin" => "paladin", "explorador" | "ranger" => "ranger", "bardo" | "bard" => "bard", "clerigo" | "cleric" => "cleric"
         "druida" | "druid" => "druid", "monje" | "monk" => "monk", "picaro" | "rogue" => "rogue", "brujo" | "warlock" => "warlock", "hechicero" | "sorcerer" => "sorcerer", "mago" | "wizard" => "wizard"
         _ => return .None
     }
-    let beast = ["rat", "skeleton", "spider", "ghoul", "digger"]
+    let beast = ["rat", "skeleton", "spider", "ghoul", "digger", "matriarch", "king", "champion"]
     for b in beast { if b == key { return if kind == Kind.Monster { .Some(key) } else { .None } } }
     if kind == Kind.Calling { .Some(key) } else { .None }
 }
 
-pub fn beast_key(b: bnd.crypt.Beast) -> str { match b { .Rat => "rat", .Skeleton => "skeleton", .Spider => "spider", .Ghoul => "ghoul", .Digger => "digger" } }
+pub fn beast_key(b: bnd.crypt.Beast) -> str { match b { .Rat => "rat", .Skeleton => "skeleton", .Spider => "spider", .Ghoul => "ghoul", .Digger => "digger", .Matriarch => "matriarch", .King => "king", .Champion => "champion" } }
 
 pub fn calling_key(c: bnd.hero.Calling) -> str {
     match c {
@@ -150,7 +152,7 @@ fn choice_of(list: str, k: str) -> str {
         "land cueva" | "land cave" => "cave", "land pueblo" | "land town" => "town", "land templo" | "land temple" => "temple", "land campo" | "land field" => "field"
         "land mar" | "land sea" => "sea", "land montaña" | "land montana" | "land mountain" => "mountain", "land desierto" | "land desert" => "desert", "land nieve" | "land snow" => "snow", "land frontera" | "land border" => "border"
         "group basica" | "group basic" => "basic", "group historia" | "group story" => "story", "group politica" | "group political" => "political"
-        "group economica" | "group economic" => "economic", "group religiosa" | "group religious" => "religious"
+        "group unica" | "group unique" => "unique", "group economica" | "group economic" => "economic", "group religiosa" | "group religious" => "religious"
         "guild aventureros" | "guild adventurers" => "adventurers", "guild mercenarios" | "guild mercenaries" => "mercenaries", "guild comerciantes" | "guild merchants" => "merchants"
         "faith alba" | "faith dawn" => "dawn", "faith nahar" => "nahar", "faith rio" | "faith river" => "river"
         _ => "",
@@ -385,11 +387,14 @@ fn Reader.effect(mut r: Reader, w: str, rest: str) -> Option<Effect> {
             let who = fold(if many { rest[0..cut] } else { rest })
             let n = if many { r.number(rest[cut..rest.len()], 1, 2) } else { 1 }
             let k = subject(.Monster, who) ?? ""
+            if n > 1 && (k == "matriarch" || k == "king" || k == "champion") { r.fail("los monstruos de alto rango van de uno en uno", "high-rank monsters come one at a time") }
             if k.len() == 0 || k == "digger" { r.fail("contra «$who» no se puede combatir en una misión", "«$who» cannot be fought in a mission") }
             .Band(k, n)
         },
         "ir" | "go" => { if rest.len() == 0 { r.fail("di a qué ESCENA se va", "say which SCENE comes next") }; .To(fold(rest)) },
         "peaje" | "toll" => .Toll(r.number(rest, 1, 20)), "cumplir" | "succeed" => .Done, "fracasar" | "fail" => .Fail, "quedarse" | "stay" => .Stay
+        "rumor" | "rumour" => .Rumour, "inscripcion" | "inscription" => .Legend
+        "unico" | "unique" => if bnd.relic.called(fold(rest)) is .Some(k) { .Relic(k) } else { r.fail("no hay ningún objeto único llamado «$rest»", "there is no unique item called «$rest»"); .Rumour }
          "sorprender" | "surprise" => .Mine, "sorprendidos" | "surprised" => .Theirs, "debilitar" | "weaken" => .Wound, "reducir" | "reduce" => .Fewer, "vencer" | "defeat" => .Clear
         _ => return .None,
     })
@@ -401,9 +406,9 @@ fn Reader.apply(mut r: Reader, mut p: Piece, e: Effect) {
     let foes = p.kind == Kind.Monster || p.kind == Kind.Attitude || p.kind == Kind.Calling
     let quest = p.kind.away()
     let ok = match e {
-        .To(_) | .Done | .Fail => p.kind == Kind.Mission
+        .To(_) | .Done | .Fail | .Relic(_) => p.kind == Kind.Mission
         .Band(_, _) | .Stay | .Toll(_) => quest
-        .Money(_, _) | .Heal | .Potion | .Item(_) if quest => true
+        .Money(_, _) | .Heal | .Potion | .Item(_) | .Rumour | .Legend if quest => true
         .Mine | .Theirs | .Wound if quest => true
         .Fight | .Mine | .Theirs | .Wound | .Fewer | .Clear => foes
         .Fact(_) | .Hurt(_) => true
@@ -483,7 +488,7 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
                 match w {
                     "tipo" | "kind" => {
                         p.group = choice_of("group", fold(rest))
-                        if p.group.len() == 0 { r.fail("el tipo puede ser básica, historia, política, económica o religiosa", "the kind can be basic, story, political, economic or religious") }
+                        if p.group.len() == 0 { r.fail("el tipo puede ser básica, historia, política, económica, religiosa o única", "the kind can be basic, story, political, economic, religious or unique") }
                     },
                     "gremio" | "guild" => {
                         p.guild = choice_of("guild", fold(rest))
@@ -541,8 +546,8 @@ fn Reader.inside(mut r: Reader, mut p: Piece, w: str, rest: str) {
 fn guess(w: str) -> str {
     let best = ""
     let least: u64 = 3
-    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "plata", "bronce", "penique", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "viaje", "peaje", "cumplir", "fracasar", "quedarse",
-        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "silver", "bronze", "penny", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "journey", "toll", "succeed", "stay"] {
+    for k in ["historia", "lugar", "ambiente", "actitud", "monstruo", "clase", "paso", "suceso", "texto", "opcion", "bien", "mal", "ayuda", "sigilo", "presagio", "pista", "verdad", "ruego", "oro", "plata", "bronce", "penique", "herida", "recordar", "mostrar", "curar", "pocion", "ruido", "combate", "sorprender", "sorprendidos", "debilitar", "reducir", "vencer", "mision", "escena", "paisaje", "tipo", "gremio", "paga", "meson", "viaje", "peaje", "rumor", "inscripcion", "unico", "cumplir", "fracasar", "quedarse",
+        "story", "place", "ambience", "attitude", "monster", "class", "passage", "event", "text", "option", "success", "failure", "help", "stealth", "omen", "clue", "truth", "plea", "gold", "silver", "bronze", "penny", "hurt", "remember", "reveal", "heal", "potion", "item", "noise", "fight", "surprise", "surprised", "weaken", "reduce", "defeat", "mission", "scene", "landscape", "kind", "guild", "desk", "journey", "toll", "inscription", "unique", "succeed", "stay"] {
         if std.text.damerau_levenshtein(w, k, 2) is .Some(d) { if d < least && d * 2 < k.len() { least = d; best = k.clone() } }
     }
     best
@@ -631,7 +636,9 @@ fn Piece.every(p: Piece) -> Vec<Choice> {
 
 /// Facts asked for somewhere but never remembered are usually a typing mistake.
 pub fn Book.review(mut b: Book) {
+    // The trails of the unique items are learned outside the files.
     let made: Vec<str> = []
+    for k in 0..bnd.relic.COUNT { made.push(bnd.relic.of(k).fact.clone()) }
     for p in b.pieces { for c in p.every() { for list in [c.gain.clone(), c.loss.clone()] { for e in list { if e is .Fact(f) { made.push(f.clone()) } } } } }
     let more: Vec<Fault> = []
     for p in b.pieces {

@@ -227,8 +227,9 @@ fn App.cast(mut a: App) {
     a.scene_now[0].since = a.clock
     if t.0.stat == bnd.tale.FREE { a.resolve(); return }
     let h = a.party()[t.1.who].0.clone()
+    let edge = t.0.edge || t.1.help || a.bears(bnd.relic.BOOK)
     let luck = a.scene_now[0].luck
-    let r = bnd.tale.attempt(h, t.0, t.0.edge || t.1.help, mut luck)
+    let r = bnd.tale.attempt(h, t.0, edge, mut luck)
     a.scene_now[0].luck = luck
     a.scene_now[0].roll = [move r]
 }
@@ -260,9 +261,19 @@ fn App.common(mut a: App, k: bnd.book.Effect, w: Way, mut say: Vec<bnd.book.Word
         .Item(n) => {
             let seed = a.toss(1, 1000000000)
             let i = a.find(seed, n)
-            let full = a.pack().len() >= bnd.market.ROOM
+            let full = stuffed(a.pack())
             let _ = a.gain(i)
             say.push(if full { bnd.book.Words { es: "(no cabía nada más: lo cambias por dinero)", en: "(nothing else would fit: you trade it for money)" } } else { bnd.book.Words { es: "(+1 objeto: ${i.name(.Es)})", en: "(+1 item: ${i.name(.En)})" } })
+        },
+        .Rumour | .Legend => if a.hint(k == bnd.book.Effect.Legend, .None, a.toss(1, 1000000000)) is .Some(s) {
+            say.push(s)
+            say.push(bnd.book.own("(apuntado en la enciclopedia)"))
+        } else { say.push(bnd.book.own("(ya lo sabías)")) },
+        .Relic(k) => {
+            // There is only one. If somebody of this world has it, what is left is merely excellent.
+            let i = if a.codex().held.contains(k) { let seed = a.toss(1, 1000000000); a.find(seed, 3) } else { bnd.relic.item(k) }
+            let _ = a.gain(i)
+            say.push(bnd.book.Words { es: "(${if i.relic.is_some() { "objeto único" } else { "+1 objeto" }}: ${i.name(.Es)})", en: "(${if i.relic.is_some() { "unique item" } else { "+1 item" }}: ${i.name(.En)})" })
         },
         .Toll(n) => {
             let paid: Vec<bnd.coin.Coins> = []

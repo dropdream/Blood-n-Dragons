@@ -1,0 +1,85 @@
+namespace bnd.duel
+
+/// A fighter that uses those unique items.
+fn bearer(list: Vec<u64>) -> Fighter {
+    let worn: Vec<bnd.item.Item> = []
+    for k in list { worn.push(bnd.relic.item(k)) }
+    joined(bnd.hero.Hero { worn: .Some(move worn), ..make(.Human, .Fighter) })
+}
+
+test "the lamp raises each person once" {
+    let d = Duel.new([bearer([bnd.relic.LAMP])], [.Digger], 0, 4)
+    d.hurt(1, 0, 999, false, "")
+    assert d.all[0].life == d.all[0].top
+    assert d.raised == ["A"]
+    d.hurt(1, 0, 999, false, "")
+    assert d.all[0].life == 0
+}
+
+test "the rod lays down one law per combat" {
+    let d = Duel.new([bearer([bnd.relic.ROD])], [.Digger], 0, 4)
+    d.all[0].bar = FULL
+    assert d.acts(0).contains(Act.Relic)
+    assert d.boons(0) == [0, 1, 2]
+    d.act(0, .Boon(1), 1)
+    assert d.law == Option.Some(1)
+    assert d.boons(0).len() == 0
+    assert d.all[0].bar == FULL / 2
+    let was = d.all[1].life
+    d.hurt(0, 1, 30, false, "")
+    assert was - d.all[1].life == 5
+}
+
+test "the bowl gives three turns outside time" {
+    let d = Duel.new([bearer([bnd.relic.BOWL]), joined(make(.Elf, .Ranger))], [.Digger], 0, 4)
+    d.all[2].life = 9999
+    for i in 0u64..3 { d.all[i].bar = 0 }
+    d.all[0].bar = FULL
+    d.act(0, .Boon(DRINK), 2)
+    for _ in 0u64..3 {
+        assert until(mut d) == Option.Some(0)
+        assert d.all[1].bar == 0
+        assert d.all[2].bar == 0
+        d.act(0, .Strike, 2)
+    }
+    assert d.still.is_none()
+    d.pass(20)
+    assert d.all[2].bar > 0
+}
+
+test "the crown is obeyed by the beaten, never by the mighty" {
+    let d = Duel.new([bearer([bnd.relic.CROWN])], [.Ghoul, .King], 0, 4)
+    d.all[0].bar = FULL
+    d.all[1].bar = 0
+    d.all[2].bar = 0
+    assert d.boons(0).len() == 0
+    d.all[1].life = d.all[1].top / 2
+    d.all[2].life = 1
+    assert d.targets(.Boon(YIELD)) == [1]
+    d.act(0, .Boon(YIELD), 2)
+    assert d.all[1].life == 0
+    assert d.all[2].life == 1
+}
+
+test "the axe acts again after each fall, and the needle empties bars" {
+    let d = Duel.new([bearer([bnd.relic.AXE, bnd.relic.NEEDLE])], [.Rat, .Digger], 0, 4)
+    d.law = .Some(0)
+    d.all[0].bar = FULL
+    d.all[1].life = 1
+    d.act(0, .Strike, 1)
+    assert d.all[1].life == 0
+    assert d.all[0].bar == FULL
+    d.all[2].bar = FULL - 1
+    d.all[2].life = 500
+    d.act(0, .Strike, 2)
+    assert d.all[2].bar == 0
+    assert d.all[0].bar < FULL
+}
+
+test "the first blow of each enemy misses the cloak" {
+    let d = Duel.new([bearer([bnd.relic.CLOAK])], [.Rat, .Rat], 0, 4)
+    d.law = .Some(0)
+    for i in [1u64, 2u64] { assert d.swing(i, 0, 1, 6, 2, false, "") == 0 }
+    assert d.all[0].life == d.all[0].top
+    assert d.swing(1, 0, 1, 6, 2, false, "") > 0
+}

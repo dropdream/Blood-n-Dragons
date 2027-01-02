@@ -32,7 +32,7 @@ fn go_home(mut s: bnd.saves.Save, w: bnd.world.World, place: u64) {
 
 fn begin(w: bnd.world.World) -> bnd.saves.Save {
     let s = bnd.saves.Save {
-        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None, roam: .None
+        generator: bnd.world.GENERATOR, setup: w.setup, nation: 0, town: 0, hero: .None, spot: .None, rules: .None, vigor: .None, bag: .None, crypt: .None, quest: .None, record: .None, pack: .None, trade: .None, purse: .None, roam: .None, codex: .None
         camera: bnd.render.Camera { yaw: 0.0, pitch: 0.0, zoom: 0 }
     }
     go_home(mut s, w, w.start)

@@ -1,0 +1,233 @@
+/// The ten unique items: what they are, what they allow, and the clues that lead to them. Only one of each exists in a world.
+namespace bnd.relic
+
+pub const COUNT: u64 = 10
+/// Clues of each one.
+pub const CLUES: u64 = 3
+/// The first three belong to the religions: their clues are ancient texts. Those of the rest are rumours.
+pub const HOLY: u64 = 3
+
+pub const LAMP: u64 = 0
+pub const ROD: u64 = 1
+pub const BOWL: u64 = 2
+pub const CROWN: u64 = 3
+pub const AXE: u64 = 4
+pub const CLOAK: u64 = 5
+pub const BOOTS: u64 = 6
+pub const NEEDLE: u64 = 7
+pub const RING: u64 = 8
+pub const BOOK: u64 = 9
+
+/// `lie` is the clue that is not true; `COUNT` if they all are. `fact` is what the party knows once the trail is clear.
+pub struct Relic { name: bnd.book.Words, story: bnd.book.Words, gift: bnd.book.Words, clues: Vec<bnd.book.Words>, lie: u64, fact: str, item: bnd.item.Item }
+
+fn w(es: str, en: str) -> bnd.book.Words { bnd.book.Words { es: es.clone(), en: en.clone() } }
+
+fn made(form: bnd.item.Form, make: u64, first: bnd.item.Power, second: bnd.item.Power, k: u64) -> bnd.item.Item {
+    bnd.item.Item { form, stuff: 5, grade: 3, make, first, rank: 3, second, extra: 3, relic: .Some(k) }
+}
+
+/// The item itself. Nothing forged can match it.
+pub fn item(k: u64) -> bnd.item.Item {
+    match k {
+        LAMP => made(.Talisman, 0, .Mending, .Blessed, k), ROD => made(.Staff, 2, .Deep, .Ready, k), BOWL => made(.Amulet, 3, .Deep, .Calm, k)
+        CROWN => made(.Circlet, 0, .Grace, .Sturdy, k), AXE => made(.Axe, 1, .Might, .Thirst, k), CLOAK => made(.Furs, 1, .Stealth, .Sturdy, k)
+        BOOTS => made(.Boots, 2, .Swift, .Grit, k), NEEDLE => made(.Dagger, 3, .Keen, .Swift, k), RING => made(.Ring, 2, .Fortune, .Grace, k)
+        _ => made(.Book, 0, .Lore, .Deep, k),
+    }
+}
+
+/// Word of each one in the adventure files.
+pub fn key(k: u64) -> str { match k { LAMP => "lamp", ROD => "rod", BOWL => "bowl", CROWN => "crown", AXE => "axe", CLOAK => "cloak", BOOTS => "boots", NEEDLE => "needle", RING => "ring", _ => "book" } }
+
+pub fn called(s: str) -> Option<u64> {
+    .Some(match s {
+        "lampara" | "lamp" => LAMP, "vara" | "rod" => ROD, "cuenco" | "bowl" => BOWL, "corona" | "crown" => CROWN, "hacha" | "axe" => AXE
+        "manto" | "cloak" => CLOAK, "botas" | "boots" => BOOTS, "aguja" | "needle" => NEEDLE, "anillo" | "ring" => RING, "libro" | "book" => BOOK
+        _ => return .None,
+    })
+}
+
+/// Clues are numbered through: three for each item.
+pub fn clue(n: u64) -> bnd.book.Words { of(n / CLUES).clues[n % CLUES].clone() }
+
+pub fn truth(n: u64) -> bool { of(n / CLUES).lie != n % CLUES }
+
+/// The trail is clear with every ancient text, or with the rumours that are true.
+pub fn trail(k: u64, known: Vec<u64>) -> bool {
+    for j in 0..CLUES { if truth(k * CLUES + j) && !known.contains(k * CLUES + j) { return false } }
+    true
+}
+
+pub fn of(k: u64) -> Relic {
+    match k {
+        LAMP => Relic {
+            name: w("LA PRIMERA LÁMPARA", "THE FIRST LAMP"), lie: COUNT, fact: "rastro de la lampara", item: item(k)
+            story: w("De ella se encendieron todas las demás. Nunca le ha faltado aceite, y nadie recuerda habérselo puesto.", "Every other lamp was lit from it. It has never run out of oil, and nobody remembers filling it.")
+            gift: w("Quien caiga en combate se levanta con toda la vida, aunque la muerte sea permanente. Una sola vez por persona.", "Whoever falls in combat rises with full health, even if death is permanent. Only once for each person.")
+            clues: [
+                w("«Hubo una lámpara antes que la primera noche. La guarda quien ya no puede verla.»", "\"There was a lamp before the first night. It is kept by one who can no longer see it.\"")
+                w("«Devuelve a quien cayó, pero solo una vez. La segunda, la llama mira hacia otro lado.»", "\"It brings back the fallen, but only once. The second time, the flame looks away.\"")
+                w("«No preguntes dónde está. Pregunta en el gremio de aventureros quién pide perdón.»", "\"Do not ask where it is. Ask the adventurers' guild who is begging forgiveness.\"")
+            ]
+        },
+        ROD => Relic {
+            name: w("LA VARA DEL ORIGEN", "THE ROD OF ORIGIN"), lie: COUNT, fact: "rastro de la vara", item: item(k)
+            story: w("Una rama seca del desierto. Con ella se trazó la primera línea en la arena, y el viento todavía la respeta.", "A dry branch from the desert. It drew the first line in the sand, and the wind still respects it.")
+            gift: w("Una vez por combate dictas una ley, y todos la obedecen hasta el final. Tú también.", "Once per combat you lay down a law, and everyone obeys it until the end. So do you.")
+            clues: [
+                w("«Antes de la ley hubo una rama. Quien la alzaba era el primero en obedecer.»", "\"Before the law there was a branch. Whoever raised it was the first to obey.\"")
+                w("«La Vara no juzga. Espera a que alguien escuche hasta la última palabra.»", "\"The Rod does not judge. It waits for someone to listen to the very last word.\"")
+                w("«Un juicio sin juez sigue abierto. Los mercenarios guardan la citación.»", "\"A trial without a judge remains open. The mercenaries keep the summons.\"")
+            ]
+        },
+        BOWL => Relic {
+            name: w("EL CUENCO QUIETO", "THE STILL BOWL"), lie: COUNT, fact: "rastro del cuenco", item: item(k)
+            story: w("Barro cocido con una grieta. El agua que contiene no se mueve ni cuando corres con él.", "Baked clay with a crack. The water inside does not stir even when you run with it.")
+            gift: w("Una vez por combate bebes, y el tiempo se detiene para todos menos para ti durante tres de tus turnos.", "Once per combat you drink, and time stops for everyone but you during three of your turns.")
+            clues: [
+                w("«El río tiene un lugar donde no corre. Cabe en dos manos.»", "\"The river has one place where it does not flow. It fits in two hands.\"")
+                w("«Quien bebe del Cuenco no va más deprisa. Es lo demás lo que espera.»", "\"Whoever drinks from the Bowl goes no faster. Everything else waits.\"")
+                w("«Una carta viaja hacia quien lo busque. Los comerciantes la tienen sin entregar.»", "\"A letter travels to whoever seeks it. The merchants still have it, undelivered.\"")
+            ]
+        },
+        CROWN => Relic {
+            name: w("LA CORONA PRESTADA", "THE BORROWED CROWN"), lie: 1, fact: "rastro de la corona", item: item(k)
+            story: w("Nadie la ha heredado nunca. Pasó por once cabezas, y las once dijeron que era provisional.", "Nobody has ever inherited it. It sat on eleven heads, and all eleven said it was temporary.")
+            gift: w("Una vez por combate ordenas rendirse a un enemigo con la mitad de la vida o menos. Los más poderosos no obedecen.", "Once per combat you order an enemy at half health or less to surrender. The mightiest do not obey.")
+            clues: [
+                w("Un rey sin reino sigue sentado bajo tierra. Dicen que lleva puesta una corona que no es suya.", "A king without a kingdom still sits underground. They say his crown is not his own.")
+                w("La corona se fundió para hacer cucharas. Mi abuela tenía una.", "The crown was melted down to make spoons. My grandmother had one.")
+                w("El gremio de mercenarios busca a alguien que sepa decirle que no a un rey.", "The mercenaries' guild wants someone who can say no to a king.")
+            ]
+        },
+        AXE => Relic {
+            name: w("EL ÚLTIMO ARGUMENTO", "THE LAST ARGUMENT"), lie: 2, fact: "rastro del hacha", item: item(k)
+            story: w("Se forjó para cortar una discusión. La discusión duró cien años, y el hacha los recuerda todos.", "It was forged to cut an argument short. The argument lasted a hundred years, and the axe remembers them all.")
+            gift: w("Cuando derribas a un enemigo, vuelves a actuar en el acto. Y otra vez, y otra.", "When you bring down an enemy, you act again at once. And again, and again.")
+            clues: [
+                w("Hay un campo de batalla donde no quedan armas. Solo una, y nadie se atreve a recogerla.", "There is a battlefield with no weapons left. Only one, and nobody dares to pick it up.")
+                w("El campeón que guarda el hacha lleva muerto un siglo. Pregunta a los mercenarios: le deben la paga.", "The champion who guards the axe died a century ago. Ask the mercenaries: they owe him wages.")
+                w("El hacha es de cristal. Un solo golpe y se acabó.", "The axe is made of glass. One blow and it is over.")
+            ]
+        },
+        CLOAK => Relic {
+            name: w("EL MANTO DE NADIE", "NOBODY'S CLOAK"), lie: 0, fact: "rastro del manto", item: item(k)
+            story: w("Lo cosió alguien que no quería que le encontraran. Funcionó: nadie sabe quién fue.", "It was sewn by someone who did not want to be found. It worked: nobody knows who.")
+            gift: w("El primer golpe de cada enemigo no encuentra a nadie debajo del manto.", "The first blow of each enemy finds nobody under the cloak.")
+            clues: [
+                w("El manto está en el palacio, a la vista. Cualquiera puede verlo los domingos.", "The cloak is in the palace, in plain sight. Anyone can see it on Sundays.")
+                w("En la frontera hay un puesto donde cada noche cuentan un guardia de más.", "At the border there is a post where every night they count one guard too many.")
+                w("Los aventureros tienen un aviso de búsqueda sin nombre, sin cara y sin delito.", "The adventurers have a wanted notice with no name, no face and no crime.")
+            ]
+        },
+        BOOTS => Relic {
+            name: w("LAS BOTAS DE AYER", "YESTERDAY'S BOOTS"), lie: 1, fact: "rastro de las botas", item: item(k)
+            story: w("Siempre llegan antes que quien las lleva. Las suelas están nuevas; los cordones, agotados.", "They always arrive before whoever wears them. The soles are new; the laces, exhausted.")
+            gift: w("Viajas en un solo paso: sin encuentros, sin peajes y sin pasaje, por lejos que esté.", "You travel in a single step: no encounters, no tolls and no fare, however far it is.")
+            clues: [
+                w("Un mensajero entregó una carta el día antes de que se escribiera. Desde entonces no para.", "A messenger delivered a letter the day before it was written. He has not stopped since.")
+                w("Las botas solo sirven a quien camina hacia atrás. Yo lo probé y casi funciona.", "The boots only work if you walk backwards. I tried it, and it almost worked.")
+                w("El gremio de comerciantes ofrece una fortuna por alcanzar a uno de sus carteros.", "The merchants' guild offers a fortune to whoever catches one of its couriers.")
+            ]
+        },
+        NEEDLE => Relic {
+            name: w("LA AGUJA DE LA VIUDA", "THE WIDOW'S NEEDLE"), lie: 2, fact: "rastro de la aguja", item: item(k)
+            story: w("Cose tan deprisa que la tela no se entera. La carne tampoco.", "It sews so fast that the cloth never notices. Neither does flesh.")
+            gift: w("Cada ataque normal que acierta vacía la barra de tiempo del enemigo.", "Every plain attack that hits empties the enemy's time bar.")
+            clues: [
+                w("Hay un bosque forrado de seda. Lo que lo cose usa una aguja, y la aguja es de acero.", "There is a forest lined with silk. What sews it uses a needle, and the needle is steel.")
+                w("En el mesón de los aventureros hay un encargo que nadie ha devuelto. Huele a telaraña.", "At the adventurers' desk there is a job nobody has ever returned from. It smells of cobweb.")
+                w("La araña solo teme al color amarillo. Lleva flores.", "The spider only fears the color yellow. Bring flowers.")
+            ]
+        },
+        RING => Relic {
+            name: w("EL ANILLO DEL USURERO", "THE USURER'S RING"), lie: 0, fact: "rastro del anillo", item: item(k)
+            story: w("Dentro lleva grabada una cuenta. Cambia cada mañana y siempre sale a favor de quien lo lleva.", "A sum is engraved inside. It changes every morning, always in favor of whoever wears it.")
+            gift: w("Las misiones te pagan el doble, y tu dinero vale lo mismo en cualquier nación.", "Missions pay you double, and your money is worth the same in every nation.")
+            clues: [
+                w("El usurero tiró el anillo al mar. Por eso sube la marea: son los intereses.", "The usurer threw the ring into the sea. That is why the tide rises: it is the interest.")
+                w("Hay una deuda tan vieja que ya nadie la cobra. Crece sola, en un sótano.", "There is a debt so old that nobody collects it. It grows by itself, in a cellar.")
+                w("Los comerciantes guardan un contrato en blanco. Ya tiene tu firma, y aún no has ido.", "The merchants keep a blank contract. It already has your signature, and you have not been there yet.")
+            ]
+        },
+        _ => Relic {
+            name: w("EL LIBRO SIN AUTOR", "THE AUTHORLESS BOOK"), lie: 1, fact: "rastro del libro", item: item(k)
+            story: w("Cuenta lo que estás a punto de hacer. A veces corrige el final.", "It tells what you are about to do. Sometimes it corrects the ending.")
+            gift: w("Fuera del combate, el grupo tira siempre con ventaja.", "Outside combat, the party always rolls with advantage.")
+            clues: [
+                w("En una biblioteca hay un hueco con el tamaño exacto de un libro. El polvo lo rodea con respeto.", "In a library there is a gap the exact size of one book. The dust goes around it with respect.")
+                w("El libro lo escribió un tal Anselmo, de la capital. Ya no firma ejemplares.", "The book was written by a certain Anselm, from the capital. He no longer signs copies.")
+                w("Los aventureros buscan a alguien que responda tres preguntas. Las preguntas aún no existen.", "The adventurers want someone to answer three questions. The questions do not exist yet.")
+            ]
+        },
+    }
+}
+
+/// Best thing known of each form: whether it was found, its best rarity, and the materials, powers and workshops seen, one bit each.
+@derive(std.Json, Copy, Eq, Show) pub struct Page { best: Option<bnd.item.Item>, stuffs: u64, powers: u64, makes: u64 }
+
+/// What the encyclopedia knows. `met` stays forever; `held` are the unique items somebody of this world already carries.
+/// `asked` are the places that already told what they knew: twice the settlement, plus one for its temple. `raised` are those the Lamp brought back.
+@derive(std.Json, Eq, Show) pub struct Codex { pages: Vec<Page>, met: Vec<u64>, held: Vec<u64>, clues: Vec<u64>, asked: Vec<u64>, raised: Vec<str> }
+
+pub fn Codex.new() -> Codex {
+    Codex { pages: Vec.filled<Page>(bnd.item.forms().len(), Page { best: .None, stuffs: 0, powers: 0, makes: 0 }), met: [], held: [], clues: [], asked: [], raised: [] }
+}
+
+pub fn Codex.valid(c: Codex) -> bool {
+    if c.pages.len() != bnd.item.forms().len() { return false }
+    for p in c.pages { if p.best is .Some(i) { if !i.valid() { return false } } }
+    for list in [c.met.clone(), c.held.clone()] { for k in list { if k >= COUNT { return false } } }
+    for k in c.clues { if k >= COUNT * CLUES { return false } }
+    true
+}
+
+fn place<T: std.Eq>(list: [T], x: T) -> u64 {
+    for i in 0..list.len() { if list[i] == x { return i } }
+    0
+}
+
+/// Writes down an item found. Doing it twice changes nothing.
+pub fn Codex.write(mut c: Codex, i: bnd.item.Item) {
+    if i.relic is .Some(k) {
+        if !c.met.contains(k) { c.met.push(k) }
+        if !c.held.contains(k) { c.held.push(k) }
+        return
+    }
+    let n = place(bnd.item.forms(), i.form)
+    let p = c.pages[n]
+    p.stuffs = p.stuffs | (1u64 << i.stuff)
+    p.makes = p.makes | (1u64 << i.make)
+    for q in [i.first, i.second] { if q != bnd.item.Power.Nothing { p.powers = p.powers | (1u64 << place(bnd.item.powers(), q)) } }
+    let better = if p.best is .Some(b) { i.points() > b.points() } else { true }
+    if better { p.best = .Some(i) }
+    c.pages[n] = p
+}
+
+pub fn Codex.learn(mut c: Codex, n: u64) { if !c.clues.contains(n) { c.clues.push(n) } }
+
+/// How many clues of one item are known.
+pub fn Codex.heard(c: Codex, k: u64) -> u64 {
+    let n: u64 = 0
+    for j in 0..CLUES { if c.clues.contains(k * CLUES + j) { n += 1 } }
+    n
+}
+
+/// The trail is clear and nobody has the item.
+pub fn Codex.open(c: Codex, k: u64) -> bool { !c.held.contains(k) && trail(k, c.clues) }
+
+/// A clue not known yet: an ancient text if `holy`, or a rumour. `only` limits it to one item. What is already being followed comes up more often.
+pub fn Codex.next(c: Codex, holy: bool, only: Option<u64>, seed: u64) -> Option<u64> {
+    let pot: Vec<u64> = []
+    for n in 0..COUNT * CLUES {
+        let k = n / CLUES
+        if (k < HOLY) != holy || c.met.contains(k) || c.clues.contains(n) { continue }
+        if only is .Some(x) { if x != k { continue } }
+        for _ in 0..=c.heard(k) * 2 { pot.push(n) }
+    }
+    if pot.len() == 0 { return .None }
+    .Some(pot[bnd.sim.mix(seed) % pot.len()])
+}
+
+pub fn ones(n: u64) -> u64 { let (k, left): (u64, u64) = (0, n); while left > 0 { k += left & 1; left = left >> 1 }; k }

@@ -23,6 +23,8 @@ fn App.renew(mut a: App) {
     a.save.purse = .None
     a.save.quest = .None
     a.save.roam = .None
+    // Unique items are lost with whoever carried them, and can be found again. What was learned stays.
+    if a.save.codex.clone() is .Some(c) { c.held = []; c.raised = []; a.save.codex = .Some(move c) }
     a.leg = []
     // The world remembers what was done, but the guilds do not know the newcomer.
     if a.save.record.clone() is .Some(r) { r.fame = [0, 0, 0]; r.abroad = .None; a.save.record = .Some(move r) }
@@ -195,6 +197,7 @@ fn App.fight(mut a: App) {
         if a.opening.theirs { d.all[i].bar = if hero { d.all[i].bar / 4 } else { bnd.duel.FULL * 9 / 10 } }
         if a.opening.wound && !hero { d.all[i].life = (d.all[i].life * 2 + 2) / 3 }
     }
+    d.raised = a.codex().raised
     a.clash = [bnd.arena.Clash.new(move d, a.poses, a.seed(), a.clock)]
     if a.away() && a.view.len() > 0 { a.clash[0].back = a.view.clone(); a.clash[0].lit = false }
 }
@@ -219,6 +222,8 @@ fn App.finish(mut a: App) {
     let was = a.vigor()
     bag.potions = a.clash[0].duel.potions
     let lines: Vec<(str, u32)> = []
+    let raised = a.clash[0].duel.raised.clone()
+    if raised.len() > 0 { let c = a.codex(); c.raised = move raised; a.keep_codex(move c) }
     if end == bnd.duel.End.Lost { a.clash = []; a.fall(); return }
     let won = end == bnd.duel.End.Won
     let crowd: u64 = a.clash[0].duel.heroes
@@ -330,6 +335,7 @@ fn App.fortune(a: App, mut px: [u32], h: bnd.hero.Hero) {
     bnd.render.text(mut px, "${l.t("ARMAS")} +${bag.blade}   ${l.t("ARMADURAS")} +${bag.ward}", 120, 223, bnd.render.GREY)
     bnd.render.text(mut px, "E: ${l.t("EQUIPO")}", 170, 256, bnd.render.INK)
     bnd.render.text(mut px, "M: ${l.t("MONEDAS")}", 236, 256, bnd.render.INK)
+    bnd.render.text(mut px, "N: ${l.t("ENCICLOPEDIA")}", 306, 256, bnd.render.INK)
     bnd.coin.draw(mut px, a.cash(), 14 + bnd.coin.wide(a.cash()), 239, false)
     bnd.render.text(mut px, "${l.t("EXPERIENCIA")}: $xp", 120, 239, bnd.render.GREY)
 }

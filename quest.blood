@@ -96,20 +96,22 @@ fn blend(s: str) -> u64 { let n: u64 = 7; for c: u32 in s.chars() { n = bnd.sim.
 
 /// Missions on the board of a guild, or at its desk, in the order of this world.
 pub fn offers(book: bnd.book.Book, r: Record, g: Ground, k: Known, guild: str, desk: bool) -> Vec<u64> {
-    let found: Vec<(u64, u64)> = []
+    let found: Vec<(u64, u64, u64)> = []
     for i in book.of(.Mission) {
         let p = book.pieces[i]
+        // Those of the unique items go first, and their trail says whether they are still open.
+        let star = p.group == "unique"
         if p.guild != guild || (p.desk > 0) != desk || p.desk > r.fame[guild_index(guild)] || !meets(p.asks, g, k) { continue }
         // Everyday jobs come back after doing others; the rest happen only once.
         if r.lost.contains(p.name) { continue }
         let recent = false
-        for j in 0..r.done.len() { if r.done[j] == p.name && (p.group != "basic" || j + 3 > r.done.len()) { recent = true } }
+        for j in 0..r.done.len() { if !star && r.done[j] == p.name && (p.group != "basic" || j + 3 > r.done.len()) { recent = true } }
         if recent { continue }
-        found.push((bnd.sim.mix(blend(p.name) ^ g.seed), i))
+        found.push((if star { 0 } else { 1 }, bnd.sim.mix(blend(p.name) ^ g.seed), i))
     }
     found.sort()
     let out: Vec<u64> = []
-    for f in found { if out.len() < 4 { out.push(f.1) } }
+    for f in found { if out.len() < 4 { out.push(f.2) } }
     out
 }
 

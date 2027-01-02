@@ -36,6 +36,12 @@ El proyecto está en **pre-alpha**: se puede crear un mundo y un personaje, expl
 
 ![Una ciudad de otra nación](docs/ciudad.png)
 
+![La enciclopedia: un objeto único y el rumor que mentía](docs/enciclopedia.png)
+
+![Los diez objetos únicos](docs/unicos.png)
+
+![Un monstruo de alto rango y las leyes de la Vara](docs/jefe.png)
+
 ![Mapa del mundo](docs/mundo.png)
 
 ![Elección de rasgos y ropa, con el retrato de cerca](docs/personaje.png)
@@ -51,13 +57,15 @@ Existe:
 - Pueblo inicial isométrico con cuatro arquitecturas posibles: europea clásica, nórdica, de Oriente Medio y china antigua. Se anda, se habla con la gente y se visitan edificios, con miniatura, plano y una cámara que gira. Por las calles pasean vecinos, grupos y una carreta.
 - Una cripta a las afueras, distinta en cada mundo: nueve salas a oscuras, cofres, trampas y un jefe con su historia. Un narrador cuenta cada escena, el grupo elige y los dados deciden. Se baja a solas o con otro aventurero.
 - Combate con barra de tiempo y dados que ruedan sobre una mesa, una habilidad por clase y ataques combinados; experiencia, niveles y muerte permanente opcional.
-- Trece misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
+- Veintitrés misiones de los tres gremios, que se aceptan en el tablón o en el mesón y se juegan con el narrador. Sus escenas cambian de una partida a otra, y lo que se descubre abre otras opciones.
 - Más de tres millones de objetos posibles, generados por combinación y dibujados por piezas. Se compran y venden en la herrería y la tienda, se encuentran en cofres y misiones, y se ven en la figura al ponérselos.
+- Diez objetos únicos, con dibujo, historia y un poder que rompe las reglas. Se llega a ellos siguiendo rumores, que pueden mentir, y textos antiguos, hasta una misión muy difícil.
+- Una enciclopedia con siluetas, pistas y el mejor objeto encontrado de cada tipo.
 - Peniques, bronces, platas y oros con el nombre de cada nación, o de la liga que comparte moneda. Una casa de cambios las convierte según la relación política entre naciones.
-- Viajes por caminos y en barco a cualquier asentamiento del mundo, con treinta encuentros contados por el narrador y fronteras que cobran según la política. Cada lugar, de la aldea a la metrópolis, tiene su tamaño, su arquitectura, sus tiendas, sus misiones y su moneda.
+- Viajes por caminos y en barco a cualquier asentamiento del mundo, con treinta y cinco encuentros contados por el narrador y fronteras que cobran según la política. Cada lugar, de la aldea a la metrópolis, tiene su tamaño, su arquitectura, sus tiendas, sus misiones y su moneda.
 - Menú inicial, hasta ocho partidas guardadas, créditos y opciones de ventana, teclas e idioma (español e inglés).
 
-Todavía **no** hay aventuras largas, enciclopedia de objetos, sonido ni multijugador.
+Todavía **no** hay aventuras largas, sonido ni multijugador.
 
 ## Qué se busca
 

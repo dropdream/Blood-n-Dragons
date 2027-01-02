@@ -323,7 +323,7 @@ pub fn Vault.show(v: Vault, mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delv
     }
 }
 
-fn kind(b: bnd.crypt.Beast) -> u64 { match b { .Rat => 0, .Skeleton => 1, .Spider => 2, .Ghoul => 3, .Digger => 4 } }
+fn kind(b: bnd.crypt.Beast) -> u64 { match b { .Rat => 0, .Skeleton => 1, .Spider => 2, .Ghoul => 3, .Digger => 4, _ => 0 } }
 
 /// Map of what has been seen so far, with the camera's orientation. `cx` is the axis.
 pub fn plan(mut px: [u32], t: bnd.crypt.Crypt, d: bnd.party.Delve, spin: u64, x: u64, y: u64, cx: i64, y0: i64, k: f64) {

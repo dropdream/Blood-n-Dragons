@@ -590,3 +590,94 @@ OPCIÓN Apagar el farol
 EN: Put the lantern out
   BIEN: Buenas noches, piensa {}. El barco cabecea, como si dijera que sí.
   EN: Good night, thinks {}. The ship nods, as if it agreed.
+
+
+# ---------- Lo que se cuenta y lo que está escrito / What is told and what is written ----------
+
+VIAJE la piedra escrita
+PAISAJE ruinas
+TEXTO: Entre las zarzas asoma una losa con letras más viejas que el camino. Alguien intentó borrarlas.
+EN: Among the brambles stands a slab with letters older than the road. Someone tried to erase them.
+OPCIÓN Descifrar la losa (Inteligencia 16)
+EN: Decipher the slab
+  BIEN: {} limpia el musgo con la manga y copia lo que queda.
+  EN: {} wipes off the moss with a sleeve and copies what is left.
+    inscripción
+  MAL: Era la lista de la compra de un gigante. El gigante la estaba buscando: {} corre, tropieza y rueda.
+  EN: It was a giant's shopping list, and the giant wanted it back. {} runs, trips and rolls.
+    herida 5
+OPCIÓN Dormir a su sombra
+EN: Sleep in its shade
+  BIEN: La losa da buena sombra. Será por eso que la pusieron.
+  EN: The slab gives good shade. Perhaps that is why they put it there.
+
+VIAJE el refugio del copista
+PAISAJE montaña
+TEXTO: En un refugio de piedra, un copista ciego sigue copiando. Hace años que no le queda tinta.
+EN: In a stone shelter, a blind copyist goes on copying. He ran out of ink years ago.
+OPCIÓN Leer los surcos (Sabiduría 15)
+EN: Read the grooves
+  BIEN: {} pasa los dedos por la página. La pluma seca lo ha dejado todo escrito.
+  EN: {} runs their fingers over the page. The dry quill has written everything down.
+    inscripción
+  MAL: {} lee en voz alta la línea que no era. El refugio se sacude la nieve, y la tira encima.
+  EN: {} reads the wrong line aloud. The shelter shakes off its snow, right on top of you.
+    herida 5
+OPCIÓN Regalarle un tintero
+EN: Give him an inkwell
+  BIEN: «¿Y qué he escrito todo este tiempo?», pregunta. {} le promete que era muy bueno.
+  EN: "Then what have I been writing all this time?" he asks. {} swears it was very good.
+    curar
+
+VIAJE la ciudad tragada
+PAISAJE desierto
+TEXTO: El viento ha destapado los tejados de una ciudad. Mañana los tapará otra vez.
+EN: The wind has uncovered the rooftops of a city. Tomorrow it will cover them again.
+OPCIÓN Bajar por una chimenea (Destreza 15)
+EN: Climb down a chimney
+  BIEN: Era un archivo. {} sube con una tablilla y con arena en lugares insospechados.
+  EN: It was an archive. {} climbs out with a tablet, and with sand in unexpected places.
+    inscripción
+  MAL: La casa no estaba vacía. Tampoco estaba contenta.
+  EN: The house was not empty. Nor was it happy.
+    combate esqueleto
+OPCIÓN Pasear por los tejados
+EN: Stroll over the rooftops
+  BIEN: {} saluda a las veletas. Una de ellas señala hacia {pueblo}.
+  EN: {} greets the weathervanes. One of them points towards {town}.
+
+VIAJE la hoguera de las historias
+PAISAJE camino
+TEXTO: Alrededor de un fuego, gente que no se conoce se cuenta mentiras. Algunas son verdad.
+EN: Around a fire, strangers tell each other lies. Some of them are true.
+OPCIÓN Contar una mejor (Carisma 13)
+EN: Tell a better one
+  BIEN: {} gana la noche. En pago, alguien le cuenta la suya al oído.
+  EN: {} wins the night. As payment, someone whispers their own.
+    rumor
+  MAL: La historia de {} se queda sin final, y el fuego sin leña. Todos culpan a {}.
+  EN: {}'s story runs out of ending, and the fire out of wood. Everyone blames {}.
+OPCIÓN Escuchar y calentarse
+EN: Listen and keep warm
+  BIEN: Nadie dice nada útil, pero lo dicen muy bien.
+  EN: Nobody says anything useful, but they say it beautifully.
+    curar
+
+VIAJE la taberna flotante
+PAISAJE mar
+TEXTO: Una taberna navega sin barco, atada a tres barriles. Hacen señas: tienen noticias y poca cerveza.
+EN: A tavern sails without a ship, tied to three barrels. They wave: they have news, and little beer.
+OPCIÓN Invitar a una ronda
+EN: Buy a round
+  BIEN: La ronda es cara y la cerveza, salada. Lo que cuentan a cambio, no está mal.
+  EN: The round is expensive and the beer is salty. What they tell in return is not bad.
+    peaje 2
+    rumor
+OPCIÓN Ganarles a los dados (Sabiduría 13)
+EN: Beat them at dice
+  BIEN: {} gana. Pagan con lo único que no se les ha mojado: un secreto.
+  EN: {} wins. They pay with the only thing that is still dry: a secret.
+    rumor
+  MAL: {} pierde hasta la apuesta de mañana.
+  EN: {} loses even tomorrow's bet.
+    peaje 3

@@ -22,6 +22,8 @@ pub struct Clash {
     life: Vec<u64>
     who: Option<u64>
     row: u64
+    /// The list of what the unique items allow is open.
+    inner: bool
     /// Action awaiting a target.
     aim: Option<bnd.duel.Act>
     target: u64
@@ -109,7 +111,7 @@ pub fn Clash.new(move duel: bnd.duel.Duel, cache: [Vec<Vec<u32>>], seed: u64, no
             poses.push(same ?? [bnd.beast.large(b, false), bnd.beast.large(b, true)])
         } else { poses.push([]) }
     }
-    Clash { duel: move duel, back: backdrop(seed), lit: true, poses: move poses, life: move life, who: .None, row: 0, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
+    Clash { duel: move duel, back: backdrop(seed), lit: true, poses: move poses, life: move life, who: .None, row: 0, inner: false, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
 }
 
 pub fn figures(h: bnd.hero.Hero) -> Vec<Vec<u32>> { [bnd.beast.hero(h, 0), bnd.beast.hero(h, 1), bnd.beast.hero(h, 2)] }
@@ -141,13 +143,21 @@ pub fn Clash.tick(mut c: Clash, now: u64, wait: bool) {
     let who = c.duel.ready()
     if who.is_none() || !wait { c.duel.pass(ms) }
     let who = c.duel.ready()
-    if who != c.who || c.row >= c.count() { c.who = who; c.row = 0; c.aim = .None }
-    if c.aim.is_some() && !c.duel.alive(c.target) { c.target = c.first() }
+    if who != c.who || c.row >= c.count() { c.who = who; c.row = 0; c.inner = false; c.aim = .None }
+    if c.aim is .Some(a) { let list = c.duel.targets(a); if list.len() == 0 { c.aim = .None } else if !list.contains(c.target) { c.target = list[0] } }
 }
 
 fn span(s: bnd.duel.Sign) -> u64 { match s { .Down => 420, .Poison => 480, _ => BEAT } }
 
-fn Clash.count(c: Clash) -> u64 { if c.who is .Some(w) { c.duel.acts(w).len() } else { 1 } }
+/// What is on the open menu.
+fn Clash.acts(c: Clash, w: u64) -> Vec<bnd.duel.Act> {
+    if !c.inner { return c.duel.acts(w) }
+    let out: Vec<bnd.duel.Act> = []
+    for k in c.duel.boons(w) { out.push(.Boon(k)) }
+    out
+}
+
+fn Clash.count(c: Clash) -> u64 { if c.who is .Some(w) { c.acts(w).len() } else { 1 } }
 
 fn Clash.first(c: Clash) -> u64 { let f = c.duel.foes(); if f.len() > 0 { f[0] } else { c.duel.heroes } }
 
@@ -160,11 +170,11 @@ pub fn Clash.press(mut c: Clash, key: i32) {
     }
     let .Some(w) = c.who else { return }
     if !c.calm() || !c.duel.alive(w) { return }
-    let acts = c.duel.acts(w)
+    let acts = c.acts(w)
     if c.aim is .Some(a) {
         if key == 27 || key == 8 { c.aim = .None; return }
         if key == 13 || key == 32 { c.order(w, a, c.target); return }
-        let foes = c.duel.foes()
+        let foes = c.duel.targets(a)
         for i in 0..foes.len() {
             if foes[i] == c.target {
                 if key == 39 || key == 40 { c.target = foes[(i + 1) % foes.len()] }
@@ -175,13 +185,16 @@ pub fn Clash.press(mut c: Clash, key: i32) {
         return
     }
     let n = acts.len()
+    if (key == 27 || key == 8) && c.inner { c.inner = false; c.row = 0; return }
     if key == 40 { c.row = (c.row + 1) % n }
     else if key == 38 { c.row = (c.row + n - 1) % n }
     else if key == 39 || key == 37 { if c.row + 4 < n { c.row += 4 } else if c.row >= 4 { c.row -= 4 } else if n > 4 { c.row = n - 1 } }
     else if key == 13 || key == 32 {
         let a = acts[c.row]
-        if c.duel.aims(w, a) && c.duel.foes().len() > 1 { c.aim = .Some(a); c.target = c.first() }
-        else { let goal = c.first(); c.order(w, a, goal) }
+        if a == bnd.duel.Act.Relic { c.inner = true; c.row = 0; return }
+        let list = c.duel.targets(a)
+        if c.duel.aims(w, a) && list.len() > 1 { c.aim = .Some(a); c.target = list[0] }
+        else { let goal = if list.len() > 0 { list[0] } else { c.first() }; c.order(w, a, goal) }
     }
 }
 
@@ -190,6 +203,7 @@ fn Clash.order(mut c: Clash, who: u64, a: bnd.duel.Act, whom: u64) {
     c.duel.act(who, a, whom)
     c.who = .None
     c.aim = .None
+    c.inner = false
     c.row = 0
 }
 
@@ -205,7 +219,7 @@ fn Clash.feet(c: Clash, i: u64) -> (i64, i64) {
 pub fn act_name(d: bnd.duel.Duel, who: u64, a: bnd.duel.Act) -> str {
     let c: bnd.hero.Calling = d.calling(who)
     match a {
-        .Strike => "ATACAR", .Skill => bnd.duel.skill(c), .Breath => "ALIENTO DE DRAGÓN", .Potion => "POCIÓN", .Guard => "DEFENDER", .Hold => "ESPERAR", .Flee => "HUIR"
+        .Strike => "ATACAR", .Skill => bnd.duel.skill(c), .Breath => "ALIENTO DE DRAGÓN", .Potion => "POCIÓN", .Guard => "DEFENDER", .Hold => "ESPERAR", .Flee => "HUIR", .Relic => "OBJETO ÚNICO", .Boon(k) => bnd.duel.boon_name(k)
         .Join => if d.pal(who) is .Some(p) { bnd.duel.joint(c, d.calling(p)) } else { "" }
     }
 }
@@ -214,6 +228,7 @@ fn about(d: bnd.duel.Duel, who: u64, a: bnd.duel.Act) -> str {
     match a {
         .Strike => "UN GOLPE CON TU ARMA", .Skill => bnd.duel.skill_about(d.calling(who)), .Breath => "ALCANZA A TODOS LOS ENEMIGOS", .Potion => "CURA A QUIEN ESTÉ PEOR"
         .Guard => "MÁS DEFENSA HASTA EL PRÓXIMO TURNO", .Hold => "ESPERA A TU COMPAÑERO PARA COMBINAR", .Flee => "SI FALLA, PIERDES EL TURNO", .Join => "GASTA LOS DOS TURNOS Y NUNCA FALLA"
+        .Relic => "LO QUE SOLO TÚ PUEDES HACER", .Boon(k) => bnd.duel.boon_about(k)
     }
 }
 
@@ -225,7 +240,7 @@ fn bar(mut px: [u32], x: i64, y: i64, w: i64, now: u64, top: u64, color: u32) {
 }
 
 /// Colour of an event over the figure.
-fn hue(s: bnd.duel.Sign) -> u32 { match s { .Hit | .Crit | .Down => bnd.render.RED, .Heal | .Poison => bnd.render.GREEN, .Stun | .Slow | .Haste => bnd.render.BLUE, _ => bnd.render.INK } }
+fn hue(s: bnd.duel.Sign) -> u32 { match s { .Hit | .Crit | .Down => bnd.render.RED, .Heal | .Poison => bnd.render.GREEN, .Stun | .Slow | .Haste | .Law => bnd.render.BLUE, _ => bnd.render.INK } }
 
 pub fn Clash.show(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
     for i in 0..px.len() { px[i] = c.back[i] }
@@ -315,7 +330,7 @@ fn Clash.effect(c: Clash, mut px: [u32], e: bnd.duel.Event, part: f64, l: bnd.la
     if part < 0.42 && blow || e.sign == bnd.duel.Sign.Down { return }
     let s = match e.sign {
         .Hit => "${e.amount}", .Crit => "${e.amount}!", .Miss => l.t("FALLA"), .Heal => "+${e.amount}", .Poison => if e.amount == 0 { l.t("VENENO") } else { "${e.amount}" }
-        .Stun => l.t("PARÁLISIS"), .Caught => l.t("NO LO CONSIGUE"), .Fled => l.t("ESCAPA"), .Guard => l.t("EN GUARDIA"), _ => ""
+        .Stun => l.t("PARÁLISIS"), .Caught => l.t("NO LO CONSIGUE"), .Fled => l.t("ESCAPA"), .Guard => l.t("EN GUARDIA"), .Haste => l.t("OTRA VEZ"), .Slow => l.t("PIERDE EL TURNO"), .Law => "", _ => ""
     }
     let y = by - 88 - (part * 10.0).to_i64()
     let w = bnd.render.width(s)
@@ -328,15 +343,15 @@ fn Clash.panel(c: Clash, mut px: [u32], l: bnd.lang.Lang) {
     bnd.talk.frame(mut px, 0, PANEL, 266, 270)
     bnd.talk.frame(mut px, 266, PANEL, 480, 270)
     if c.who is .Some(w) && c.calm() {
-        let acts = d.acts(w)
+        let acts = c.acts(w)
         if c.aim.is_some() {
             bnd.render.text(mut px, l.t("ELIGE ENEMIGO"), 14, PANEL + 11, bnd.render.INK)
             bnd.render.text(mut px, l.t(d.all[c.target].name), 14, PANEL + 26, bnd.render.RED)
             bnd.render.text(mut px, l.t("FLECHAS: CAMBIAR   ESC: VOLVER"), 14, PANEL + 48, bnd.render.DIM)
         } else {
             for i in 0..acts.len() {
-                let x: i64 = if i < 4 { 20 } else { 152 }
-                let y = PANEL + 9 + (i % 4).to_i64() * 10
+                let x: i64 = if i < 4 || c.inner { 20 } else { 152 }
+                let y = PANEL + (if c.inner && acts.len() > 4 { 6 + i.to_i64() * 9 } else if c.inner { 9 + i.to_i64() * 10 } else { 9 + (i % 4).to_i64() * 10 })
                 let hot = i == c.row
                 let extra = if acts[i] == bnd.duel.Act.Potion { " ${d.potions}" } else { "" }
                 bnd.render.text(mut px, "${l.t(act_name(d, w, acts[i]))}$extra", x, y, if hot { bnd.render.RED } else { bnd.render.INK })

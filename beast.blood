@@ -8,7 +8,9 @@ fn ground(turn: f64) -> bnd.sculpt.Frame { bnd.sculpt.Frame.world().moved(v(65.0
 
 /// `strike` moves the body forward to attack.
 pub fn sculpt(b: bnd.crypt.Beast, turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
-    match b { .Rat => rat(turn, strike), .Skeleton => skeleton(turn, strike), .Spider => spider(turn, strike), .Ghoul => ghoul(turn, strike, false), .Digger => ghoul(turn, strike, true) }
+    match b { .Rat => rat(turn, strike), .Skeleton => skeleton(turn, strike), .Spider => spider(turn, strike), .Ghoul => ghoul(turn, strike, false), .Digger => ghoul(turn, strike, true)
+        .Matriarch => { let s = spider(turn, strike); queen(mut s, ground(turn), strike); s }, .King => { let s = ghoul(turn, strike, false); crown(mut s); s }, .Champion => { let s = skeleton(turn, strike); plume(mut s); s }
+    }
 }
 
 fn eyes(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, list: [(f64, f64, f64, f64)]) {
@@ -76,6 +78,38 @@ fn spider(turn: f64, strike: bool) -> bnd.sculpt.Sculpt {
     for k in [-1.0f64, 1.0f64] { s.vine([f.at(k * 5.0, -29.0 - lift, 33.0), f.at(k * 6.5, -20.0 - lift, 37.0), f.at(k * 3.0, -12.0 - lift, 35.0)], f.x, 3.4, 0.8, 1.0) }
     eyes(mut s, f, [(4.5, -37.0 - lift, 33.0, 3.0), (9.0, -40.0 - lift, 28.0, 2.2)])
     s
+}
+
+/// The matriarch carries her eggs in a bag of silk and wears a row of needles.
+fn queen(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, strike: bool) {
+    let lift = if strike { 12.0 } else { 0.0 }
+    s.start(bnd.sculpt.stuff(1.25), 2.0)
+    for i in 0u64..7 { let t = i.to_f64() * 0.9; s.egg(f, std.f64.cos(t) * 13.0, -70.0 - lift * 0.4 - (if i == 0 { 7.0 } else { 0.0 }), -32.0 + std.f64.sin(t) * 15.0, 8.0, 8.0, 8.0) }
+    s.start(bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(1.0) }, 0.0)
+    for k in [-1.0f64, 0.0f64, 1.0f64] { s.rod(f.at(k * 5.0, -42.0 - lift, 18.0), f.at(k * 15.0, -66.0 - lift - (if k == 0.0 { 8.0 } else { 0.0 }), 20.0), f.x, 2.4, 0.6, 1.0) }
+    eyes(mut s, f, [(3.0, -42.0 - lift, 31.0, 2.6), (7.0, -44.0 - lift, 26.0, 2.2)])
+}
+
+/// Golden crown over the brow.
+fn crown(mut s: bnd.sculpt.Sculpt) {
+    let (c, u) = (s.head, s.unit)
+    s.start(bnd.sculpt.Stuff { shine: 0.8, ..bnd.sculpt.dyed(bnd.render.GOLD) }, 0.0)
+    for i in 0u64..10 {
+        let (t, next) = (i.to_f64() * 0.6283, (i + 1).to_f64() * 0.6283)
+        let (r, y) = (23.0 * u, -17.0 * u)
+        let (x, z) = (std.f64.cos(t) * r, std.f64.sin(t) * r - 2.0 * u)
+        s.rod(c.at(x, y, z), c.at(std.f64.cos(next) * r, y, std.f64.sin(next) * r - 2.0 * u), c.y, 4.0 * u, 4.0 * u, 0.5)
+        if i % 2 == 0 { s.rod(c.at(x, y, z), c.at(x * 1.12, y - 15.0 * u, z * 1.12), c.x, 4.0 * u, 0.8 * u, 1.0) }
+    }
+}
+
+/// Crest of the champion, and the cape that time has left.
+fn plume(mut s: bnd.sculpt.Sculpt) {
+    let (c, u) = (s.head, s.unit)
+    s.start(bnd.sculpt.Stuff { shine: 0.8, ..bnd.sculpt.stuff(0.7) }, 0.0)
+    for k in [-1.0f64, 1.0f64] { s.vine([c.at(k * 18.0 * u, -14.0 * u, 0.0), c.at(k * 34.0 * u, -22.0 * u, 2.0 * u), c.at(k * 38.0 * u, -42.0 * u, 6.0 * u)], c.z, 6.0 * u, 1.0 * u, 1.0) }
+    s.start(bnd.sculpt.dyed(bnd.render.RED), 0.0)
+    for i in 0u64..7 { let t = i.to_f64() / 6.0; s.rod(c.at(0.0, -24.0 * u, (16.0 - t * 40.0) * u), c.at(0.0, (-46.0 + t * t * 26.0) * u, (10.0 - t * 52.0) * u), c.x, 4.5 * u, 2.0 * u, 1.0) }
 }
 
 /// Elbows, hands, knees and ankles of a guard stance with legs apart.
@@ -225,7 +259,7 @@ pub const SH: u64 = 62
 
 /// Combat figure of a monster, turned to the right.
 pub fn large(b: bnd.crypt.Beast, strike: bool) -> Vec<u32> {
-    stamp(sculpt(b, -0.85, strike), AW, AH, if b == bnd.crypt.Beast.Digger { ZOOM * 1.15 } else { ZOOM }, FOOT)
+    stamp(sculpt(b, -0.85, strike), AW, AH, match b { .Digger => ZOOM * 1.15, .Matriarch => ZOOM * 1.45, .King | .Champion => ZOOM * 1.2, _ => ZOOM }, FOOT)
 }
 
 /// Combat figure of a character, turned to the left. `pose`: 0 on guard, 1 attack, 2 kneeling.

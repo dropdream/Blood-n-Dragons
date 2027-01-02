@@ -129,11 +129,13 @@ fn App.meet(mut a: App) {
                     let talk = bnd.talk.indoors(g.world, place, t.houses[i], hero, a.options.lang)
                     talk.face = bnd.talk.portrait(t.houses[i].keeper.hero)
                     a.post(mut talk, t.houses[i].kind)
+                    if t.houses[i].kind == bnd.arch.Kind.Inn || t.houses[i].kind == bnd.arch.Kind.Temple { a.confide(mut talk, true) }
                     a.talk = .Some(move talk)
                 },
                 .Person(i) => {
                     let talk = bnd.talk.street(g.world, place, t.people[i], hero, a.options.lang)
                     talk.face = bnd.talk.portrait(t.people[i].hero)
+                    if t.people[i].role == bnd.town.Role.Elder { a.confide(mut talk, false) }
                     a.talk = .Some(move talk)
                     // The speaker turns toward the player.
                     let n = t.people[i]

@@ -18,11 +18,14 @@ test "races, classes, features and keys have translations" {
     }
     for c in bnd.hero.callings() { assert english(bnd.duel.skill(c)).is_some(); assert english(bnd.duel.skill_about(c)).is_some() }
     for b in bnd.crypt.beasts() { assert english(bnd.duel.beast_name(b)).is_some() }
+    for b in bnd.crypt.bosses() { assert english(bnd.duel.beast_name(b)).is_some() }
+    for k in 0..=bnd.duel.YIELD { assert english(bnd.duel.boon_name(k)).is_some(); assert english(bnd.duel.boon_about(k)).is_some() }
     for i in 0..bnd.options.ACTIONS { assert english(bnd.options.action_name(i)).is_some() }
 }
 
 test "items, slots and their effects have translations" {
     let r = bnd.sim.Rng.new(1)
+    assert english(bnd.item.rarity_name(5)).is_some()
     for k in 0..bnd.item.RARITIES { assert english(bnd.item.rarity_name(k)).is_some() }
     for s in bnd.item.slots() { assert english(bnd.market.slot_name(s)).is_some() }
     for make in 0u64..4 { assert english(bnd.item.forge(mut r, .Ring, 0, make).origin()).is_some() }

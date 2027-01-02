@@ -23,6 +23,11 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - El recuadro de un cofre crece si el nombre de la moneda es largo.
 - Las partidas anteriores se abren en su pueblo inicial.
 - El juego ya dibuja las comillas « » y la Ü.
+- Diez objetos únicos, uno de cada en todo el mundo, con dibujo, historia y poder propios: levantar a quien cae, dictar una ley en combate, detener el tiempo o viajar en un solo paso.
+- Su rastro se sigue con rumores en posadas, caminos y gente mayor, y con textos antiguos. No todos los rumores son ciertos. Al completarlo, un gremio ofrece una misión muy difícil.
+- Diez misiones nuevas, cinco encuentros de viaje y tres monstruos de alto rango: la Matriarca, el Rey Necrófago y el Campeón.
+- Enciclopedia, desde la ficha con N: lo desconocido se ve como silueta, y guarda las pistas, el mejor objeto de cada tipo y lo que falta por descubrir.
+- Los archivos de `aventuras/` pueden dar rumores, textos antiguos y objetos únicos.
 
 ## v0.2.0-pre-alpha (1 de enero de 2027)
 

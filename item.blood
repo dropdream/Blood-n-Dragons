@@ -18,7 +18,10 @@ namespace bnd.item
 }
 
 /// Style of the workshop, from 0 to 3, in the order of `bnd.world.cultures`.
-@derive(std.Json, Copy, Eq, Show) pub struct Item { form: Form, stuff: u64, grade: u64, make: u64, first: Power, rank: u64, second: Power, extra: u64 }
+@derive(std.Json, Copy, Eq, Show) pub struct Item { form: Form, stuff: u64, grade: u64, make: u64, first: Power, rank: u64, second: Power, extra: u64
+    /// Number of the unique item it is. Missing in everything else.
+    relic: Option<u64>
+}
 
 pub const STUFFS: u64 = 6
 pub const GRADES: u64 = 4
@@ -125,6 +128,7 @@ fn agree(stem: str, sort: u64) -> str {
 }
 
 pub fn Item.name(i: Item, l: bnd.lang.Lang) -> str {
+    if i.relic is .Some(k) { return bnd.relic.of(k).name.get(l) }
     let f = i.form.info()
     let (es, en) = stuff_name(f.family, i.stuff)
     let (a, b) = (power_name(i.first), power_name(i.second))
@@ -166,10 +170,10 @@ pub fn Item.points(i: Item) -> i64 { worth(i.stuff, i.grade, i.rank + i.extra) }
 
 fn scale(points: i64) -> u64 { if points <= 2 { 0 } else if points <= 6 { 1 } else if points <= 12 { 2 } else if points <= 19 { 3 } else { 4 } }
 
-/// From 0, common, to 4, legendary.
-pub fn Item.rarity(i: Item) -> u64 { scale(i.points()) }
+/// From 0, common, to 4, legendary. The unique ones are above.
+pub fn Item.rarity(i: Item) -> u64 { if i.relic.is_some() { 5 } else { scale(i.points()) } }
 
-pub fn rarity_name(r: u64) -> str { match r { 0 => "COMÚN", 1 => "POCO COMÚN", 2 => "RARO", 3 => "ÉPICO", _ => "LEGENDARIO" } }
+pub fn rarity_name(r: u64) -> str { match r { 0 => "COMÚN", 1 => "POCO COMÚN", 2 => "RARO", 3 => "ÉPICO", 5 => "ÚNICO", _ => "LEGENDARIO" } }
 
 /// Base price, before haggling.
 pub fn Item.price(i: Item) -> u64 {
@@ -179,6 +183,7 @@ pub fn Item.price(i: Item) -> u64 {
 }
 
 pub fn Item.valid(i: Item) -> bool {
+    if i.relic is .Some(k) { return k < bnd.relic.COUNT && i == bnd.relic.item(k) }
     let s = i.form.info().slot
     if i.stuff >= STUFFS || i.grade >= GRADES || i.make > 3 || i.rank > RANKS || i.extra > RANKS { return false }
     if (i.first == Power.Nothing) != (i.rank == 0) || (i.second == Power.Nothing) != (i.extra == 0) { return false }
@@ -199,7 +204,7 @@ pub fn forge(mut r: bnd.sim.Rng, form: Form, rarity: u64, make: u64) -> Item {
     for p in powers() { if p.suits(form.info().slot) { fit.push(p) } }
     let a = r.pick(fit.len())
     let b = (a + 1 + r.pick(fit.len() - 1)) % fit.len()
-    Item { form, stuff, grade, make: make % 4, first: if rank > 0 { fit[a] } else { .Nothing }, rank, second: if extra > 0 { fit[b] } else { .Nothing }, extra }
+    Item { form, stuff, grade, make: make % 4, first: if rank > 0 { fit[a] } else { .Nothing }, rank, second: if extra > 0 { fit[b] } else { .Nothing }, extra, relic: .None }
 }
 
 /// What the things worn add up to. `guard` replaces the protection of the class outfit if it is better.
@@ -285,6 +290,9 @@ pub fn Item.about(i: Item, l: bnd.lang.Lang) -> Vec<str> {
     for k in 0..bnd.hero.STATS { if g.checks[k] > 0 { out.push("+${g.checks[k]} ${l.t("A TIRADAS DE")} ${l.t(bnd.hero.stat_long(k))}") } }
     out
 }
+
+/// True if it can be used without losing aim. A unique item suits whoever carries it.
+pub fn Item.suits(i: Item, h: bnd.hero.Hero) -> bool { i.relic.is_some() || trained(h, i.form) }
 
 /// True if the class has been taught to use it. Nobody is forbidden anything: without training, aim suffers.
 pub fn trained(h: bnd.hero.Hero, f: Form) -> bool {

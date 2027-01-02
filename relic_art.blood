@@ -1,0 +1,174 @@
+/// The ten unique items, modelled one by one: none of them comes from the moulds of the others.
+namespace bnd.arms
+
+fn gold() -> bnd.sculpt.Stuff { bnd.sculpt.Stuff { shine: 0.5, ..bnd.sculpt.dyed(bnd.render.GOLD) } }
+fn blue() -> bnd.sculpt.Stuff { bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.dyed(bnd.render.BLUE) } }
+fn red() -> bnd.sculpt.Stuff { bnd.sculpt.dyed(bnd.render.RED) }
+fn tone(t: f64) -> bnd.sculpt.Stuff { bnd.sculpt.stuff(t) }
+fn steel(t: f64) -> bnd.sculpt.Stuff { bnd.sculpt.Stuff { shine: 0.9, ..bnd.sculpt.stuff(t) } }
+
+/// Those that are held. `false` if it is not a weapon with its own shape.
+fn arm_relic(mut s: bnd.sculpt.Sculpt, k: u64, f: bnd.sculpt.Frame, h: f64) -> bool {
+    match k {
+        // A dry branch, forked, with one living leaf.
+        bnd.relic.ROD => {
+            s.start(tone(0.62), h * 0.04)
+            s.vine([f.at(-h * 0.08, h * 2.0, 0.0), f.at(h * 0.10, h * 0.9, 0.0), f.at(-h * 0.06, 0.0, 0.0), f.at(h * 0.12, -h * 0.8, 0.0), f.at(-h * 0.02, -h * 1.5, 0.0), f.at(h * 0.16, -h * 2.1, 0.0)], f.z, h * 0.09, h * 0.03, 1.0)
+            s.vine([f.at(h * 0.10, -h * 0.75, 0.0), f.at(h * 0.40, -h * 1.15, 0.0), f.at(h * 0.38, -h * 1.6, 0.0)], f.z, h * 0.06, h * 0.015, 1.0)
+            s.vine([f.at(0.0, -h * 1.4, 0.0), f.at(-h * 0.32, -h * 1.7, 0.0), f.at(-h * 0.34, -h * 2.05, 0.0)], f.z, h * 0.05, h * 0.015, 1.0)
+            s.vine([f.at(h * 0.06, h * 0.7, 0.0), f.at(-h * 0.22, h * 0.45, 0.0)], f.z, h * 0.05, h * 0.02, 1.0)
+            s.start(bnd.sculpt.dyed(bnd.render.GREEN), 0.0)
+            s.egg(f.moved(f.at(h * 0.50, -h * 1.66, 0.0)).roll(0.7), 0.0, 0.0, 0.0, h * 0.08, h * 0.18, h * 0.03)
+        },
+        // Double blade, too large, with the notches of a hundred years.
+        bnd.relic.AXE => {
+            s.start(tone(0.40), 0.0)
+            shaft(mut s, f, h * 1.1, -h * 2.0, h * 0.07)
+            s.start(steel(1.0), 0.0)
+            for k in [-1.0f64, 1.0f64] {
+                let g = f.moved(f.at(k * h * 0.36, -h * 1.45, 0.0))
+                s.egg(g, 0.0, 0.0, 0.0, h * 0.42, h * 0.62, h * 0.05)
+                s.hollow(g, -k * h * 0.22, -h * 0.66, 0.0, h * 0.36, h * 0.42, h * 0.3)
+                s.hollow(g, -k * h * 0.22, h * 0.66, 0.0, h * 0.36, h * 0.42, h * 0.3)
+                for y in [-0.24f64, 0.10, 0.30] { s.hollow(g, k * h * 0.44, (y + k * 0.05) * h, 0.0, h * 0.07, h * 0.04, h * 0.3) }
+            }
+            s.start(red(), 0.0)
+            for y in [-1.0f64, -0.84, 0.0, 0.16, 0.32] { s.block(f, 0.0, y * h, 0.0, h * 0.095, h * 0.05, h * 0.095, h * 0.02) }
+            s.start(gold(), 0.0)
+            s.block(f, 0.0, -h * 1.45, 0.0, h * 0.11, h * 0.30, h * 0.11, h * 0.03)
+            s.egg(f, 0.0, h * 1.14, 0.0, h * 0.11, h * 0.11, h * 0.11)
+        },
+        // A sewing needle the size of a sword, still threaded.
+        bnd.relic.NEEDLE => {
+            s.start(steel(1.0), 0.0)
+            s.rod(f.at(0.0, h * 0.20, 0.0), f.at(0.0, -h * 1.9, 0.0), f.x, h * 0.075, h * 0.008, 1.0)
+            hoop(mut s, f.moved(f.at(0.0, h * 0.42, 0.0)), h * 0.11, h * 0.24, h * 0.045, 0.0, 6.2832)
+            s.start(red(), 0.0)
+            s.vine([f.at(-h * 0.06, h * 0.50, 0.0), f.at(h * 0.30, h * 0.74, h * 0.1), f.at(h * 0.44, h * 0.20, h * 0.1), f.at(h * 0.20, -h * 0.20, h * 0.1), f.at(h * 0.50, -h * 0.70, h * 0.1), f.at(h * 0.34, -h * 1.10, h * 0.1)], f.z, h * 0.03, h * 0.02, 1.0)
+        },
+        _ => return false,
+    }
+    true
+}
+
+/// Each one in its shop window. None if the ordinary model will do.
+fn exhibit(k: u64) -> Option<bnd.sculpt.Sculpt> {
+    let s = bnd.sculpt.Sculpt.new(.Human)
+    let f = bnd.sculpt.Frame.world().yaw(-0.35)
+    match k {
+        // Clay lamp with its flame.
+        bnd.relic.LAMP => {
+            s.start(tone(0.80), 1.5)
+            s.egg(f, -2.0, 14.0, 0.0, 22.0, 11.0, 15.0)
+            s.vine([f.at(12.0, 13.0, 0.0), f.at(26.0, 9.0, 0.0), f.at(33.0, 3.0, 0.0)], f.z, 7.0, 4.0, 1.0)
+            s.block(f, -2.0, 26.0, 0.0, 11.0, 2.5, 9.0, 1.5)
+            s.start(tone(0.60), 0.0)
+            hoop(mut s, f.moved(f.at(-26.0, 10.0, 0.0)), 8.0, 9.0, 2.4, 0.6, 5.7)
+            s.start(gold(), 0.0)
+            s.egg(f, -2.0, 4.0, 0.0, 10.0, 3.0, 8.0)
+            s.start(bnd.sculpt.dyed(bnd.render.GOLD), 1.0)
+            s.loft(f.moved(f.at(34.0, 0.0, 0.0)), [bnd.sculpt.bent(-34.0, 0.6, 0.6, 3.0, 0.0), bnd.sculpt.bent(-22.0, 4.0, 3.5, -1.0, 0.0), cut(-8.0, 7.5, 6.0), cut(0.0, 3.0, 3.0)])
+            s.start(tone(1.3), 0.0)
+            s.egg(f, 34.0, -7.0, 6.0, 3.6, 6.5, 2.5)
+        },
+        // Cracked bowl, seen from above: the water is flat.
+        bnd.relic.BOWL => {
+            let g = f.pitch(0.55)
+            s.start(tone(0.66), 0.0)
+            s.egg(g, 0.0, 6.0, 0.0, 32.0, 24.0, 32.0)
+            s.hollow(g, 0.0, -18.0, 0.0, 29.0, 27.0, 29.0)
+            s.hollow(g, 0.0, -36.0, 0.0, 60.0, 30.0, 60.0)
+            s.start(tone(0.95), 0.0)
+            for k in 0u64..20 {
+                let ((z0, x0), (z1, x1)) = (std.f64.sin_cos(k.to_f64() * 0.31416), std.f64.sin_cos((k + 1).to_f64() * 0.31416))
+                s.rod(g.at(x0 * 30.5, -5.0, z0 * 30.5), g.at(x1 * 30.5, -5.0, z1 * 30.5), g.y, 2.2, 2.2, 1.0)
+            }
+            s.start(blue(), 0.0)
+            s.egg(g, 0.0, 0.0, 0.0, 27.5, 1.6, 27.5)
+            s.start(tone(0.02), 0.0)
+            s.vine([g.at(6.0, -3.0, 32.0), g.at(10.0, 6.0, 31.0), g.at(4.0, 12.0, 30.0), g.at(8.0, 20.0, 25.0)], g.z, 1.3, 0.6, 1.0)
+        },
+        // Crown of eleven points, one for each head, on a cushion.
+        bnd.relic.CROWN => {
+            let g = f.pitch(0.28)
+            s.start(red(), 4.0)
+            s.block(g, 0.0, 24.0, 0.0, 30.0, 6.0, 26.0, 6.0)
+            for a in [-1.0f64, 1.0f64] { s.egg(g, a * 30.0, 24.0, 24.0, 4.0, 4.0, 4.0) }
+            s.start(gold(), 0.5)
+            for k in 0u64..22 {
+                let ((z0, x0), (z1, x1)) = (std.f64.sin_cos(k.to_f64() * 0.2856), std.f64.sin_cos((k + 1).to_f64() * 0.2856))
+                for y in [14.0f64, 8.0, 2.0] { s.rod(g.at(x0 * 25.0, y, z0 * 23.0), g.at(x1 * 25.0, y, z1 * 23.0), g.y, 3.6, 3.6, 0.6) }
+                if k % 2 == 0 { s.rod(g.at(x0 * 25.0, 0.0, z0 * 23.0), g.at(x0 * 29.0, -20.0, z0 * 27.0), g.x, 3.6, 0.7, 0.7) }
+            }
+            s.start(blue(), 0.0)
+            for k in 0u64..11 { let (z, x) = std.f64.sin_cos(k.to_f64() * 0.5712 + 0.2856); s.egg(g, x * 28.0, 8.0, z * 26.0, 2.8, 3.6, 2.8) }
+        },
+        // Nobody, standing up: a closed cloak with an empty hood.
+        bnd.relic.CLOAK => {
+            s.start(tone(0.62), 2.0)
+            s.loft(f, [cut(-38.0, 5.0, 5.0), cut(-33.0, 12.0, 13.0), cut(-20.0, 14.0, 14.0), cut(-10.0, 20.0, 12.0), cut(14.0, 23.0, 14.0), cut(40.0, 31.0, 19.0)])
+            s.hollow(f, 1.0, -24.0, 15.0, 8.5, 11.0, 11.0)
+            s.start(tone(0.03), 0.0)
+            s.egg(f, 1.0, -24.0, 5.0, 8.0, 10.5, 4.0)
+            s.start(tone(0.85), 0.0)
+            hoop(mut s, f.moved(f.at(1.0, -24.0, 12.0)), 9.0, 11.5, 1.8, 0.0, 6.2832)
+            for x in [-15.0f64, -6.0, 5.0, 16.0] { s.rod(f.at(x * 0.55, -6.0, 13.0), f.at(x * 1.2, 39.0, 20.0), f.z, 1.2, 1.8, 1.0) }
+            s.start(blue(), 0.0)
+            s.egg(f, 1.0, -10.0, 15.0, 3.5, 3.5, 3.0)
+        },
+        // Two boots in mid-stride, winged, and already leaving.
+        bnd.relic.BOOTS => {
+            for k in [0.0f64, 1.0] {
+                let g = bnd.sculpt.Frame.world().yaw(-0.5).moved(bnd.sculpt.v(-22.0 + k * 40.0, 8.0 - k * 14.0, k * 8.0)).roll(0.45 - k * 0.60)
+                s.start(tone(0.60), 2.5)
+                s.loft(g, [cut(-26.0, 9.5, 9.5), cut(-10.0, 8.0, 8.5), cut(6.0, 7.5, 8.5), cut(15.0, 7.5, 9.0)])
+                s.loft(g.moved(g.at(0.0, 14.0, 0.0)).roll(-1.5708), [cut(-9.0, 6.0, 7.0), cut(6.0, 6.5, 7.5), cut(20.0, 5.0, 7.0), cut(26.0, 2.0, 4.0)])
+                s.start(tone(0.25), 0.0)
+                s.block(g, 8.0, 21.0, 0.0, 17.0, 2.0, 7.5, 1.5)
+                s.start(gold(), 0.0)
+                s.block(g, 0.0, -25.0, 0.0, 10.5, 3.0, 10.5, 2.0)
+                s.start(tone(1.2), 0.0)
+                for j in 0u64..3 { let t = j.to_f64(); s.rod(g.at(-7.0, 4.0 - t * 5.0, 8.0), g.at(-23.0 + t * 2.0, -4.0 - t * 8.0, 9.0), g.z, 3.4, 0.8, 0.5) }
+                s.start(red(), 0.0)
+                for j in 0u64..3 { let y = -14.0 + j.to_f64() * 8.0; s.rod(g.at(5.0, y, 8.0), g.at(9.0, y + 3.0, 3.0), g.z, 1.3, 1.3, 1.0) }
+            }
+        },
+        // A coin turned into a ring, with a scale on top.
+        bnd.relic.RING => {
+            s.start(gold(), 0.6)
+            hoop(mut s, f, 20.0, 22.0, 5.0, 0.0, 6.2832)
+            s.start(tone(0.05), 0.0)
+            for j in 0u64..9 { let (y, x) = std.f64.sin_cos(0.35 + j.to_f64() * 0.30); s.rod(f.at(x * 18.5, y * 20.5, 5.0), f.at(x * 21.5, y * 23.5, 5.0), f.z, 0.8, 0.8, 1.0) }
+            s.start(gold(), 0.0)
+            s.block(f, 0.0, -30.0, 0.0, 1.6, 9.0, 2.0, 0.8)
+            s.block(f.moved(f.at(0.0, -38.0, 0.0)).roll(0.20), 0.0, 0.0, 0.0, 22.0, 1.3, 1.6, 0.6)
+            for a in [-1.0f64, 1.0f64] {
+                let y = -38.0 + a * 4.2
+                for b in [-5.0f64, 5.0] { s.rod(f.at(a * 20.5, y, 0.0), f.at(a * 20.5 + b, y + 12.0, 0.0), f.z, 0.7, 0.7, 1.0) }
+                s.egg(f, a * 20.5, y + 13.0, 0.0, 7.5, 2.4, 6.0)
+            }
+            s.start(blue(), 0.0)
+            s.egg(f, 20.5, -24.0, 1.0, 4.0, 4.0, 4.0)
+        },
+        // An open book that writes itself.
+        bnd.relic.BOOK => {
+            let g = bnd.sculpt.Frame.world().pitch(0.62)
+            s.start(tone(0.34), 0.0)
+            for a in [-1.0f64, 1.0f64] { s.block(g.roll(0.0).moved(g.at(a * 19.0, 2.0, -4.0)).yaw(a * 0.16), 0.0, 0.0, 0.0, 20.0, 27.0, 1.5, 1.0) }
+            s.start(tone(1.15), 0.0)
+            for a in [-1.0f64, 1.0f64] { s.block(g.moved(g.at(a * 17.5, 1.0, 1.0)).yaw(a * 0.16), 0.0, 0.0, 0.0, 17.5, 24.5, 3.0, 1.0) }
+            s.start(tone(0.04), 0.0)
+            let q = g.moved(g.at(-17.5, 1.0, 1.0)).yaw(-0.16)
+            for j in 0u64..7 { let y = -18.0 + j.to_f64() * 5.5; s.rod(q.at(-12.0, y, 3.4), q.at(if j == 3 { 2.0 } else if j == 6 { -3.0 } else { 12.0 }, y, 3.4), q.y, 0.9, 0.9, 1.0) }
+            s.start(red(), 0.0)
+            s.block(g, 0.0, 29.0, 2.0, 1.8, 9.0, 0.8, 0.5)
+            let p = g.moved(g.at(17.5, 1.0, 1.0)).yaw(0.16)
+            s.start(blue(), 0.0)
+            s.rod(p.at(-11.0, -18.0, 3.6), p.at(2.0, -18.0, 3.6), p.y, 1.1, 1.1, 1.0)
+            s.start(tone(1.2), 0.0)
+            s.vine([p.at(3.0, -18.0, 5.0), p.at(9.0, -30.0, 14.0), p.at(20.0, -42.0, 20.0)], p.z, 1.0, 4.5, 0.3)
+        },
+        _ => return .None,
+    }
+    .Some(s)
+}

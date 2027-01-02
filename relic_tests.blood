@@ -1,0 +1,107 @@
+namespace bnd.relic
+
+test "the unique items are above everything that can be forged" {
+    let names: Vec<str> = []
+    for k in 0..COUNT {
+        let i = item(k)
+        assert i.valid()
+        assert i.rarity() == 5
+        assert i.points() > bnd.item.CEILING
+        assert called(key(k)) == Option.Some(k)
+        // Nobody can pass something else off as one of them.
+        assert !bnd.item.Item { grade: 2, ..i }.valid()
+        assert !bnd.item.Item { relic: .None, ..i }.valid()
+        let r = of(k)
+        for l in [bnd.lang.Lang.Es, .En] {
+            assert !names.contains(r.name.get(l))
+            names.push(r.name.get(l))
+            assert r.name.get(l).char_count() <= 22
+            assert r.story.get(l).char_count() <= 150
+            assert r.gift.get(l).char_count() <= 150
+            for c in r.clues { assert c.get(l).char_count() <= 120 }
+        }
+        assert r.clues.len() == CLUES
+        // Ancient texts never lie; one of the rumours always does.
+        assert (r.lie == COUNT) == (k < HOLY)
+    }
+    assert called("espada").is_none()
+}
+
+test "the trail needs every true clue, and only those" {
+    let c = Codex.new()
+    for j in 0..CLUES { assert !c.open(LAMP); c.learn(LAMP * CLUES + j) }
+    assert c.open(LAMP)
+    c.learn(CROWN * CLUES)
+    c.learn(CROWN * CLUES + 1)
+    assert !c.open(CROWN)
+    c.learn(CROWN * CLUES + 2)
+    assert c.open(CROWN)
+    c.write(item(CROWN))
+    assert !c.open(CROWN)
+    assert c.valid()
+}
+
+test "clues run out without repeating, each kind in its place" {
+    for holy in [true, false] {
+        let c = Codex.new()
+        let n: u64 = 0
+        while c.next(holy, .None, n * 31 + 7) is .Some(x) { assert (x / CLUES < HOLY) == holy; assert !c.clues.contains(x); c.learn(x); n += 1 }
+        assert n == (if holy { HOLY } else { COUNT - HOLY }) * CLUES
+    }
+    assert (Codex.new().next(true, .Some(ROD), 5) ?? 0) / CLUES == ROD
+}
+
+test "the encyclopedia keeps the best of each form and what was seen in it" {
+    let r = bnd.sim.Rng.new(3)
+    let c = Codex.new()
+    let best: i64 = 0
+    for k in 0u64..60 { let i = bnd.item.forge(mut r, .Sword, k % 5, k % 4); c.write(i); best = std.num.max(best, i.points()) }
+    let at: u64 = 0
+    for j in 0..c.pages.len() { if bnd.item.forms()[j] == bnd.item.Form.Sword { at = j } else { assert c.pages[j].best.is_none() } }
+    let p = c.pages[at]
+    if p.best is .Some(i) { assert i.points() == best } else { assert false }
+    assert ones(p.makes) == 4
+    assert ones(p.stuffs) > 3
+    let was = c.clone()
+    if p.best is .Some(i) { c.write(i) }
+    assert c == was
+    assert c.valid()
+}
+
+test "every unique item has a mission that ends with it" {
+    let b = bnd.book.basic()
+    for k in 0..COUNT {
+        let n: u64 = 0
+        for i in b.of(.Mission) {
+            let p = b.pieces[i]
+            if p.group != "unique" { continue }
+            let last = p.stages[p.stages.len() - 1]
+            let (mine, ways): (bool, u64) = (false, 0)
+            for x in last.choices {
+                for e in x.gain { if e == bnd.book.Effect.Relic(k) { mine = true; ways += 1 } }
+                // Failing in the last scene never closes the way to the item.
+                for e in x.loss { assert e != bnd.book.Effect.Fail }
+            }
+            if mine { n += 1; assert ways > 0; assert p.desk >= (if k < HOLY { 5 } else { 3 }) }
+        }
+        assert n == 1
+    }
+}
+
+test "the mission of a unique item appears with its trail, in its guild" {
+    let b = bnd.book.basic()
+    let g = bnd.quest.Ground { town: "Villa", nation: "Nación", ruler: "Reina", capital: "Corte", faith: "nahar", kingdom: true, seed: 4 }
+    let r = bnd.quest.Record.new()
+    r.fame = [9, 9, 9]
+    for k in 0..COUNT {
+        let n: u64 = 0
+        for known in [false, true] {
+            let who = bnd.quest.Known { facts: if known { [of(k).fact.clone()] } else { [] }, crypt: false, party: [bnd.hero.Hero.new()], energy: [0] }
+            for guild in ["adventurers", "mercenaries", "merchants"] {
+                let list = bnd.quest.offers(b, r, g, who, guild, true)
+                for j in 0..list.len() { if b.pieces[list[j]].group == "unique" { assert known; assert j == 0; n += 1 } }
+            }
+        }
+        assert n == 1
+    }
+}

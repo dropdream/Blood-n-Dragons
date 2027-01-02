@@ -1,0 +1,113 @@
+namespace bnd
+
+test "each place tells what it knows once, and it is saved" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        assert a.whisper(false).is_some()
+        assert a.whisper(false).is_none()
+        let c = a.codex()
+        assert c.clues.len() == 1
+        assert c.clues[0] / bnd.relic.CLUES >= bnd.relic.HOLY
+        assert c.valid()
+        if a.game is .Some(g) {
+            let n = g.world.nations[g.world.settlements[a.place()].nation]
+            // The temple of a capital keeps a text about the item of its own faith.
+            let r = a.roam()
+            r.place = n.towns[0]
+            a.save.roam = .Some(move r)
+            assert a.whisper(true).is_some()
+            let last = a.codex().clues[1] / bnd.relic.CLUES
+            assert last == (match n.faith { .Dawn => bnd.relic.LAMP, .Nahar => bnd.relic.ROD, .River => bnd.relic.BOWL })
+            assert a.whisper(true).is_none()
+        }
+    }
+}
+
+test "the elder and the innkeeper add the clue to what they say" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let t = bnd.talk.blank("", "")
+        t.kind = .Inn
+        let n = t.desk.len()
+        a.confide(mut t, true)
+        assert t.desk.len() == n + 3
+        a.confide(mut t, true)
+        assert t.desk.len() == n + 3
+    }
+}
+
+test "a unique item takes no room, is not sold nor dropped, and is lost only with its bearer" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let r = bnd.sim.Rng.new(2)
+        while !stuffed(a.pack()) { let _ = a.gain(bnd.item.forge(mut r, .Sword, 0, 0)) }
+        let _ = a.gain(bnd.relic.item(bnd.relic.AXE))
+        let last = a.pack().len() - 1
+        assert a.pack()[last] == bnd.relic.item(bnd.relic.AXE)
+        assert a.codex().held == [bnd.relic.AXE]
+        let cash = a.cash()
+        a.sell(last)
+        assert a.pack().len() == last + 1
+        assert a.cash() == cash
+        let rules = a.rule()
+        rules.mortal = true
+        a.save.rules = .Some(rules)
+        a.fall()
+        assert a.codex().held.len() == 0
+        assert a.codex().met == [bnd.relic.AXE]
+    }
+}
+
+test "with yesterday's boots every journey is one step, without paying" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        let h = a.save.hero ?? bnd.hero.Hero.new()
+        h.worn = .Some([bnd.relic.item(bnd.relic.BOOTS), bnd.relic.item(bnd.relic.RING)])
+        a.save.hero = .Some(h)
+        let cash = a.cash()
+        let luck = bnd.sim.Rng.new(3)
+        for _ in 0u64..6 {
+            let list = a.exits()
+            let to = list[luck.pick(list.len())].1
+            a.clock += 977
+            a.journey(to, false)
+            assert a.leg[0].stages.len() == 1
+            let _ = ride(mut a, mut luck)
+            assert a.place() == to
+            a.task = .None
+        }
+        assert a.cash() >= cash
+        for m in 0u64..8 { assert a.toll(m) == 0; assert a.fee(m) == 0 }
+    }
+}
+
+test "the encyclopedia opens from the card, changes lists and fits in both languages" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        pilgrim(mut a, 4)
+        a.go(.Card, 0)
+        a.press(78, 0)
+        assert a.mode == Mode.Codex
+        let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
+        for l in [bnd.lang.Lang.Es, .En] {
+            a.options.lang = l
+            for list in [bnd.relic.COUNT, bnd.item.forms().len()] {
+                for _ in 0..list { a.show(mut px); a.press(40, 0) }
+                assert a.atlas.at == 0
+                a.press(39, 0)
+            }
+        }
+        // Everything known: the longest texts.
+        let c = a.codex()
+        for n in 0..bnd.relic.COUNT * bnd.relic.CLUES { c.learn(n) }
+        for k in 0..bnd.relic.COUNT { if k % 2 == 0 { c.write(bnd.relic.item(k)) } }
+        a.keep_codex(move c)
+        for _ in 0..bnd.relic.COUNT { a.show(mut px); a.press(40, 0) }
+        a.press(27, 0)
+        assert a.mode == Mode.Card
+    }
+}

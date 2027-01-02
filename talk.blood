@@ -83,7 +83,7 @@ pub fn suits(h: bnd.hero.Hero, k: bnd.arch.Kind) -> bool {
 fn group_name(k: str, l: bnd.lang.Lang) -> str {
     match k {
         "basic" => pick(l, "ENCARGO", "JOB"), "story" => pick(l, "HISTORIA", "STORY"), "political" => pick(l, "POLÍTICA", "POLITICS")
-        "economic" => pick(l, "ECONOMÍA", "TRADE"), _ => pick(l, "RELIGIÓN", "FAITH"),
+        "economic" => pick(l, "ECONOMÍA", "TRADE"), "unique" => pick(l, "LEYENDA", "LEGEND"), _ => pick(l, "RELIGIÓN", "FAITH"),
     }
 }
 

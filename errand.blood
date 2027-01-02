@@ -39,6 +39,8 @@ fn App.known(a: App) -> bnd.quest.Known {
     if d.saga is .Some(s) { for f in s.modern().notes ?? [] { facts.push(f.clone()) } }
     let (party, energy): (Vec<bnd.hero.Hero>, Vec<u64>) = ([], [])
     for p in a.party() { party.push(p.0.clone()); energy.push(p.1.energy) }
+    let c = a.codex()
+    for k in 0..bnd.relic.COUNT { if c.open(k) { facts.push(bnd.relic.of(k).fact.clone()) } }
     bnd.quest.Known { facts, crypt: d.done.contains(6), party, energy }
 }
 
@@ -165,7 +167,7 @@ fn App.outcome(mut a: App, e: bnd.tale.Deed, w: Way, made: bool) {
         if a.common(k, w, mut say) { continue }
         match k {
             .Fact(f) => { let r = a.record(); r.note(f); a.save.record = .Some(move r); a.unsaved = true },
-            .Band(who, n) => for b in bnd.crypt.beasts() { if bnd.book.beast_key(b) == who { for _ in 0..n { band.push(b) } } },
+            .Band(who, n) => for list in [bnd.crypt.beasts(), bnd.crypt.bosses()] { for b in list { if bnd.book.beast_key(b) == who { for _ in 0..n { band.push(b) } } } },
             .To(name) => { goal = .Some(name.clone()) },
             .Stay => { stay = true }, .Done => { end = .Some(true) }, .Fail => { end = .Some(false) }
             .Mine => { open.mine = true }, .Theirs => { open.theirs = true }, .Wound => { open.wound = true }
@@ -256,7 +258,7 @@ fn App.conclude(mut a: App, good: bool) {
         r.done.push(p.name.clone())
         r.credit(a.abroad(), bnd.quest.guild_index(p.guild))
         for t in a.learned(bnd.quest.xp(p) / a.party().len()) { lines.push(t.clone()) }
-        let gold = a.share(p.pay * bnd.coin.SILVER)
+        let gold = a.share(p.pay * bnd.coin.SILVER) * (if a.bears(bnd.relic.RING) { 2 } else { 1 })
         a.earn(a.mint(), gold)
         lines.push(("+${a.money(gold, a.mint())}", bnd.render.GOLD))
         // Special jobs also pay with something worth keeping.

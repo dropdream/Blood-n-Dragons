@@ -84,7 +84,7 @@ fn App.bill(a: App, price: u64) -> Option<Vec<bnd.coin.Coins>> {
         let best: Option<u64> = .None
         let low: u64 = 101
         for i in 0..p.len() {
-            let cut = if i == 0 { 0 } else { a.bond(p[i].mint).toll() }
+            let cut = if i == 0 { 0 } else { a.toll(p[i].mint) }
             if !used.contains(i) && cut < low { best = .Some(i); low = cut }
         }
         let .Some(i) = best else { break }
@@ -110,7 +110,7 @@ fn App.coins(a: App) -> Vec<u64> {
 /// What the selected exchange gives and takes.
 fn App.deal(a: App, mint: u64) -> (u64, u64) {
     let give = if a.counter.sell { std.num.min(a.cash(), bnd.coin.GOLD) } else { a.held(mint) }
-    (give, bnd.coin.less(give, a.bond(mint).fee()))
+    (give, bnd.coin.less(give, a.fee(mint)))
 }
 
 fn App.tally(mut a: App, desk: bool) {
@@ -174,8 +174,8 @@ fn App.show_coins(a: App, mut px: [u32]) {
         else {
             let b = a.bond(list[k])
             bnd.render.text(mut px, l.t(b.label()), 212, y, match b { .Allied | .Friendly => bnd.render.GREEN, .Neutral => grey, _ => red })
-            bnd.render.text(mut px, "-${b.fee()}%", 276, y, ink)
-            bnd.render.text(mut px, "-${b.toll()}%", 322, y, ink)
+            bnd.render.text(mut px, "-${a.fee(list[k])}%", 276, y, ink)
+            bnd.render.text(mut px, "-${a.toll(list[k])}%", 322, y, ink)
         }
         bnd.coin.draw(mut px, a.held(list[k]), 464, y, a.held(list[k]) == 0)
     }

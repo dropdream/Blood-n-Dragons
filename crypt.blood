@@ -5,7 +5,10 @@ namespace bnd.crypt
 pub const N: u64 = 34
 const PITCH: u64 = 11
 
-@derive(Copy, Eq, Show) pub enum Beast { Rat, Skeleton, Spider, Ghoul, Digger }
+@derive(Copy, Eq, Show) pub enum Beast { Rat, Skeleton, Spider, Ghoul, Digger, Matriarch, King, Champion }
+
+/// Those that guard unique items. They never live in the old crypt.
+pub fn bosses() -> Vec<Beast> { [.Matriarch, .King, .Champion] }
 
 pub fn beasts() -> Vec<Beast> { [.Rat, .Skeleton, .Spider, .Ghoul, .Digger] }
 

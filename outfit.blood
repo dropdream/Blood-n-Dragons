@@ -100,7 +100,8 @@ fn App.don(mut a: App, i: bnd.item.Item) {
 /// Keeps something found. If nothing else fits, it is exchanged for coins.
 fn App.gain(mut a: App, i: bnd.item.Item) -> (str, u32) {
     let p = a.pack()
-    if p.len() >= bnd.market.ROOM {
+    a.record_item(i)
+    if i.relic.is_none() && stuffed(p) {
         let n = if a.save.hero is .Some(h) { bnd.market.offer(h, i) } else { 1 }
         a.earn(a.mint(), n)
         return ("${a.options.lang.t("NO CABE MÁS: LO CAMBIAS POR")} ${bnd.coin.words(n, a.options.lang)}", bnd.render.GOLD)
@@ -132,7 +133,7 @@ fn App.buy(mut a: App, w: Ware, sure: bool) {
     let item = a.thing(w)
     let price = if item is .Some(i) { bnd.market.cost(h, i) } else { bnd.market.draught(h) }
     let .Some(bill) = a.bill(price) else { a.note = "NO TE ALCANZA EL DINERO"; return }
-    if item.is_some() && a.pack().len() >= bnd.market.ROOM { a.note = "NO CABE NADA MÁS"; return }
+    if item.is_some() && stuffed(a.pack()) { a.note = "NO CABE NADA MÁS"; return }
     // Foreign money costs more: it has to be confirmed.
     if !sure && (bill.len() > 1 || bill[0].mint != a.mint()) { a.counter.sure = true; a.note = "PAGAS CON MONEDA EXTRANJERA. ENTRAR OTRA VEZ"; return }
     a.pay(bill)
@@ -151,6 +152,7 @@ fn App.buy(mut a: App, w: Ware, sure: bool) {
     a.save.trade = .Some(move t)
     a.unsaved = true
     if item is .Some(i) {
+        a.record_item(i)
         // An empty place is filled right away.
         if h.wears(i.form.info().slot).is_none() && bnd.item.trained(h, i.form) { a.don(i); a.note = "COMPRADO Y PUESTO" }
         else { let p = a.pack(); p.push(i); a.keep_pack(move p) }
@@ -160,6 +162,7 @@ fn App.buy(mut a: App, w: Ware, sure: bool) {
 fn App.sell(mut a: App, k: u64) {
     let .Some(h) = a.save.hero.clone() else { return }
     let p = a.pack()
+    if p[k].relic.is_some() { a.note = "NADIE PUEDE PAGARLO"; return }
     a.earn(a.mint(), bnd.market.offer(h, p[k]))
     let _ = try p.remove(k)
     a.keep_pack(move p)
@@ -184,6 +187,7 @@ fn App.counter_key(mut a: App, key: i32) {
     let w = list[a.counter.at]
     if key == 46 && !shop {
         if w is .Pack(k) {
+            if a.pack()[k].relic.is_some() { a.note = "NO SE DEJA TIRAR"; return }
             if !sure { a.counter.sure = true; a.note = "SUPR OTRA VEZ PARA TIRARLO"; return }
             let p = a.pack()
             let _ = try p.remove(k)
@@ -202,7 +206,7 @@ fn App.counter_key(mut a: App, key: i32) {
                 a.note = "PUESTO"
             },
             .Slot(s) => if a.thing(w) is .Some(i) {
-                if a.pack().len() >= bnd.market.ROOM { a.note = "NO CABE NADA MÁS" }
+                if i.relic.is_none() && stuffed(a.pack()) { a.note = "NO CABE NADA MÁS" }
                 else if a.save.hero.clone() is .Some(h) {
                     let v = a.vigor()
                     let rest: Vec<bnd.item.Item> = []
@@ -304,7 +308,7 @@ fn App.show_counter(a: App, mut px: [u32]) {
     }
     if item is .Some(i) {
         if !worn && h.wears(i.form.info().slot) is .Some(k) { bnd.render.text(mut px, clip("${l.t("LLEVAS")}: ${k.name(l)}", 48), 18, 217, dim) }
-        if !bnd.item.trained(h, i.form) { bnd.render.text(mut px, l.t("TU CLASE NO LO DOMINA: -2 PARA ACERTAR"), 18, 229, red) }
+        if !i.suits(h) { bnd.render.text(mut px, l.t("TU CLASE NO LO DOMINA: -2 PARA ACERTAR"), 18, 229, red) }
         else if a.burdened() { bnd.render.text(mut px, l.t("VAS CON DEMASIADA CARGA: -10 DE VELOCIDAD"), 18, 229, red) }
     }
     if shop && a.counter.sure && list.len() > 0 {
@@ -315,11 +319,11 @@ fn App.show_counter(a: App, mut px: [u32]) {
             let k = bill.len() - 1
             bnd.render.text(mut px, a.mint_name(bill[k].mint, l), 18, 217, bnd.render.GOLD)
             bnd.coin.draw(mut px, bill[k].pence, 306, 217, false)
-            bnd.render.text(mut px, "${l.t("PENALIZACIÓN")}: ${a.bond(bill[k].mint).toll()}%", 18, 229, red)
+            bnd.render.text(mut px, "${l.t("PENALIZACIÓN")}: ${a.toll(bill[k].mint)}%", 18, 229, red)
         }
     }
     let note = l.t(a.note)
-    bnd.render.text(mut px, note, 18, 241, if a.counter.sure || a.note == "NO TE ALCANZA EL DINERO" || a.note == "NO CABE NADA MÁS" { red } else { bnd.render.GREEN })
+    bnd.render.text(mut px, note, 18, 241, if a.counter.sure || a.note == "NO TE ALCANZA EL DINERO" || a.note == "NO CABE NADA MÁS" || a.note == "NADIE PUEDE PAGARLO" || a.note == "NO SE DEJA TIRAR" { red } else { bnd.render.GREEN })
     let help = if !shop { "ENTRAR: USAR   SUPR: TIRAR   ESC: VOLVER" } else if a.counter.sell { "LADOS: COMPRAR   ENTRAR: VENDER   ESC: SALIR" } else { "LADOS: VENDER   ENTRAR: COMPRAR   ESC: SALIR" }
     bnd.render.text(mut px, l.t(help), 18, 254, grey)
     // Detail, on the right.
@@ -335,6 +339,7 @@ fn App.show_counter(a: App, mut px: [u32]) {
         for k in 0..=r { bnd.render.disc(mut px, 325.0 + k.to_f64() * 8.0, y.to_f64() + 3.0, 0.0, 2.3, bnd.render.GOLD) }
         bnd.render.text(mut px, l.t(bnd.item.rarity_name(r)), 332 + r.to_i64() * 8, y, bnd.render.GOLD)
         y += 13
+        if i.relic is .Some(k) { for row in bnd.talk.wrap(bnd.relic.of(k).gift.get(l), 24) { bnd.render.text(mut px, row, 322, y, bnd.render.GREEN); y += 10 } }
         for s in i.about(l) { for row in bnd.talk.wrap(s, 24) { if y < 244 { bnd.render.text(mut px, row, 322, y, ink); y += 10 } } }
         bnd.render.text(mut px, l.t(i.origin()), 322, 254, dim)
     } else if list.len() > 0 {

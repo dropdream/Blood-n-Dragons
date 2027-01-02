@@ -160,7 +160,7 @@ Las misiones se agrupan en cinco conjuntos:
 
 Una **aventura** es una sucesión de misiones que narra una historia hasta un objetivo final económico, político, religioso o de lore. Todo se puede entrelazar.
 
-**Primeras misiones [Hecho].** Hay trece en `aventuras/misiones.txt`: tres por gremio en el tablón, una por gremio en el mesón y una oculta. Todavía no forman aventuras largas.
+**Primeras misiones [Hecho].** Hay trece en `aventuras/misiones.txt`: tres por gremio en el tablón, una por gremio en el mesón y una oculta. Todavía no forman aventuras largas. Otras diez, en `aventuras/unicos.txt`, llevan a los objetos únicos.
 
 - Una misión es una cadena de escenas con paisaje propio, opciones, dados y combates. Un fallo no la detiene: trae un contratiempo.
 - Varias escenas tienen versiones distintas, que salen por sorteo o según la religión y el gobierno de la nación.
@@ -344,7 +344,7 @@ EN: Earn its trust
 **Hecho.** El generador, el equipo y las tiendas:
 
 - Hay 30 tipos de objeto en cinco lugares del cuerpo: arma, cuerpo, cabeza, pies y adorno. Cada objeto combina tipo, material (6), acabado (4), cultura (4) y hasta dos habilidades de 17, con tres rangos. Salen 3.081.808 objetos distintos, contados por el propio juego.
-- El material, el acabado y las habilidades suman puntos, y de esos puntos salen la rareza (común, poco común, raro, épico y legendario) y el precio. Por eso nunca se contradicen. Por encima del tope solo estarán los diez únicos.
+- El material, el acabado y las habilidades suman puntos, y de esos puntos salen la rareza (común, poco común, raro, épico y legendario) y el precio. Por eso nunca se contradicen. Por encima del tope solo están los diez únicos.
 - Se dibujan por piezas. Las armas y los adornos cambian de forma según la cultura, y una piedra azul señala las habilidades. Lo que se lleva puesto se ve en la figura: armas, ropa y sombreros.
 - Ninguna clase tiene prohibido nada, pero lo que no domina le resta 2 al acertar. El equipo inicial siempre está debajo: una prenda peor no quita defensa.
 - La herrería vende armas y armaduras; la tienda, ropa, adornos, arcos y hasta tres pociones por entrega. Casi todo es común y siempre hay algo que destaca. El género cambia al cumplir misiones o limpiar criptas, no por esperar.
@@ -354,6 +354,27 @@ EN: Earn its trust
 - El acompañante conserva su propio equipo.
 
 Medido con personajes de nivel 2 y los cinco lugares ocupados, 400 combates a solas por caso: contra un cavador, el clérigo gana el 47 % sin objetos, el 67 % con comunes y el 90 % con raros; el bardo pasa del 64 % al 77 % y al 93 %. Las clases que ya ganaban casi siempre apenas lo notan, así que harán falta monstruos más fuertes.
+
+**Hecho.** Los diez únicos y la enciclopedia:
+
+| Objeto | Qué permite | Rastro | Gremio |
+|---|---|---|---|
+| La Primera Lámpara | Quien cae se levanta con toda la vida, una vez por persona | Textos del Alba | Aventureros |
+| La Vara del Origen | Una ley por combate: nadie falla, ningún golpe pasa de 5 o todos al mismo paso | Textos de Nahar | Mercenarios |
+| El Cuenco Quieto | Tres turnos con el tiempo detenido, una vez por combate | Textos del Río Quieto | Comerciantes |
+| La Corona Prestada | Un enemigo con media vida o menos se rinde, una vez por combate | Rumores | Mercenarios |
+| El Último Argumento | Tras derribar a alguien, se vuelve a actuar | Rumores | Mercenarios |
+| El Manto de Nadie | El primer golpe de cada enemigo falla | Rumores | Aventureros |
+| Las Botas de Ayer | Se viaja en un paso, sin encuentros, peajes ni pasaje | Rumores | Comerciantes |
+| La Aguja de la Viuda | Cada ataque normal que acierta vacía la barra del enemigo | Rumores | Aventureros |
+| El Anillo del Usurero | Las misiones pagan el doble y el dinero vale igual en todas partes | Rumores | Comerciantes |
+| El Libro sin Autor | Ventaja en todas las tiradas fuera del combate | Rumores | Aventureros |
+
+- Cada uno tiene tres pistas. Los textos antiguos dicen siempre la verdad y hacen falta los tres; de los rumores, uno es mentira y bastan los dos ciertos. Con el rastro claro, el mesón de su gremio ofrece la misión: pide 3 misiones cumplidas en esa nación, o 5 si el objeto es de una religión.
+- Cada asentamiento cuenta un rumor una sola vez, en la posada o por boca de alguien mayor, y el templo de cada capital guarda un texto de su fe. El resto sale en los viajes.
+- Las misiones terminan con un monstruo de alto rango: Matriarca, Rey Necrófago o Campeón. En 720 combates simulados por caso, a nivel 3 se gana entre el 0 % y el 4 % a solas, y entre el 10 % y el 15 % en compañía; a nivel 5 con equipo épico, entre el 40 % y el 62 % a solas, y entre el 67 % y el 79 % en compañía.
+- No se venden, no se tiran y no ocupan sitio. Con muerte permanente se pierden con quien los lleva y vuelven al mundo; lo aprendido en la enciclopedia se queda.
+- La enciclopedia se abre desde la ficha con N. Lo que falta se ve como silueta. Al encontrar un único se descubre también qué rumor mentía. De lo demás guarda el mejor de cada tipo, con los materiales, habilidades y hechuras vistos.
 
 **[Pedido]** La idea completa:
 
@@ -367,9 +388,7 @@ Medido con personajes de nivel 2 y los cinco lugares ocupados, 400 combates a so
 **[Propuesta]** Lo que falta:
 
 - Muebles, con el mismo sistema de piezas, cuando haya interiores.
-- Los diez únicos se hacen a mano, con historia, aspecto y función propios, y marcan el techo del presupuesto de poder. Lo roto está en lo que permiten hacer más que en números enormes, para que siga habiendo reto.
-- «Único» significa uno por mundo, porque cada partida es independiente. En multijugador, solo un jugador del grupo puede tener cada uno.
-- En la enciclopedia, lo oculto se ve como silueta. Los rumores pueden equivocarse.
+- En multijugador, solo un jugador del grupo puede tener cada único.
 
 ## 6. Gremios
 
@@ -566,9 +585,9 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 | Naciones | Cuatro arquitecturas y tres religiones. Reglas de afinidad religiosa aprobadas |
 | Grupo | Votación para misiones de grupo, bolsa común, viajes y peleas. Con empate no se hace nada |
 | Dinero | Peniques, bronces, platas y oros de cada nación o liga. Se cambian según la afinidad política, y pagar con moneda extranjera cuesta más. Hecho |
-| Objetos | Generados por combinación, con equipo y tiendas (hecho); faltan la enciclopedia y diez objetos únicos en la cúspide: tres de las religiones, tras misiones ocultas, y siete de naciones y grandes monstruos |
+| Objetos | Generados por combinación, con equipo y tiendas. En la cúspide, diez únicos: tres de las religiones y siete de rumores, tras misiones ocultas. Enciclopedia con pistas y siluetas. Hecho |
 | Lore y finales | Dioses primordiales, dragones de la creación, demonios y guerras entre naciones. Finales económicos, de lore y otros |
-| Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay trece misiones; faltan las aventuras |
+| Misiones y aventuras | Básicas, de historia, políticas, económicas y religiosas. Una aventura enlaza misiones hasta un objetivo final. Hay veintitrés misiones; faltan las aventuras |
 | Viajes | Por caminos y en barco, contados por el narrador, con fronteras y otra moneda al otro lado. Hecho |
 | Lugares | Se generan al visitarlos, con reglas propias de cada tipo, y su distribución queda guardada |
 | Comunidad | Sucesos, misiones y consecuencias en archivos de texto sencillos, con comprobador. Hecho |
@@ -578,12 +597,11 @@ Resumen al 1 de enero de 2027, con la v0.2.0-pre-alpha. El detalle está en cada
 
 Orden **[Propuesta]**; puedes cambiarlo:
 
-1. **Enciclopedia y los diez objetos únicos.** El generador, el equipo y las tiendas ya están.
-2. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
-3. **Recursos y más mazmorras**, repartidas por el mundo. Los caminos, los viajes y los otros asentamientos ya están.
-4. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
-5. **Interiores que recorrer**, casas en venta y decoración.
-6. **Aventuras largas y finales**, que enlazan misiones a partir del lore fijo.
-7. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
+1. **Sonido y música.** Falta aprobar la descarga de los temas y probar el sonido en Blood.
+2. **Recursos y más mazmorras**, repartidas por el mundo. Los caminos, los viajes y los otros asentamientos ya están.
+3. **Afinidad religiosa, reputación y rangos de gremio**, que ya tienen reglas.
+4. **Interiores que recorrer**, casas en venta y decoración.
+5. **Aventuras largas y finales**, que enlazan misiones a partir del lore fijo.
+6. **Multijugador**, con votaciones, compañeros en la miniatura y puntos de reunión.
 
 También falta revisar, jugando, al acompañante, la derrota, los niveles y la dificultad a solas: hechicero, mago, bardo, clérigo y druida completan la cripta entre el 50 % y el 61 % de las veces. Solo se ha probado en Windows 11.

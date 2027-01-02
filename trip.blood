@@ -4,6 +4,9 @@ namespace bnd
 /// Name of the scene where another nation begins.
 const FRONTIER: str = "frontier"
 
+/// In place of the encounters when the journey is a single step.
+const STRIDE: str = "-"
+
 /// Encounters that are not repeated until this many others have been met.
 const FRESH: u64 = 8
 
@@ -61,7 +64,7 @@ fn App.soil(a: App) -> u64 {
 }
 
 /// Passage for the whole party, in pennies. Walking is free.
-fn App.fare(a: App, w: bnd.road.Way, pair: bool) -> u64 { if w.sea { w.days * 2 * bnd.coin.SILVER * (if pair { 2 } else { 1 }) } else { 0 } }
+fn App.fare(a: App, w: bnd.road.Way, pair: bool) -> u64 { if w.sea && !a.bears(bnd.relic.BOOTS) { w.days * 2 * bnd.coin.SILVER * (if pair { 2 } else { 1 }) } else { 0 } }
 
 /// How the nation of a settlement sees the one the party comes from.
 fn App.welcome(a: App, to: u64) -> bnd.coin.Bond {
@@ -119,7 +122,9 @@ fn App.journey(mut a: App, to: u64, along: bool) {
     r.trip = .Some(bnd.quest.Trip { to, names: [], tale: bnd.quest.Quest { name: "", scene: .Some(0), out: true, seed, spent: [], place: .None } })
     a.save.roam = .Some(r.clone())
     let names = a.omens(w, seed)
-    for n in names { r.met.push(n.clone()) }
+    // With yesterday's boots the whole journey is a single step.
+    if a.bears(bnd.relic.BOOTS) { names = [STRIDE] }
+    for n in names { if n != STRIDE { r.met.push(n.clone()) } }
     while r.met.len() > FRESH { let _ = r.met.remove(0) ?? "" }
     if r.trip.clone() is .Some(t) { r.trip = .Some(bnd.quest.Trip { to, names: move names, tale: t.tale.clone() }) }
     a.save.roam = .Some(move r)
@@ -183,10 +188,13 @@ fn App.omens(a: App, w: bnd.road.Way, seed: u64) -> Vec<str> {
 fn App.stretch(a: App, w: bnd.road.Way, names: Vec<str>, to: u64) -> bnd.book.Piece {
     let lands = a.ground_of(w)
     let stages: Vec<bnd.book.Stage> = []
+    let step = names.contains(STRIDE)
+    if step { stages.push(bnd.book.Stage { name: "0", land: lands[lands.len() - 1], text: bnd.book.own("{} da un paso con las Botas de Ayer. {town} ya estaba ahí, esperando."), conds: [], choices: [], line: 0 }) }
     let cross = if a.game is .Some(g) { g.world.settlements[a.place()].nation != g.world.settlements[to].nation } else { false }
     // Ships dock in the other nation; on foot the border is halfway.
     let edge = if w.sea { lands.len() } else { (lands.len() + 1) / 2 }
     for i in 0..=lands.len() {
+        if step { break }
         if cross && i == edge { stages.push(a.frontier(to, w.sea)) }
         if i == lands.len() { break }
         let found: Option<u64> = if i < names.len() { a.book.find(.Journey, names[i]) } else { .None }

@@ -88,6 +88,9 @@ En las opciones se pueden usar `{pista}`, `{verdad}` y `{ruego}`, que son las fr
 | `poción` | Da una poción | Sucesos, lugares y misiones |
 | `objeto 1` | Da un objeto generado: 1 poco común, 2 raro, 3 épico | Sucesos, lugares y misiones |
 | `peaje 3` | El grupo paga 3 platas, o todo lo que lleve si no alcanza; de 1 a 20 | Misiones y viajes |
+| `rumor` | Da un rumor sobre un objeto único. Puede ser falso | Sucesos, lugares, misiones y viajes |
+| `inscripción` | Da un texto antiguo sobre un objeto de las religiones | Sucesos, lugares, misiones y viajes |
+| `único lámpara` | Da ese objeto único: lámpara, vara, cuenco, corona, hacha, manto, botas, aguja, anillo o libro. Si alguien de ese mundo ya lo tiene, da uno épico | Misiones |
 | `curar` | Cura al grupo | Sucesos, lugares y misiones |
 | `mostrar` | Enseña qué hay en las salas vecinas | Sucesos y lugares |
 | `pista` | Da la pista de la historia | Sucesos y lugares |
@@ -153,7 +156,7 @@ EN: Take back the oil
 
 Antes de la primera escena van:
 
-- `TIPO`: básica, historia, política, económica o religiosa. Las básicas vuelven a salir después de hacer otras; las demás ocurren una sola vez.
+- `TIPO`: básica, historia, política, económica, religiosa o única. Las básicas vuelven a salir después de hacer otras; las únicas, mientras nadie tenga el objeto; las demás ocurren una sola vez.
 - `GREMIO`: aventureros, mercenarios o comerciantes.
 - `PAGA`: las platas, de 1 a 50. Las originales pagan entre 6 y 12 en el tablón, y más de 20 en el mesón.
 - `MESÓN 2`: la misión se ofrece en el mesón y pide haber cumplido 2 de ese gremio. Sin esta línea, sale en el tablón.
@@ -170,7 +173,7 @@ Cada `ESCENA` lleva un nombre, su `PAISAJE` (camino, bosque, río, ruinas, cueva
 | `quedarse` | El grupo sigue en la escena, sin esa opción |
 | `cumplir` | La misión termina bien |
 | `fracasar` | La misión termina mal y no se cobra |
-| `combate araña 2` | Combate contra 1 o 2 monstruos: rata, esqueleto, araña o necrófago. A solas siempre es uno |
+| `combate araña 2` | Combate contra 1 o 2 monstruos: rata, esqueleto, araña o necrófago. A solas siempre es uno. También `matriarca`, `rey` o `campeón`, de alto rango y siempre de uno en uno |
 
 Debajo de `combate` se puede añadir `sorprender`, `sorprendidos` o `debilitar`. Si el grupo huye o pierde, la misión queda pendiente en la misma escena.
 

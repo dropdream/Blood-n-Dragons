@@ -56,6 +56,7 @@ fn guard(mut s: bnd.sculpt.Sculpt, f: bnd.sculpt.Frame, h: f64, y: f64, wide: f6
 
 /// Places a weapon on the axes of a fist. `h` is the measure of the hand.
 pub fn weapon(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item, f: bnd.sculpt.Frame, h: f64) {
+    if i.relic is .Some(k) { if arm_relic(mut s, k, f, h) { return } }
     let (main, trim, gem) = (bulk(i), trim(i), gem(i))
     let wood = bnd.sculpt.stuff(0.50)
     let hide = bnd.sculpt.stuff(0.34)
@@ -282,6 +283,7 @@ fn jewel(mut s: bnd.sculpt.Sculpt, i: bnd.item.Item) {
 
 /// The item alone, as in a shop window.
 pub fn display(i: bnd.item.Item) -> bnd.sculpt.Sculpt {
+    if i.relic is .Some(k) { if exhibit(k) is .Some(own) { return own } }
     let s = bnd.sculpt.Sculpt.new(.Human)
     let b = bnd.figure.pose(.Human, 1, 0.48, 0.0)
     s.unit = b.head / 58.0

@@ -187,6 +187,12 @@ pub fn Hero.wears(h: Hero, s: bnd.item.Slot) -> Option<bnd.item.Item> {
     .None
 }
 
+/// True if that unique item is in use.
+pub fn Hero.bears(h: Hero, relic: u64) -> bool {
+    for i in h.items() { if i.relic == Option.Some(relic) { return true } }
+    false
+}
+
 /// Appearance with the clothes and headwear in use.
 pub fn Hero.dressed(h: Hero) -> Look {
     let k = h.look
@@ -257,7 +263,7 @@ pub fn Hero.aim(h: Hero) -> (i64, i64) {
     for k in h.calling.info().keys { key = std.num.max(key, modifier(h.total(k))) }
     let g = h.gains()
     let clumsy: i64 = 0
-    for i in h.items() { if !bnd.item.trained(h, i.form) { clumsy += 2 } }
+    for i in h.items() { if !i.suits(h) { clumsy += 2 } }
     (key + 2 + g.aim - clumsy, key + g.force)
 }
 

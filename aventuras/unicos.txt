@@ -1,0 +1,780 @@
+# Misiones de los diez objetos únicos. Solo se ofrecen cuando el grupo ya sigue su rastro. / Missions of the ten unique items. They are only offered once the party is on their trail.
+# Cómo escribir piezas nuevas: README.md, en esta carpeta. / How to write new pieces: README.en.md.
+
+
+# ---------- La Primera Lámpara / The First Lamp ----------
+
+MISIÓN Quien pide perdón
+EN: The One Who Asks Forgiveness
+TIPO única
+GREMIO aventureros
+PAGA 40
+MESÓN 5
+SI recuerda rastro de la lámpara
+TEXTO: Una voz pide perdón cada noche bajo un templo en ruinas. Nadie que bajara a dárselo ha vuelto.
+EN: Every night a voice begs forgiveness under a ruined temple. Nobody who went down to give it came back.
+
+ESCENA escalera
+PAISAJE ruinas
+TEXTO: La escalera baja sin luz. Cada peldaño tiene un nombre, y el último está en blanco.
+EN: The stairs go down without light. Each step bears a name, and the last one is blank.
+OPCIÓN Leer los nombres (Inteligencia 17)
+EN: Read the names
+  BIEN: Están por orden de llegada. {} pisa donde nadie firmó, y la escalera no cruje.
+  EN: They are in order of arrival. {} treads where nobody signed, and the stairs stay silent.
+    recordar peldaños firmados
+  MAL: {} lee el suyo. Todavía está fresco, y la escalera se inclina.
+  EN: {} reads their own. It is still fresh, and the stairs tilt.
+    herida 8
+OPCIÓN Bajar a oscuras (Destreza 16)
+EN: Go down in the dark
+  BIEN: {} baja contando. Son más peldaños que los que habrá al subir.
+  EN: {} counts on the way down. There are more steps than there will be going up.
+  MAL: Alguien ayuda a {} a bajar. Alguien con las manos muy frías.
+  EN: Someone helps {} down. Someone with very cold hands.
+    combate necrófago 2
+    sorprendidos
+
+ESCENA guardián
+PAISAJE templo
+TEXTO: Ante la última puerta monta guardia un campeón muerto. No cierra el paso a quien entra, sino a quien sale.
+EN: A dead champion guards the last door. He does not bar those who enter, but those who leave.
+OPCIÓN Saludar como un relevo (Carisma 18)
+EN: Salute as his relief
+  BIEN: El campeón mira a {}, mira su espada y empieza a dudar de la hora. Baja la guardia.
+  EN: The champion looks at {}, then at his sword, and wonders what time it is. His guard drops.
+    combate campeón
+    debilitar
+  MAL: No esperaba relevo hasta el fin de los tiempos. Lo toma como una mala noticia.
+  EN: He expected no relief until the end of time. He takes it as bad news.
+    combate campeón
+OPCIÓN Desafiarlo
+EN: Challenge him
+  BIEN: Inclina la cabeza. Hacía mucho que nadie se lo pedía con educación.
+  EN: He bows his head. It has been a long time since anyone asked politely.
+    combate campeón
+OPCIÓN Pisar sin firmar (Destreza 15)
+EN: Tread unsigned
+SI recuerda peldaños firmados
+  BIEN: El campeón solo ve a quien tiene nombre. {} le pone la primera mano encima.
+  EN: The champion only sees those who have a name. {} gets to strike first.
+    combate campeón
+    sorprender
+  MAL: {} estornuda, y un estornudo ya es casi un nombre.
+  EN: {} sneezes, and a sneeze is almost a name.
+    combate campeón
+
+ESCENA perdón
+PAISAJE templo
+TEXTO: Una figura encadenada pide perdón con lágrimas perfectas. Está mintiendo. A su lado arde una lámpara.
+EN: A chained figure begs forgiveness with perfect tears. It is lying. Beside it burns a lamp.
+OPCIÓN Romper las cadenas (Fuerza 12)
+EN: Break the chains
+  BIEN: La figura da las gracias, y deja de fingir. La lámpara se apaga para no mirar.
+  EN: The figure says thank you, and stops pretending. The lamp goes dark so as not to watch.
+    combate rey
+    sorprendidos
+    quedarse
+  MAL: Las cadenas aprietan las manos de {}. Parecen tener más criterio.
+  EN: The chains tighten on {}'s hands. They seem to have better judgment.
+    herida 8
+    quedarse
+OPCIÓN Llamarle mentiroso
+EN: Call it a liar
+  BIEN: «Claro», dice. «¿Y qué vas a hacer con eso?». La llama espera también la respuesta.
+  EN: "Of course," it says. "And what will you do about it?" The flame awaits the answer too.
+    quedarse
+OPCIÓN Darle la mano, sin soltarla
+EN: Help it up, still chained
+  BIEN: {} ayuda a levantarse a quien miente, y no abre la cadena. La llama se inclina hacia {}.
+  EN: {} helps the liar stand, and leaves the chain shut. The flame leans towards {}.
+    único lámpara
+    recordar perdón encadenado
+
+
+# ---------- La Vara del Origen / The Rod of Origin ----------
+
+MISIÓN El juicio sin juez
+EN: The Trial Without a Judge
+TIPO única
+GREMIO mercenarios
+PAGA 40
+MESÓN 5
+SI recuerda rastro de la vara
+TEXTO: Una citación con mil años de retraso pide escolta para un juicio en el desierto. Falta quien escuche.
+EN: A summons a thousand years late asks for an escort to a trial in the desert. They lack someone to listen.
+
+ESCENA dunas
+PAISAJE desierto
+TEXTO: El viento borra las huellas antes de que las dejéis. En la arena hay una línea recta que no borra.
+EN: The wind erases your tracks before you leave them. In the sand runs one straight line it will not touch.
+OPCIÓN Seguir la línea (Sabiduría 17)
+EN: Follow the line
+  BIEN: {} camina sobre la línea. A los lados, la arena respira.
+  EN: {} walks along the line. On both sides, the sand is breathing.
+    recordar línea recta
+  MAL: {} se sale un palmo. La arena aprovecha.
+  EN: {} strays by a hand's width. The sand takes its chance.
+    herida 10
+OPCIÓN Aguantar hasta la noche (Constitución 16)
+EN: Endure until nightfall
+  BIEN: Con el frío, la arena se duerme. {} cruza entre sus ronquidos.
+  EN: In the cold, the sand falls asleep. {} walks across between its snores.
+  MAL: La noche trae frío, y el frío trae a quienes murieron de él.
+  EN: Night brings the cold, and the cold brings those who died of it.
+    combate esqueleto 2
+
+ESCENA acusación
+PAISAJE ruinas
+TEXTO: La sala no tiene techo. Fiscal, testigos y público están muertos, y todos miran a la silla vacía.
+EN: The court has no roof. Prosecutor, witnesses and public are dead, and all stare at the empty chair.
+OPCIÓN Ocupar la silla (Carisma 18)
+EN: Take the chair
+  BIEN: {} se sienta. El fiscal carraspea polvo. Su campeón tendrá que ganarse la palabra.
+  EN: {} sits down. The prosecutor coughs up dust. His champion will have to earn the floor.
+    combate campeón
+    debilitar
+  MAL: La silla era del acusado. El campeón de la sala protesta.
+  EN: The chair belonged to the accused. The court's champion objects.
+    combate campeón
+OPCIÓN Recusar al tribunal
+EN: Object to the court
+  BIEN: Se admite la protesta. Se resolverá por combate, como todas.
+  EN: The objection is sustained. It will be settled by combat, like all of them.
+    combate campeón
+
+ESCENA confesión
+PAISAJE desierto
+TEXTO: El acusado es culpable, y se nota. Empieza a hablar despacio. Tiene una rama seca sobre las rodillas.
+EN: The accused is guilty, and it shows. He begins to speak slowly. A dry branch lies across his knees.
+OPCIÓN Dictar sentencia ya
+EN: Pass sentence now
+  BIEN: La sala entera se levanta. Nadie había terminado de hablar.
+  EN: The whole court rises. Nobody had finished speaking.
+    combate rey
+    sorprendidos
+    quedarse
+OPCIÓN Coger la rama (Destreza 14)
+EN: Grab the branch
+  BIEN: Es una rama. Solo una rama. En manos de {} no quiere ser otra cosa.
+  EN: It is a branch. Just a branch. In {}'s hands it refuses to be anything else.
+    quedarse
+  MAL: La rama pesa como una montaña, y {} tenía un pie debajo.
+  EN: The branch weighs as much as a mountain, and {} had a foot under it.
+    herida 10
+    quedarse
+OPCIÓN Escuchar hasta el final
+EN: Listen to the very end
+  BIEN: Amanece dos veces. {} no interrumpe. El acusado calla y le tiende la rama, que ya no es una rama.
+  EN: Dawn breaks twice. {} never interrupts. The accused falls silent and hands over what is no longer a branch.
+    único vara
+    recordar última palabra
+
+
+# ---------- El Cuenco Quieto / The Still Bowl ----------
+
+MISIÓN La carta sin entregar
+EN: The Undelivered Letter
+TIPO única
+GREMIO comerciantes
+PAGA 40
+MESÓN 5
+SI recuerda rastro del cuenco
+TEXTO: El gremio guarda desde hace siglos una carta para quien pregunte por ella. Hay que recibirla río arriba.
+EN: For centuries the guild has kept a letter for whoever asks about it. It must be received upriver.
+
+ESCENA corriente
+PAISAJE río
+TEXTO: El río sube hacia la montaña, y nadie le ha dicho que no debería. El agua tira de las botas.
+EN: The river flows up the mountain, and nobody has told it not to. The water tugs at your boots.
+OPCIÓN Dejarse llevar (Sabiduría 17)
+EN: Let it carry you
+  BIEN: {} deja de nadar, y el río deja de empujar. Llegan a la vez.
+  EN: {} stops swimming, and the river stops pushing. They arrive together.
+    recordar río arriba
+  MAL: {} se relaja demasiado. La piedra del fondo, no.
+  EN: {} relaxes too much. The rock at the bottom does not.
+    herida 8
+OPCIÓN Remar contra el agua (Fuerza 18)
+EN: Row against the water
+  BIEN: {} gana al río. El río no sabía que era una carrera.
+  EN: {} beats the river. The river did not know it was a race.
+  MAL: El río se ofende y devuelve lo que otros perdieron en él.
+  EN: The river takes offense and returns what others lost in it.
+    combate necrófago 2
+
+ESCENA orilla
+PAISAJE nieve
+TEXTO: En la orilla helada, una araña enorme teje con hilo de agua. La última puntada cierra el camino.
+EN: On the frozen bank, an enormous spider weaves with thread of water. Its last stitch closes the road.
+OPCIÓN Esperar a que termine (Constitución 17)
+EN: Wait until it finishes
+  BIEN: Tarda horas. Al acabar está agotada, y {} sigue en el mismo sitio.
+  EN: It takes hours. By the end it is exhausted, and {} is still in the same spot.
+    combate matriarca
+    debilitar
+  MAL: {} tirita, y el hilo vibra. Ya sabe dónde estáis.
+  EN: {} shivers, and the thread trembles. Now it knows where you are.
+    combate matriarca
+OPCIÓN Cortar el hilo
+EN: Cut the thread
+  BIEN: El agua cortada no cae. La tejedora, sí, y justo encima.
+  EN: The cut water does not fall. The weaver does, right on top of you.
+    combate matriarca
+
+ESCENA carta
+PAISAJE río
+TEXTO: En un remanso hay una mesa, un cuenco y la carta. Lleva tu nombre, y se oye el agua detenerse.
+EN: By a pool stand a table, a bowl and the letter. It bears your name, and you hear the water stop.
+OPCIÓN Beber antes de leerla
+EN: Drink before reading it
+  BIEN: El cuenco está vacío. Algo, en la otra orilla, tenía la misma sed.
+  EN: The bowl is empty. Something on the far bank was just as thirsty.
+    combate rey
+    quedarse
+OPCIÓN Marcharse sin abrirla
+EN: Leave without opening it
+  BIEN: {} camina una hora y llega a la mesa. La carta está un poco más cerca del borde.
+  EN: {} walks for an hour and arrives at the table. The letter is a little closer to the edge.
+    quedarse
+OPCIÓN Abrirla y luego levantarse
+EN: Open it, then stand up
+  BIEN: {} lee, llora lo justo y se levanta. El agua del cuenco ha dejado de temblar.
+  EN: {} reads, weeps just enough and stands up. The water in the bowl has stopped trembling.
+    único cuenco
+    recordar carta abierta
+
+
+# ---------- La Corona Prestada / The Borrowed Crown ----------
+
+MISIÓN Un rey que no dimite
+EN: A King Who Won't Resign
+TIPO única
+GREMIO mercenarios
+PAGA 30
+MESÓN 3
+SI recuerda rastro de la corona
+TEXTO: Bajo {capital} hay otro trono, y está ocupado. {gobernante} quiere que eso deje de ser cierto.
+EN: There is another throne under {capital}, and it is taken. {ruler} wants that to stop being true.
+
+ESCENA antesala
+PAISAJE cueva
+TEXTO: Hay cola para ver al rey. El primero lleva ahí tanto tiempo que ya es parte de la pared.
+EN: There is a queue to see the king. The first in line has waited so long he is part of the wall.
+OPCIÓN Colarse (Carisma 16)
+EN: Jump the queue
+  BIEN: {} dice que solo viene a hacer una pregunta. Funciona incluso entre los muertos.
+  EN: {} claims to have just one quick question. It works even among the dead.
+    recordar audiencia real
+  MAL: Nadie perdona a quien se cuela. Mucho menos tras doscientos años.
+  EN: Nobody forgives a queue jumper. Least of all after two hundred years.
+    combate esqueleto 2
+OPCIÓN Buscar la puerta de servicio
+EN: Find the servants' door
+  BIEN: Las cocinas siguen abiertas. Lo que cocinan sigue vivo.
+  EN: The kitchens are still open. What they cook is still alive.
+    combate necrófago 2
+
+ESCENA trono
+PAISAJE cueva
+TEXTO: El rey come sin plato. «¿Traéis mi reino?», pregunta. La corona le baila: es de otra cabeza.
+EN: The king eats without a plate. "Have you brought my kingdom?" he asks. His crown is loose: it fits another head.
+OPCIÓN Negarse a arrodillarse
+EN: Refuse to kneel
+  BIEN: El rey suspira. Siempre acaba igual, y siempre acaba cenando.
+  EN: The king sighs. It always ends like this, and it always ends with dinner.
+    combate rey
+OPCIÓN Leerle su abdicación (Inteligencia 17)
+EN: Read him his abdication
+  BIEN: {} se la inventa, pero con sellos. El rey busca una pluma, y la guardia se le baja.
+  EN: {} makes it up, but with seals. The king looks for a quill, and lowers his guard.
+    combate rey
+    debilitar
+  MAL: Había una falta de ortografía en la palabra «majestad».
+  EN: There was a spelling mistake in the word "majesty".
+    combate rey
+    sorprendidos
+OPCIÓN Pedir audiencia (Carisma 15)
+EN: Request an audience
+SI recuerda audiencia real
+  BIEN: «Hablad», dice el rey, y cierra los ojos para escuchar. Es un error.
+  EN: "Speak," says the king, and shuts his eyes to listen. It is a mistake.
+    combate rey
+    sorprender
+  MAL: «Denegada», dice el rey, que lleva siglos esperando decirlo.
+  EN: "Denied," says the king, who has waited centuries to say it.
+    combate rey
+
+ESCENA herencia
+PAISAJE cueva
+TEXTO: La corona rueda hasta tus pies. En el trono vacío alguien ha dejado un cojín y una lista de quejas.
+EN: The crown rolls to your feet. On the empty throne someone has left a cushion and a list of complaints.
+OPCIÓN Coger la corona
+EN: Take the crown
+  BIEN: {} la levanta. Las once cabezas anteriores habrían dicho que es solo provisional.
+  EN: {} picks it up. The eleven heads before would have said it is only temporary.
+    único corona
+OPCIÓN Atender las quejas antes
+EN: Hear the complaints first
+  BIEN: Son tres, y las tres piden mantas. {} las promete, y todos se retiran satisfechos.
+  EN: There are three, all asking for blankets. {} promises them, and everyone withdraws content.
+    único corona
+    recordar mantas para los muertos
+
+
+# ---------- El Último Argumento / The Last Argument ----------
+
+MISIÓN La paga del campeón
+EN: The Champion's Wages
+TIPO única
+GREMIO mercenarios
+PAGA 30
+MESÓN 3
+SI recuerda rastro del hacha
+TEXTO: El gremio debe cien años de paga a un campeón. Está muerto, y sigue de servicio.
+EN: The guild owes a champion a hundred years of wages. He is dead, and still on duty.
+
+ESCENA batalla
+PAISAJE campo
+TEXTO: En este campo la batalla no ha terminado. Nadie recuerda el motivo, pero lo hacen con ganas.
+EN: On this field the battle never ended. Nobody remembers why, but they put their hearts into it.
+OPCIÓN Cruzar entre los bandos (Destreza 16)
+EN: Cross between the sides
+  BIEN: {} saluda a unos y a otros. Cada bando cree que es refuerzo.
+  EN: {} salutes both armies. Each side believes they are reinforcements.
+  MAL: Los dos bandos se ponen de acuerdo por primera vez en cien años. Es por {}.
+  EN: Both sides agree for the first time in a hundred years. It is about {}.
+    combate esqueleto 2
+OPCIÓN Preguntar quién empezó (Carisma 17)
+EN: Ask who started it
+  BIEN: Se hace un silencio larguísimo. Muchos dejan la espada para pensarlo mejor.
+  EN: A very long silence falls. Many put down their swords to give it some thought.
+    recordar quién empezó
+  MAL: «¡Ellos!», gritan todos a la vez. {} está justo en medio.
+  EN: "They did!" they all shout at once. {} is right in the middle.
+    herida 10
+
+ESCENA campeón
+PAISAJE campo
+TEXTO: El campeón está de pie sobre una colina de escudos. Apoya la barbilla en un hacha enorme.
+EN: The champion stands on a hill of shields, resting his chin on an enormous axe.
+OPCIÓN Ofrecerle la paga (Carisma 17)
+EN: Offer him his wages
+  BIEN: La cuenta, moneda a moneda. Falta una. Suspira y baja los brazos un momento.
+  EN: He counts it, coin by coin. One is missing. He sighs and lowers his arms for a moment.
+    combate campeón
+    debilitar
+  MAL: «¿Y los intereses?», dice. Es lo último amable que dice.
+  EN: "And the interest?" he says. It is the last kind thing he says.
+    combate campeón
+OPCIÓN Retarlo por el hacha
+EN: Duel him for the axe
+  BIEN: Sonríe con los dientes que le quedan. Echaba de menos una discusión.
+  EN: He smiles with the teeth he has left. He had missed a good argument.
+    combate campeón
+OPCIÓN Decirle quién empezó
+EN: Tell him who started it
+SI recuerda quién empezó
+  BIEN: Fue él. Se queda mirando al horizonte, y {} no desaprovecha el momento.
+  EN: It was him. He stares at the horizon, and {} does not waste the moment.
+    combate campeón
+    sorprender
+
+ESCENA silencio
+PAISAJE campo
+TEXTO: El campo queda en silencio. El hacha está clavada en la colina, y espera una buena razón.
+EN: The field falls silent. The axe is stuck in the hill, and it waits for a good reason.
+OPCIÓN Arrancarla de un tirón
+EN: Pull it out
+  BIEN: Sale a la primera. Nadie, en todo el campo, tiene nada que añadir.
+  EN: It comes out at the first try. Nobody on the whole field has anything to add.
+    único hacha
+OPCIÓN Enterrar al campeón primero
+EN: Bury the champion first
+  BIEN: {} cava la tumba. Al terminar, el hacha está apoyada en la pala, como si fuera de {}.
+  EN: {} digs the grave. When it is done, the axe leans on the shovel as if it were {}'s.
+    único hacha
+    recordar campeón enterrado
+
+
+# ---------- El Manto de Nadie / Nobody's Cloak ----------
+
+MISIÓN Se busca a nadie
+EN: Wanted: Nobody
+TIPO única
+GREMIO aventureros
+PAGA 30
+MESÓN 3
+SI recuerda rastro del manto
+TEXTO: En un puesto de la frontera cuentan cada noche un guardia de más. Por la mañana falta la cena.
+EN: At a border post they count one guard too many every night. By morning, dinner is missing.
+
+ESCENA recuento
+PAISAJE frontera
+TEXTO: Son doce guardias. Se cuentan y salen trece. Se cuentan otra vez, y el trece bosteza.
+EN: There are twelve guards. They count off, and get thirteen. They count again, and thirteen yawns.
+OPCIÓN Contar tú (Inteligencia 17)
+EN: Count them yourself
+  BIEN: {} no cuenta caras, cuenta sombras. Hay doce. Trece botas, eso sí, impares.
+  EN: {} counts shadows, not faces. There are twelve. But the boots come to an odd number.
+    recordar botas impares
+  MAL: A {} le salen catorce, y uno de ellos le está robando la bolsa.
+  EN: {} gets fourteen, and one of them is stealing their purse.
+    peaje 10
+OPCIÓN Hacer guardia esta noche (Sabiduría 17)
+EN: Keep watch tonight
+  BIEN: A medianoche, el guiso baja solo. {} sigue a la cuchara.
+  EN: At midnight, the stew goes down by itself. {} follows the spoon.
+  MAL: {} se duerme. Al despertar lleva puesto un bigote que no es suyo, y hay visita.
+  EN: {} falls asleep, and wakes up wearing someone else's mustache. There are visitors.
+    combate necrófago 2
+
+ESCENA tierra de nadie
+PAISAJE bosque
+TEXTO: Entre las dos naciones hay un bosque que no es de ninguna. Las huellas empiezan a media zancada.
+EN: Between the two nations lies a forest that belongs to neither. The tracks begin in mid-stride.
+OPCIÓN Seguirlas hacia atrás (Destreza 17)
+EN: Follow them backwards
+  BIEN: Quien huye de todos nunca vigila por dónde ha venido. {} ve la tela antes que a la tejedora.
+  EN: Whoever flees from everyone never watches where they came from. {} spots the web first.
+    combate matriarca
+    sorprender
+  MAL: Las huellas eran de {}. Lleva un rato persiguiéndose, y algo más también.
+  EN: The tracks were {}'s own. They have been chasing themselves, and so has something else.
+    combate matriarca
+OPCIÓN Gritar «¿hay alguien?»
+EN: Shout "is anybody there?"
+  BIEN: «Nadie», contesta una voz. Por desgracia, no era la única que escuchaba.
+  EN: "Nobody," replies a voice. Unfortunately, it was not the only one listening.
+    combate matriarca
+OPCIÓN Buscar la bota que falta
+EN: Look for the missing boot
+SI recuerda botas impares
+  BIEN: Está colgada de una tela enorme. La dueña de la tela acaba de comer y se mueve despacio.
+  EN: It hangs from an enormous web. The web's owner has just eaten, and moves slowly.
+    combate matriarca
+    debilitar
+
+ESCENA nadie
+PAISAJE bosque
+TEXTO: Un manto vacío se sienta junto al fuego. «Estoy cansado de que no me encuentren», dice.
+EN: An empty cloak sits by the fire. "I am tired of not being found," it says.
+OPCIÓN Sentarse a su lado
+EN: Sit beside it
+  BIEN: {} no le pregunta el nombre. Al amanecer solo queda el manto, bien doblado.
+  EN: {} does not ask its name. By dawn only the cloak is left, neatly folded.
+    único manto
+    recordar nadie tiene amigos
+OPCIÓN Decirle que lo has visto
+EN: Tell it you can see it
+  BIEN: El manto cae al suelo con un suspiro de alivio. No hay nadie debajo. Ya no hace falta.
+  EN: The cloak drops with a sigh of relief. There is nobody under it. There is no need anymore.
+    único manto
+
+
+# ---------- Las Botas de Ayer / Yesterday's Boots ----------
+
+MISIÓN El cartero adelantado
+EN: The Early Courier
+TIPO única
+GREMIO comerciantes
+PAGA 30
+MESÓN 3
+SI recuerda rastro de las botas
+TEXTO: Un cartero del gremio entrega las cartas antes de que se escriban. Arruina muchos negocios.
+EN: A guild courier delivers letters before they are written. He is ruining a lot of business.
+
+ESCENA posta
+PAISAJE pueblo
+TEXTO: En la casa de postas hay una carta para el grupo. Dice: «Llegáis tarde». La tinta aún brilla.
+EN: At the post house there is a letter for the party. It says: "You are late." The ink still shines.
+OPCIÓN Contestarle (Inteligencia 17)
+EN: Write a reply
+  BIEN: {} escribe «espera en el puente». La respuesta ya estaba en el buzón: «De acuerdo».
+  EN: {} writes "wait at the bridge". The answer was already in the box: "All right."
+    recordar cita en el puente
+  MAL: La respuesta llega antes: es una factura, y está a nombre de {}.
+  EN: The answer comes first: it is a bill, made out to {}.
+    peaje 10
+OPCIÓN Correr detrás (Constitución 18)
+EN: Run after him
+  BIEN: {} corre hasta ver polvo en el camino. El polvo es de ayer, pero algo es algo.
+  EN: {} runs until there is dust on the road. It is yesterday's dust, but it is something.
+  MAL: {} corre hasta caer donde caen quienes corren demasiado.
+  EN: {} runs until they drop where those who run too much drop.
+    combate necrófago 2
+
+ESCENA puente
+PAISAJE montaña
+TEXTO: El puente cuelga sobre la niebla. El cartero cruza, llega, y después empieza a cruzar.
+EN: The bridge hangs over the fog. The courier crosses, arrives, and then begins to cross.
+OPCIÓN Cerrarle el paso ayer (Inteligencia 18)
+EN: Block his way yesterday
+  BIEN: {} ata una cuerda y decide que lleva ahí desde ayer. Se oye un tropiezo. Y un cuerno.
+  EN: {} ties a rope and decides it has been there since yesterday. There is a stumble. And a horn.
+    combate campeón
+    debilitar
+  MAL: El cartero ya había avisado a su escolta, mañana por la mañana.
+  EN: The courier had already called his escort, tomorrow morning.
+    combate campeón
+OPCIÓN Saltar sobre él (Destreza 17)
+EN: Pounce on him
+  BIEN: {} salta hacia donde va a estar. Su escolta no se lo esperaba hasta dentro de un rato.
+  EN: {} leaps to where he is going to be. His escort did not expect it for another while.
+    combate campeón
+    sorprender
+  MAL: {} abraza el aire con mucha convicción. La escolta aplaude y desenvaina.
+  EN: {} hugs the air with great conviction. The escort claps, then draws a sword.
+    combate campeón
+OPCIÓN Acudir a la cita
+EN: Keep the appointment
+SI recuerda cita en el puente
+  BIEN: El cartero llegó ayer y se ha dormido esperando. Solo queda despierta su escolta, y bosteza.
+  EN: The courier arrived yesterday and fell asleep waiting. Only his escort is awake, yawning.
+    combate campeón
+    debilitar
+
+ESCENA descanso
+PAISAJE montaña
+TEXTO: El cartero se mira los pies. «No puedo parar», dice. «Ayer lo intenté, y mañana también.»
+EN: The courier looks at his feet. "I can't stop," he says. "I tried yesterday, and tomorrow too."
+OPCIÓN Desatarle los cordones
+EN: Untie his laces
+  BIEN: {} tira del lazo. El cartero se queda quieto, descalzo y feliz, en el día de hoy.
+  EN: {} pulls the bow. The courier stands still, barefoot and happy, in the present day.
+    único botas
+    recordar cartero descalzo
+OPCIÓN Ofrecerle una silla
+EN: Offer him a chair
+  BIEN: Se sienta por primera vez en años. Las botas siguen andando solas, hacia {}.
+  EN: He sits down for the first time in years. The boots keep walking on their own, towards {}.
+    único botas
+
+
+# ---------- La Aguja de la Viuda / The Widow's Needle ----------
+
+MISIÓN El bosque forrado
+EN: The Lined Forest
+TIPO única
+GREMIO aventureros
+PAGA 30
+MESÓN 3
+SI recuerda rastro de la aguja
+TEXTO: Alguien ha forrado de seda un bosque entero. Quienes fueron a preguntar por qué siguen dentro.
+EN: Someone has lined a whole forest with silk. Those who went to ask why are still inside.
+
+ESCENA linde
+PAISAJE bosque
+TEXTO: Los árboles llevan fundas a medida. Un ciervo también. Las costuras son excelentes.
+EN: The trees wear tailored covers. So does a deer. The stitching is excellent.
+OPCIÓN Andar entre los hilos (Destreza 17)
+EN: Walk between the threads
+  BIEN: {} no roza ni uno. Un pájaro cosido lo mira con envidia.
+  EN: {} does not brush a single one. A sewn-up bird looks on with envy.
+  MAL: {} toca un hilo. El bosque entero lo comenta.
+  EN: {} touches a thread. The whole forest talks about it.
+    combate araña 2
+    sorprendidos
+OPCIÓN Descoser al ciervo (Sabiduría 16)
+EN: Unstitch the deer
+  BIEN: El ciervo lame la mano de {} y los guía por un sendero sin puntadas.
+  EN: The deer licks {}'s hand and leads you down a path without stitches.
+    curar
+    recordar ciervo libre
+  MAL: El ciervo llevaba algo más dentro de la funda.
+  EN: The deer had something else inside the cover.
+    combate araña 2
+
+ESCENA taller
+PAISAJE cueva
+TEXTO: La Matriarca cose algo del tamaño de una persona. Mide a {} con ocho ojos y busca más tela.
+EN: The Matriarch is sewing something the size of a person. She measures {} with eight eyes and wants more cloth.
+OPCIÓN Quemar la seda (Inteligencia 17)
+EN: Burn the silk
+  BIEN: El taller arde por las cuatro esquinas. La Matriarca salva la aguja, y se olvida de sí misma.
+  EN: The workshop burns from every corner. The Matriarch saves her needle, and forgets herself.
+    combate matriarca
+    debilitar
+  MAL: La seda no arde. La Matriarca agradece la luz: así ve mejor.
+  EN: The silk does not burn. The Matriarch is grateful for the light: now she can see better.
+    combate matriarca
+OPCIÓN Atacar sin que mida más
+EN: Attack before she measures
+  BIEN: Deja la labor con cuidado. No soporta las visitas sin cita.
+  EN: She puts her work aside with care. She cannot stand visitors without an appointment.
+    combate matriarca
+OPCIÓN Entrar por donde el ciervo
+EN: Use the deer's way in
+SI recuerda ciervo libre
+  BIEN: El ciervo conocía la puerta de atrás. La Matriarca, de espaldas, sigue contando puntadas.
+  EN: The deer knew the back door. The Matriarch has her back turned, still counting stitches.
+    combate matriarca
+    sorprender
+
+ESCENA costura
+PAISAJE cueva
+TEXTO: La aguja sigue cosiendo sola. Está terminando una manta con el nombre de alguien que la esperaba.
+EN: The needle keeps sewing on its own. It is finishing a blanket with the name of someone who waited.
+OPCIÓN Dejar que acabe la manta
+EN: Let it finish the blanket
+  BIEN: Con la última puntada, la aguja se posa en la palma de {}. No pincha.
+  EN: With the last stitch, the needle settles in {}'s palm. It does not prick.
+    único aguja
+    recordar manta de la viuda
+OPCIÓN Atraparla al vuelo
+EN: Snatch it from the air
+  BIEN: {} la atrapa. También se cose un poco la manga, pero queda bien.
+  EN: {} catches it. It also sews up a bit of sleeve, but it looks good.
+    único aguja
+
+
+# ---------- El Anillo del Usurero / The Usurer's Ring ----------
+
+MISIÓN Intereses de demora
+EN: Interest on Arrears
+TIPO única
+GREMIO comerciantes
+PAGA 30
+MESÓN 3
+SI recuerda rastro del anillo
+TEXTO: En un sótano de {capital} crece una deuda que nadie pidió. Esta mañana ya llegaba al segundo peldaño.
+EN: In a cellar in {capital} grows a debt nobody asked for. This morning it reached the second step.
+
+ESCENA contrato
+PAISAJE pueblo
+TEXTO: El contrato está en blanco, salvo por tu firma. La letra pequeña se mueve cuando la miras.
+EN: The contract is blank, except for your signature. The small print moves when you look at it.
+OPCIÓN Leer la letra pequeña (Inteligencia 18)
+EN: Read the small print
+  BIEN: {} acorrala una cláusula contra el margen: «El acreedor responderá en persona».
+  EN: {} corners a clause against the margin: "The creditor shall answer in person."
+    recordar cláusula del margen
+  MAL: La cláusula muerde. También cobra por el mordisco.
+  EN: The clause bites. It also charges for the bite.
+    herida 6
+    peaje 8
+OPCIÓN Tachar la firma (Destreza 16)
+EN: Cross out the signature
+  BIEN: {} es más rápido que la tinta. En algún lugar, alguien pierde una moneda y grita.
+  EN: {} is faster than the ink. Somewhere, someone loses a coin and screams.
+  MAL: La tinta tacha a {}. Durante un rato, nadie recuerda su nombre, y llegan los cobradores.
+  EN: The ink crosses out {}. For a while nobody recalls their name, and the collectors arrive.
+    combate esqueleto 2
+
+ESCENA sótano
+PAISAJE cueva
+TEXTO: El usurero murió contando, y sigue. Se ha comido a tres deudores y los anotó como ingresos.
+EN: The usurer died counting, and goes on. He has eaten three debtors and booked them as income.
+OPCIÓN Discutirle la suma (Inteligencia 17)
+EN: Dispute the sum
+  BIEN: Se ha equivocado en una moneda, en el año primero. Tiene que volver a empezar, y se marea.
+  EN: He was off by one coin, in the first year. He has to start again, and it makes him dizzy.
+    combate rey
+    debilitar
+  MAL: La suma está bien. Ahora incluye a {}.
+  EN: The sum is correct. It now includes {}.
+    combate rey
+OPCIÓN Negarse a pagar
+EN: Refuse to pay
+  BIEN: «Entonces, embargo», dice, y se remanga.
+  EN: "Then we seize," he says, and rolls up his sleeves.
+    combate rey
+OPCIÓN Citar la cláusula
+EN: Quote the clause
+SI recuerda cláusula del margen
+  BIEN: Tiene que responder en persona. Sale de detrás de la mesa sin escudo, sin guardia y sin excusa.
+  EN: He must answer in person. He comes out from behind the desk without shield, guard or excuse.
+    combate rey
+    sorprender
+
+ESCENA saldo
+PAISAJE cueva
+TEXTO: Sobre la mesa quedan el anillo y el libro de cuentas. El libro dice que el anillo es tuyo. Hoy.
+EN: The ring and the ledger are left on the desk. The ledger says the ring is yours. Today.
+OPCIÓN Quemar el libro de cuentas
+EN: Burn the ledger
+  BIEN: Arden cien años de deudas. En {capital}, mucha gente se despierta sin saber por qué sonríe.
+  EN: A hundred years of debts go up in smoke. In {capital}, many people wake up smiling.
+    único anillo
+    recordar deudas quemadas
+OPCIÓN Cobrar lo que te deben
+EN: Collect what you are owed
+  BIEN: {} firma el recibo. El anillo le queda perfecto, y eso da un poco de miedo.
+  EN: {} signs the receipt. The ring fits perfectly, and that is a little frightening.
+    único anillo
+    oro 2
+
+
+# ---------- El Libro sin Autor / The Book Without Author ----------
+
+MISIÓN Tres preguntas
+EN: Three Questions
+TIPO única
+GREMIO aventureros
+PAGA 30
+MESÓN 3
+SI recuerda rastro del libro
+TEXTO: Una biblioteca cerrada busca lector. Hace tres preguntas, y se queda con quien no las responde.
+EN: A closed library seeks a reader. It asks three questions, and keeps whoever fails to answer.
+
+ESCENA primera
+PAISAJE ruinas
+TEXTO: «¿Qué pesa más cuanto menos hay?», pregunta la puerta. Detrás se oye pasar una página.
+EN: "What weighs more the less there is of it?" asks the door. Behind it, a page is turned.
+OPCIÓN «El pan» (Sabiduría 17)
+EN: "Bread"
+  BIEN: La puerta piensa en los años malos y se abre con respeto.
+  EN: The door thinks of the bad years and opens with respect.
+  MAL: {} lo dice con la boca llena. La puerta manda a alguien a limpiar las migas.
+  EN: {} says it with a full mouth. The door sends someone to clean up the crumbs.
+    combate esqueleto 2
+OPCIÓN «La paciencia» (Inteligencia 17)
+EN: "Patience"
+  BIEN: «No es la respuesta», dice la puerta, «pero es mejor». Y la apunta.
+  EN: "That is not the answer," says the door, "but it is better." And it writes it down.
+    recordar respuesta apuntada
+  MAL: La puerta tarda tres horas en decir que no. Lo hace a propósito.
+  EN: The door takes three hours to say no. It does so on purpose.
+    herida 8
+
+ESCENA segunda
+PAISAJE templo
+TEXTO: «¿Quién guarda los libros?», pregunta el techo. Y el guardián de los libros desenvaina.
+EN: "Who guards the books?" asks the ceiling. And the guardian of the books draws his sword.
+OPCIÓN «Quien los lee» (Carisma 18)
+EN: "Whoever reads them"
+  BIEN: El guardián nunca aprendió a leer. Baja la vista, y con ella la espada.
+  EN: The guardian never learned to read. He lowers his eyes, and with them his sword.
+    combate campeón
+    debilitar
+  MAL: El guardián nunca aprendió a leer, y le sienta muy mal que se lo recuerden.
+  EN: The guardian never learned to read, and hates being reminded of it.
+    combate campeón
+OPCIÓN «Ese de ahí»
+EN: "That one over there"
+  BIEN: Correcto. Nadie dijo que acertar fuera a servir de algo.
+  EN: Correct. Nobody said that being right would help.
+    combate campeón
+OPCIÓN Repetir lo que ella apuntó
+EN: Repeat the noted answer
+SI recuerda respuesta apuntada
+  BIEN: «La paciencia». El guardián se sienta a esperar. {} no.
+  EN: "Patience." The guardian sits down to wait. {} does not.
+    combate campeón
+    sorprender
+
+ESCENA tercera
+PAISAJE ruinas
+TEXTO: Queda un hueco en el estante, con el tamaño exacto de un libro. «¿Cómo acaba?», pregunta el hueco.
+EN: There is a gap on the shelf, the exact size of a book. "How does it end?" asks the gap.
+OPCIÓN «Todavía no lo sé»
+EN: "I don't know yet"
+  BIEN: El libro aparece en las manos de {}, abierto por esta página. El resto está en blanco.
+  EN: The book appears in {}'s hands, open at this page. The rest is blank.
+    único libro
+    recordar final en blanco
+OPCIÓN «Contigo en mi mochila»
+EN: "With you in my pack"
+  BIEN: El hueco suelta una carcajada que tira tres estantes. El libro cae el primero.
+  EN: The gap laughs so hard that three shelves collapse. The book is the first to fall.
+    único libro

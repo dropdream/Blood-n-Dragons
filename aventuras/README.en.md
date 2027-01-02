@@ -88,6 +88,9 @@ Options can use `{clue}`, `{truth}` and `{plea}`, which are the lines of the cur
 | `potion` | Gives a potion | Events, places and missions |
 | `item 1` | Gives a generated item: 1 uncommon, 2 rare, 3 epic | Events, places and missions |
 | `toll 3` | The party pays 3 silver coins, or all it carries if that is not enough; from 1 to 20 | Missions and journeys |
+| `rumor` | Gives a rumor about a unique item. It may be false | Events, places, missions and journeys |
+| `inscription` | Gives an ancient text about an item of the religions | Events, places, missions and journeys |
+| `unique lamp` | Gives that unique item: lamp, rod, bowl, crown, axe, cloak, boots, needle, ring or book. If someone in that world already has it, gives an epic one | Missions |
 | `heal` | Heals the party | Events, places and missions |
 | `reveal` | Shows what is in the nearby rooms | Events and places |
 | `clue` | Gives the clue of the story | Events and places |
@@ -153,7 +156,7 @@ ES: Recuperar el aceite
 
 Before the first scene:
 
-- `KIND`: basic, story, political, economic or religious. Basic ones come back after doing others; the rest happen only once.
+- `KIND`: basic, story, political, economic, religious or unique. Basic ones come back after doing others; unique ones, while nobody has the item; the rest happen only once.
 - `GUILD`: adventurers, mercenaries or merchants.
 - `PAY`: the silver coins, from 1 to 50. The original ones pay 6 to 12 on the board, and 20 or more at the desk.
 - `DESK 2`: the mission is offered at the front desk and needs 2 completed missions of that guild. Without this line, it goes on the board.
@@ -170,7 +173,7 @@ Each `SCENE` has a name, its `LANDSCAPE` (road, forest, river, ruins, cave, town
 | `stay` | The party stays in the scene, without that option |
 | `succeed` | The mission ends well |
 | `fail` | The mission ends badly and is not paid |
-| `fight spider 2` | Fight against 1 or 2 monsters: rat, skeleton, spider or ghoul. Alone it is always one |
+| `fight spider 2` | Fight against 1 or 2 monsters: rat, skeleton, spider or ghoul. Alone it is always one. Also `matriarch`, `king` or `champion`, of high rank and always alone |
 
 Below `fight` you can add `surprise`, `surprised` or `weaken`. If the party flees or loses, the mission waits at the same scene.
 

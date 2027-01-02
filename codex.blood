@@ -1,0 +1,213 @@
+/// The encyclopedia: what has been found, what is rumoured about the unique items, and its screen.
+namespace bnd
+
+/// Open tab, row, and the picture of the chosen entry.
+struct Atlas { forms: bool, at: u64, picture: Vec<u32> }
+
+fn Atlas.new() -> Atlas { Atlas { forms: false, at: 0, picture: [] } }
+
+const LINES: u64 = 17
+
+/// What is known. Saves from before the encyclopedia start with what the character carries.
+fn App.codex(a: App) -> bnd.relic.Codex {
+    if a.save.codex is .Some(c) { return c.clone() }
+    let c = bnd.relic.Codex.new()
+    for i in a.pack() { c.write(i) }
+    if a.save.hero is .Some(h) { for i in h.items() { c.write(i) } }
+    c
+}
+
+fn App.keep_codex(mut a: App, move c: bnd.relic.Codex) { a.save.codex = .Some(c); a.unsaved = true }
+
+fn App.record_item(mut a: App, i: bnd.item.Item) { let c = a.codex(); c.write(i); a.keep_codex(move c) }
+
+/// The player uses that unique item.
+fn App.bears(a: App, relic: u64) -> bool { if a.save.hero is .Some(h) { h.bears(relic) } else { false } }
+
+/// Nothing else fits in the pack. Unique items take no room.
+fn stuffed(pack: [bnd.item.Item]) -> bool {
+    let n: u64 = 0
+    for i in pack { if i.relic.is_none() { n += 1 } }
+    n >= bnd.market.ROOM
+}
+
+/// Percentage lost with a foreign coin, in shops and at the exchange house.
+fn App.toll(a: App, mint: u64) -> u64 { if a.bears(bnd.relic.RING) { 0 } else { a.bond(mint).toll() } }
+fn App.fee(a: App, mint: u64) -> u64 { if a.bears(bnd.relic.RING) { 0 } else { a.bond(mint).fee() } }
+
+/// Learns a clue, if there is any left, and says it.
+fn App.hint(mut a: App, holy: bool, only: Option<u64>, seed: u64) -> Option<bnd.book.Words> {
+    let c = a.codex()
+    let .Some(n) = c.next(holy, only, seed) else { return .None }
+    c.learn(n)
+    a.keep_codex(move c)
+    .Some(bnd.relic.clue(n))
+}
+
+/// What a place knows, told only once: a rumour at the inn or from an elder; an ancient text in the temple of a capital.
+fn App.whisper(mut a: App, temple: bool) -> Option<bnd.book.Words> {
+    let .Some(g) = a.game else { return .None }
+    let place = a.place()
+    let n = g.world.nations[g.world.settlements[place].nation]
+    if temple && n.towns[0] != place { return .None }
+    let only: Option<u64> = if temple { .Some(match n.faith { .Dawn => bnd.relic.LAMP, .Nahar => bnd.relic.ROD, .River => bnd.relic.BOWL }) } else { .None }
+    let c = a.codex()
+    let mark = place * 2 + (if temple { 1 } else { 0 })
+    if c.asked.contains(mark) { return .None }
+    let out = a.hint(temple, only, a.seed() + mark * 977)
+    if out.is_some() { let c = a.codex(); c.asked.push(mark); a.keep_codex(move c) }
+    out
+}
+
+/// Adds to a conversation what that place has to tell. At an inn or a temple it comes with the chat.
+fn App.confide(mut a: App, mut t: bnd.talk.Talk, chat: bool) {
+    let temple = t.kind == bnd.arch.Kind.Temple
+    let .Some(s) = a.whisper(temple) else { return }
+    let l = a.options.lang
+    let (lead, tail) = if temple { (l.t("En la pared más vieja del templo hay algo escrito:"), l.t("Lo copias en tu enciclopedia.")) } else { (l.t("Y ya que preguntas, te cuento lo que se dice por ahí..."), l.t("Lo apuntas en tu enciclopedia. Será verdad o no.")) }
+    for p in [lead, s.get(l), tail] { if chat { t.desk.push(p.clone()) } else { t.pages.push(p.clone()) } }
+}
+
+fn App.open_codex(mut a: App) {
+    let c = a.codex()
+    for i in a.pack() { c.write(i) }
+    if a.save.hero is .Some(h) { for i in h.items() { c.write(i) } }
+    if a.save.codex != Option.Some(c.clone()) { a.keep_codex(move c) }
+    a.atlas = Atlas.new()
+    a.go(.Codex, 0)
+    a.leaf()
+}
+
+/// Draws the chosen entry. What is still unknown is only a shape.
+fn App.leaf(mut a: App) {
+    let c = a.codex()
+    let at = a.atlas.at
+    let (i, known) = if a.atlas.forms {
+        let best = c.pages[at].best
+        (best ?? bnd.item.Item { form: bnd.item.forms()[at], stuff: 1, grade: 1, make: 0, first: .Nothing, rank: 0, second: .Nothing, extra: 0, relic: .None }, best.is_some())
+    } else { (bnd.relic.item(at), c.met.contains(at)) }
+    let px = bnd.arms.picture(i)
+    if !known {
+        let was = px.clone()
+        let (w, h) = (bnd.arms.W, bnd.arms.H)
+        for j in 0..px.len() {
+            if was[j] == 0 { continue }
+            let (x, y) = (j % w, j / w)
+            let rim = x == 0 || y == 0 || x + 1 == w || y + 1 == h || was[j - 1] == 0 || was[j + 1] == 0 || was[j - w] == 0 || was[j + w] == 0
+            px[j] = if rim { bnd.render.GREY } else if (x + y) % 2 == 0 { bnd.render.DIM } else { bnd.render.NIGHT }
+        }
+    }
+    a.atlas.picture = move px
+}
+
+fn App.codex_key(mut a: App, key: i32) {
+    if key == 27 || key == 13 || key == 78 { a.go(.Card, 0); return }
+    if key == 37 || key == 39 || key == 9 { a.atlas.forms = !a.atlas.forms; a.atlas.at = 0; a.leaf() }
+    let n = if a.atlas.forms { bnd.item.forms().len() } else { bnd.relic.COUNT }
+    if key == 38 || key == 40 { a.atlas.at = turn(a.atlas.at, n, key == 40); a.leaf() }
+}
+
+fn guild_of(p: bnd.book.Piece) -> str { match p.guild { "adventurers" => "AVENTUREROS", "mercenaries" => "MERCENARIOS", _ => "COMERCIANTES" } }
+
+fn App.show_codex(a: App, mut px: [u32]) {
+    let l = a.options.lang
+    let (ink, grey, dim, red, gold, green) = (bnd.render.INK, bnd.render.GREY, bnd.render.DIM, bnd.render.RED, bnd.render.GOLD, bnd.render.GREEN)
+    let c = a.codex()
+    let forms = bnd.item.forms()
+    let at = a.atlas.at
+    bnd.talk.frame(mut px, 0, 0, 480, 270)
+    let title = l.t("ENCICLOPEDIA")
+    bnd.render.text(mut px, title, 16, 14, ink)
+    let pages: u64 = 0
+    for p in c.pages { if p.best.is_some() { pages += 1 } }
+    let (one, two) = ("${l.t("ÚNICOS")} ${c.met.len()}/${bnd.relic.COUNT}", "${l.t("OBJETOS")} $pages/${forms.len()}")
+    let x = 34 + bnd.render.width(title)
+    bnd.render.text(mut px, one, x, 14, if a.atlas.forms { dim } else { red })
+    bnd.render.text(mut px, two, x + bnd.render.width(one) + 14, 14, if a.atlas.forms { red } else { dim })
+    bnd.render.line(mut px, 14.0, 26.0, 326.0, 26.0, dim)
+    let n = if a.atlas.forms { forms.len() } else { bnd.relic.COUNT }
+    let top = if at >= LINES { at + 1 - LINES } else { 0 }
+    for k in top..std.num.min(n, top + LINES) {
+        let y = 34 + (k - top).to_i64() * 12
+        let hot = k == at
+        if hot { bnd.render.disc(mut px, 11.0, y.to_f64() + 3.0, 0.0, 2.3, red) }
+        let (s, color) = if a.atlas.forms {
+            let f = forms[k].info()
+            (if l == bnd.lang.Lang.En { f.en } else { f.es }, if c.pages[k].best.is_some() { ink } else { dim })
+        } else if c.met.contains(k) { (bnd.relic.of(k).name.get(l), gold) }
+        else if c.heard(k) > 0 { (bnd.relic.of(k).name.get(l), grey) }
+        else { (l.t("SIN NOTICIAS"), dim) }
+        bnd.render.text(mut px, s, 18, y, if hot { red } else { color })
+    }
+    if n > top + LINES { bnd.render.text(mut px, "...", 18, 34 + LINES.to_i64() * 12 - 4, dim) }
+    // The chosen entry, on the right.
+    bnd.render.line(mut px, 156.0, 32.0, 156.0, 246.0, dim)
+    if a.atlas.picture.len() > 0 {
+        for y in 0..bnd.arms.H { for x in 0..bnd.arms.W { let q = a.atlas.picture[y * bnd.arms.W + x]; if q != 0 { px[(y + 12) * bnd.render.W + x + 340] = q } } }
+    }
+    let y: i64 = 34
+    if a.atlas.forms {
+        let f = forms[at].info()
+        let p = c.pages[at]
+        let fit: u64 = 0
+        for q in bnd.item.powers() { if q.suits(f.slot) { fit += 1 } }
+        bnd.render.text(mut px, if l == bnd.lang.Lang.En { f.en } else { f.es }, 166, y, if p.best.is_some() { ink } else { grey })
+        bnd.render.text(mut px, l.t(bnd.market.slot_name(f.slot)), 166, y + 13, grey)
+        for row in [(l.t("MATERIALES"), bnd.relic.ones(p.stuffs), bnd.item.STUFFS), (l.t("HABILIDADES"), bnd.relic.ones(p.powers), fit), (l.t("HECHURAS"), bnd.relic.ones(p.makes), 4u64)] {
+            y += 13
+            bnd.render.text(mut px, row.0, 166, y + 13, grey)
+            let s = "${row.1}/${row.2}"
+            bnd.render.text(mut px, s, 320 - bnd.render.width(s), y + 13, if row.1 == row.2 { gold } else { ink })
+        }
+        y = 124
+        bnd.render.line(mut px, 166.0, 119.0, 466.0, 119.0, dim)
+        if p.best is .Some(i) {
+            bnd.render.text(mut px, l.t("EL MEJOR QUE HAS ENCONTRADO:"), 166, y, grey)
+            y += 13
+            for row in bnd.talk.wrap(i.name(l), 48) { bnd.render.text(mut px, row, 166, y, ink); y += 11 }
+            let r = i.rarity()
+            for k in 0..=r { bnd.render.disc(mut px, 169.0 + k.to_f64() * 8.0, y.to_f64() + 3.0, 0.0, 2.3, gold) }
+            bnd.render.text(mut px, l.t(bnd.item.rarity_name(r)), 176 + r.to_i64() * 8, y, gold)
+            y += 14
+            for s in i.about(l) { if y < 238 { bnd.render.text(mut px, s, 166, y, ink); y += 10 } }
+        } else {
+            for row in bnd.talk.wrap(l.t("Sabes que existe. Cuando encuentres o compres uno, aquí quedará apuntado el mejor."), 48) { bnd.render.text(mut px, row, 166, y, grey); y += 11 }
+        }
+    } else {
+        let r = bnd.relic.of(at)
+        let (met, heard) = (c.met.contains(at), c.heard(at))
+        for row in bnd.talk.wrap(if met || heard > 0 { r.name.get(l) } else { l.t("SIN NOTICIAS") }, 26) { bnd.render.text(mut px, row, 166, y, if met { gold } else { grey }); y += 11 }
+        y += 2
+        if met || heard > 0 { bnd.render.text(mut px, l.t(bnd.market.slot_name(r.item.form.info().slot)), 166, y, grey); y += 13 }
+        bnd.render.text(mut px, l.t(if c.held.contains(at) { "ES TUYO" } else if met { "SE PERDIÓ CON QUIEN LO LLEVABA" } else { "SOLO HAY UNO EN EL MUNDO" }), 166, y, if c.held.contains(at) { green } else { dim })
+        y += 13
+        // Where the trail leads.
+        if c.open(at) {
+            for p in a.book.pieces { if p.group == "unique" && p.asks.len() > 0 { if p.asks[0].ask is .Fact(f) { if f == r.fact {
+                for s in [l.t("EL RASTRO ESTÁ CLARO."), "${l.t("PREGUNTA EN EL MESÓN DE")}:", l.t(guild_of(p)), "${l.t("PIDEN MISIONES CUMPLIDAS")}: ${p.desk}"] { bnd.render.text(mut px, s, 166, y, green); y += 11 }
+            } } } }
+        }
+        bnd.render.line(mut px, 166.0, 119.0, 466.0, 119.0, dim)
+        y = 125
+        if met {
+            for row in bnd.talk.wrap(r.story.get(l), 49) { bnd.render.text(mut px, row, 166, y, grey); y += 10 }
+            y += 4
+            for row in bnd.talk.wrap(r.gift.get(l), 49) { bnd.render.text(mut px, row, 166, y, ink); y += 10 }
+            y += 4
+        }
+        for j in 0..bnd.relic.CLUES {
+            if !c.clues.contains(at * bnd.relic.CLUES + j) { continue }
+            // Once found, it is known which rumour was a lie. There is only room for that one.
+            let lie = r.lie == j
+            if met && !lie { continue }
+            if met { bnd.render.text(mut px, l.t("ESTO ERA MENTIRA:"), 166, y, red); y += 10 }
+            for row in bnd.talk.wrap(r.clues[j].get(l), 49) { if y < 242 { bnd.render.text(mut px, row, 166, y, if met { dim } else { ink }); y += 10 } }
+            y += 5
+        }
+        if !met {
+            let left = if at < bnd.relic.HOLY { l.t("Solo lo nombran los textos antiguos: búscalos en ruinas, desiertos, montañas y templos de capital.") } else { l.t("Pregunta en posadas, a la gente mayor y por los caminos. No todos los rumores son ciertos.") }
+            if !c.open(at) { for row in bnd.talk.wrap(left, 49) { if y < 244 { bnd.render.text(mut px, row, 166, y, dim); y += 10 } } }
+        }
+    }
+    bnd.render.text(mut px, l.t("FLECHAS: ELEGIR   LADOS: CAMBIAR DE LISTA   ESC: VOLVER"), 18, 254, grey)
+}
