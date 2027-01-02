@@ -30,8 +30,7 @@ struct Scene {
 
 fn Opening.plain() -> Opening { Opening { mine: false, theirs: false, wound: false, fewer: false } }
 
-/// Milliseconds per letter of the narrator.
-const INKING: u64 = 14
+/// Letters in a line of the narrator.
 const LETTERS: u64 = 75
 const STORY: i64 = 158
 /// Lines of the narrator seen at once.
@@ -44,6 +43,7 @@ fn App.recall(mut a: App, move s: bnd.tale.Saga) {
     d.saga = .Some(s)
     a.save.crypt = .Some(move d)
     a.unsaved = true
+    a.due = true
 }
 
 /// The party that has gone down, starting with the player.
@@ -120,7 +120,7 @@ fn App.story(a: App) -> Vec<str> {
 
 fn letters(rows: Vec<str>) -> u64 { let n: u64 = 0; for r in rows { n += (bnd.render.width(r) / 6).to_u64() }; n }
 
-fn App.told(a: App) -> bool { a.clock >= a.scene_now[0].since + letters(a.story()) * INKING }
+fn App.told(a: App) -> bool { a.clock >= a.scene_now[0].since + letters(a.story()) * a.options.inking() }
 
 /// One instant in the crypt: the figures walk, the dice roll and the flame moves.
 fn App.prowl(mut a: App, now: u64) -> bool {
@@ -128,7 +128,7 @@ fn App.prowl(mut a: App, now: u64) -> bool {
     let before = a.beat
     a.beat = now / 70
     if a.scene_now[0].roll.len() > 0 {
-        if now >= a.scene_now[0].since + bnd.arena.span_of(a.scene_now[0].roll.len()) { a.resolve() }
+        if now >= a.scene_now[0].since + bnd.arena.span_of(a.scene_now[0].roll.len(), a.options.hold()) { a.resolve() }
         return true
     }
     if a.walk.on && now < a.walk.start + a.walk.len { return true }
@@ -446,7 +446,7 @@ fn App.tell(a: App, mut px: [u32]) {
     bnd.talk.frame(mut px, 0, STORY, 480, 270)
     if a.mode == Mode.Report { return }
     let walking = s.path.len() > 0 || a.walk.on
-    let shown = if s.roll.len() > 0 || s.trial.is_some() { 9999 } else if a.clock > s.since { (a.clock - s.since) / INKING } else { 0 }
+    let shown = if s.roll.len() > 0 || s.trial.is_some() || a.options.inking() == 0 { 9999 } else if a.clock > s.since { (a.clock - s.since) / a.options.inking() } else { 0 }
     let y = STORY + 9
     let rows = a.story()
     // If it does not fit, the first lines move up as the text is written.

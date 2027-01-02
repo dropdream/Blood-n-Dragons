@@ -207,6 +207,7 @@ fn App.carve_poses(mut a: App) { if a.poses.len() == 0 { if a.away() { a.paint()
 fn App.battle(mut a: App, now: u64) -> bool {
     if a.task != Task.None || a.clash.len() == 0 { return false }
     let wait = a.rule().wait
+    a.clash[0].hold = a.options.hold()
     a.clash[0].tick(now, wait)
     if a.clash[0].over() { a.finish() }
     true
@@ -214,6 +215,7 @@ fn App.battle(mut a: App, now: u64) -> bool {
 
 /// Closes the combat: experience and gold, flight or defeat.
 fn App.finish(mut a: App) {
+    a.due = true
     let l = a.options.lang
     let .Some(h) = a.save.hero.clone() else { return }
     let d = a.delve()
@@ -372,7 +374,7 @@ fn App.show_crypt(a: App, mut px: [u32]) {
             a.tell(mut px)
             if a.scene_now[0].roll.len() > 0 && a.scene_now[0].trial is .Some(t) {
                 let title = "${a.party()[t.1.who].0.name}: ${t.0.label.get(l)}"
-                bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), l)
+                bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), a.options.hold(), l)
             }
         }
     }

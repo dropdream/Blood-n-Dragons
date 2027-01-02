@@ -61,7 +61,7 @@ What exists:
 - An encyclopedia with silhouettes, clues and the best item found of each type.
 - Pennies, bronzes, silvers and golds named after each nation, or after the league that shares a coin. An exchange house converts them according to the political relations between nations.
 - Travel by road and by ship to any settlement in the world, with thirty-five encounters told by the narrator and borders that charge according to politics. Every place, from hamlet to metropolis, has its own size, architecture, shops, missions and coin.
-- Start menu, up to eight saved games, credits, and options for window, keys and language (Spanish and English).
+- Start menu, up to eight saved games, autosave, credits, and options for window, keys, language (Spanish and English) and game pace.
 - Play with the keyboard, the mouse or both, and make the window as large as your screen allows.
 
 There are **no** long adventures, sound or multiplayer yet.

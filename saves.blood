@@ -52,9 +52,12 @@ pub fn load(slot: u64) -> Option<Save> needs { std.sys.Fs } {
     .Some(s.clone())
 }
 
+/// Written apart and then put in its place, so a cut halfway does not spoil the previous copy.
 pub fn store(slot: u64, s: Save) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(DIR)?
-    std.sys.write_text(path(slot), std.json.encode(s))?
+    let fresh = "${path(slot)}.tmp"
+    std.sys.write_text(fresh, std.json.encode(s))?
+    std.sys.Fs.rename(fresh, path(slot))?
 }
 
 pub fn remove(slot: u64) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.remove(path(slot))? }

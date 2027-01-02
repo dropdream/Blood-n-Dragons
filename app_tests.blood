@@ -47,9 +47,9 @@ test "from the menu to a new game, save, reopen it and delete it" {
     }
 }
 
-test "quitting with unsaved changes asks for confirmation" {
+test "without autosave, quitting with unsaved changes asks for confirmation" {
     provide { std.sys.MemFs } {
-        let a = App.new(bnd.options.load())
+        let a = App.new(bnd.options.Options { auto: .Some(false), ..bnd.options.Options.standard() })
         start(mut a)
         keys(mut a, [27, 38, 13])
         assert !a.quit
@@ -83,7 +83,7 @@ test "options are changed and kept" {
         assert a.options.scale == 3
         assert a.options.full
         // Keys: action 0 accepts neither a taken key nor a reserved one, and does accept B.
-        keys(mut a, [38, 38, 38, 13, 13, 65, 13])
+        keys(mut a, [38, 38, 38, 38, 13, 13, 65, 13])
         assert a.capture
         assert a.options.keys[0] == 9
         keys(mut a, [66])
@@ -91,7 +91,7 @@ test "options are changed and kept" {
         assert a.options.keys[0] == 66
         assert bnd.options.load() == a.options
         // Adventures: the screen lists the files, and a file added meanwhile is read.
-        keys(mut a, [27, 40, 40, 40, 40, 13])
+        keys(mut a, [27, 40, 40, 40, 40, 40, 13])
         assert a.mode == Mode.Tales
         let n = a.book.pieces.len()
         std.sys.Fs.make_dir_all(bnd.book.DIR)?
@@ -101,7 +101,7 @@ test "options are changed and kept" {
         let px = Vec.filled<u32>(bnd.render.W * bnd.render.H, 0u32)
         a.show(mut px)
         keys(mut a, [27])
-        assert a.mode == Mode.Options && a.row == 4
+        assert a.mode == Mode.Options && a.row == 5
         // A file with the former seven keys gains the two new ones.
         std.sys.write_text("opciones.json", "{\"lang\":\"En\",\"scale\":3,\"full\":true,\"keys\":[66,65,73,80,71,90,88]}")?
         assert bnd.options.load() == a.options
@@ -202,7 +202,7 @@ test "closing the window with unsaved changes warns first, whatever the screen" 
         let a = App.new(bnd.options.load())
         a.leave()
         assert a.quit
-        let b = App.new(bnd.options.load())
+        let b = App.new(bnd.options.Options { auto: .Some(false), ..bnd.options.Options.standard() })
         start(mut b)
         b.leave()
         assert !b.quit
@@ -232,5 +232,78 @@ test "the town says what to do next" {
         for p in a.book.pieces { if p.kind == bnd.book.Kind.Mission { name = p.name.clone() } }
         a.take_on(name)
         assert a.errand_line().contains("SAL POR EL CAMINO")
+    }
+}
+
+test "the game saves on its own on arrival and on quitting, and does not bring back a deleted file" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        assert a.due
+        a.task = .None
+        a.flush()
+        assert a.slot == Option.Some(1)
+        assert !a.unsaved
+        assert bnd.saves.list().len() == 1
+        // Closing the window saves without asking.
+        a.unsaved = true
+        a.leave()
+        assert a.quit
+        assert !a.unsaved
+        a.quit = false
+        a.entries = bnd.saves.list()
+        a.go(.Saves, 0)
+        keys(mut a, [46, 46])
+        a.go(.Town, 0)
+        a.leave()
+        assert !a.quit
+        assert bnd.saves.list().len() == 0
+    }
+}
+
+test "nothing is saved halfway through a fight or an attempt" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        a.task = .None
+        a.go(.Duel, 0)
+        a.due = true
+        a.flush()
+        assert a.slot.is_none()
+        assert a.due
+        a.keep()
+        assert a.note == "TERMINA ANTES LO EMPEZADO"
+        a.go(.Town, 0)
+        a.flush()
+        assert a.slot.is_some()
+    }
+}
+
+test "the pace is chosen in the options and remembered" {
+    provide { std.sys.MemFs } {
+        let a = App.new(bnd.options.load())
+        start(mut a)
+        assert a.rule().wait
+        a.go(.Pace, 0)
+        keys(mut a, [13, 40, 13, 40, 39, 40, 37])
+        assert !a.rule().wait
+        let o = bnd.options.load()
+        assert !o.saves()
+        assert !o.waits()
+        assert o.pace() == 2
+        assert o.hold() == 2
+        // With the dice until Enter, time does not take them away.
+        assert bnd.arena.span_of(1, 2) > 3600000
+        assert bnd.arena.span_of(1, 0) < bnd.arena.span_of(1, 1)
+    }
+}
+
+test "options from before the pace still open" {
+    provide { std.sys.MemFs } {
+        let _ = try std.sys.write_text("opciones.json", "{\"lang\":\"En\",\"scale\":3,\"full\":false,\"keys\":[9,65,73,80,71,90,88,77,76,81,69]}")
+        let o = bnd.options.load()
+        assert o.scale == 3
+        assert o.saves()
+        assert o.pace() == 1
     }
 }

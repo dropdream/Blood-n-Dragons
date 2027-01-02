@@ -32,6 +32,8 @@ pub struct Clash {
     last: u64
     /// Dice tables already shown.
     dice: u64
+    /// How long dice and blows stay in sight, as in `span_of`.
+    hold: u64
 }
 
 /// Room in perspective: wall with niches, two torches and flagstones.
@@ -111,7 +113,7 @@ pub fn Clash.new(move duel: bnd.duel.Duel, cache: [Vec<Vec<u32>>], seed: u64, no
             poses.push(same ?? [bnd.beast.large(b, false), bnd.beast.large(b, true)])
         } else { poses.push([]) }
     }
-    Clash { duel: move duel, back: backdrop(seed), lit: true, poses: move poses, life: move life, who: .None, row: 0, inner: false, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0 }
+    Clash { duel: move duel, back: backdrop(seed), lit: true, poses: move poses, life: move life, who: .None, row: 0, inner: false, aim: .None, target: 0, shown: 0, since: now, last: now, dice: 0, hold: 0 }
 }
 
 pub fn figures(h: bnd.hero.Hero) -> Vec<Vec<u32>> { [bnd.beast.hero(h, 0), bnd.beast.hero(h, 1), bnd.beast.hero(h, 2)] }
@@ -130,13 +132,13 @@ pub fn Clash.tick(mut c: Clash, now: u64, wait: bool) {
     let ms = std.num.min(now - std.num.min(c.last, now), 60)
     c.last = now
     if c.rolling() {
-        if now >= c.since + span_of(c.duel.throws[c.dice].rolls.len()) { c.dice += 1; c.since = now }
+        if now >= c.since + span_of(c.duel.throws[c.dice].rolls.len(), c.hold) { c.dice += 1; c.since = now }
         return
     }
     if !c.calm() {
         let e = c.duel.log[c.shown].clone()
         if now >= c.since + BEAT / 2 { c.life[e.whom] = e.left }
-        if now >= c.since + span(e.sign) { c.life[e.whom] = e.left; c.shown += 1; c.since = now }
+        if now >= c.since + span(e.sign) * (if c.hold > 0 { 2 } else { 1 }) { c.life[e.whom] = e.left; c.shown += 1; c.since = now }
         return
     }
     c.since = if c.duel.end == bnd.duel.End.Open { now } else { c.since }

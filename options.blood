@@ -8,9 +8,31 @@ const PATH: str = "opciones.json"
 pub const ACTIONS: u64 = 11
 
 /// `keys` follows the order: nation, place, start, sheet, save, zoom in, zoom out, map, plan and the two rotations.
-@derive(std.Json, Eq, Show) pub struct Options { lang: bnd.lang.Lang, scale: u64, full: bool, keys: Vec<u64> }
+@derive(std.Json, Eq, Show) pub struct Options { lang: bnd.lang.Lang, scale: u64, full: bool, keys: Vec<u64>
+    /// Save on its own. None, in these four, is what the game brings.
+    auto: Option<bool>
+    /// The time bar stops while choosing, in new games.
+    wait: Option<bool>
+    /// Speed of the narrator and how long dice and blows stay in sight, as indices of `INKS` and `RESTS`.
+    ink: Option<u64>, rest: Option<u64>
+}
 
-pub fn Options.standard() -> Options { Options { lang: .Es, scale: 2, full: false, keys: [9, 65, 73, 80, 71, 90, 88, 77, 76, 81, 69] } }
+/// Milliseconds per letter: slow, normal, fast and all at once.
+const INKS: [u64; 4] = [28, 14, 6, 0]
+pub const PACES: u64 = 4
+/// Dice: short, long and until Enter.
+pub const RESTS: u64 = 3
+
+pub fn Options.saves(o: Options) -> bool { o.auto ?? true }
+pub fn Options.waits(o: Options) -> bool { o.wait ?? true }
+pub fn Options.pace(o: Options) -> u64 { std.num.min(o.ink ?? 1, PACES - 1) }
+pub fn Options.hold(o: Options) -> u64 { std.num.min(o.rest ?? 0, RESTS - 1) }
+pub fn Options.inking(o: Options) -> u64 { INKS[o.pace()] }
+
+pub fn pace_name(i: u64) -> str { match i { 0 => "LENTO", 1 => "MEDIO", 2 => "RÁPIDO", _ => "DE GOLPE" } }
+pub fn hold_name(i: u64) -> str { match i { 0 => "BREVES", 1 => "LARGOS", _ => "HASTA ENTRAR" } }
+
+pub fn Options.standard() -> Options { Options { lang: .Es, scale: 2, full: false, keys: [9, 65, 73, 80, 71, 90, 88, 77, 76, 81, 69], auto: .None, wait: .None, ink: .None, rest: .None } }
 
 pub fn action_name(i: u64) -> str {
     match i { 0 => "NACIÓN", 1 => "LUGAR", 2 => "AQUÍ", 3 => "FICHA", 4 => "GUARDAR", 5 => "ACERCAR", 6 => "ALEJAR", 7 => "MAPA", 8 => "PLANO", 9 => "GIRAR A LA IZQUIERDA", _ => "GIRAR A LA DERECHA" }

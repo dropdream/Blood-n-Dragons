@@ -84,6 +84,7 @@ fn App.take_on(mut a: App, name: str) {
 /// Keeps the progress of what is being told: the journey or the mission.
 fn App.keep_quest(mut a: App, move q: bnd.quest.Quest) {
     a.unsaved = true
+    a.due = true
     let r = a.roam()
     if r.trip.clone() is .Some(t) { r.trip = .Some(bnd.quest.Trip { to: t.to, names: t.names.clone(), tale: q }); a.save.roam = .Some(move r); return }
     a.save.quest = .Some(q)
@@ -303,7 +304,7 @@ fn App.show_quest(a: App, mut px: [u32]) {
         a.tell(mut px)
         if a.scene_now[0].roll.len() > 0 && a.scene_now[0].trial is .Some(t) {
             let title = "${a.party()[t.1.who].0.name}: ${t.0.label.get(l)}"
-            bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), l)
+            bnd.arena.table(mut px, a.scene_now[0].roll, title, a.clock - std.num.min(a.scene_now[0].since, a.clock), a.options.hold(), l)
         }
     }
     if a.mode == Mode.Duel {

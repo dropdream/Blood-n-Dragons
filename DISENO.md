@@ -500,8 +500,21 @@ El tablón y el mesón del pueblo inicial ya dan misiones. Faltan las ventas, la
 
 - **Nueva partida:** solitario y multijugador. El multijugador aparece como no disponible.
 - **Partidas guardadas:** hasta ocho; se abren o se borran desde la lista.
-- **Opciones:** ventana, sonido, idioma (español e inglés) y teclas. El sonido todavía no tiene ajustes, porque el juego no suena.
+- **Opciones:** ventana, sonido, idioma (español e inglés), teclas y partida. El sonido todavía no tiene ajustes, porque el juego no suena.
 - **Créditos** y **Salir**.
+
+### Guardado y ritmo [Pedido]
+
+**Hecho**, en Opciones › Partida:
+
+- **Guardado automático**, activado de serie. Guarda al llegar a un pueblo, al aceptar o terminar una misión, tras cada paso en la cripta, las misiones y los viajes, y al salir o cerrar la ventana. Usa el mismo hueco que la partida, así que sustituye a la copia anterior; quien prefiera decidir cuándo guardar puede desactivarlo, y entonces el juego avisa antes de salir.
+- **Nunca a medias:** durante un combate o una tirada no se guarda, ni a mano ni solo. Si se cierra en ese momento, avisa, y al volver se repite desde la última decisión.
+- **Una partida borrada no vuelve sola:** hace falta guardarla a mano.
+- **Barra al elegir:** se detiene o sigue. Cambia la partida abierta y es el valor inicial de las nuevas. En multijugador lo decidirá el anfitrión.
+- **Texto:** lento, medio, rápido o de golpe.
+- **Dados y golpes:** breves, largos o hasta pulsar Entrar.
+
+El archivo se escribe aparte y después sustituye al anterior, para que un corte no estropee la partida.
 
 ### Ratón [Pedido]
 
@@ -538,7 +551,7 @@ El 1 de enero de 2027, dos agentes independientes criticaron las 35 pantallas: u
 
 **Regla para dibujar:** primero las personas, después puertas y carteles, luego los muros y al final el suelo.
 
-**Por hacer [Propuesta]:** guardado automático; pausa, velocidad del texto y espera de los dados en Opciones; «Empezar» rápido y «Personalizar» aparte al crear el mundo; recomprar lo recién vendido y confirmar las ventas valiosas; pausa en combate; restablecer teclas; separar lo puesto de la mochila; carteles de templo y consejo; menos rojo en la ropa de los vecinos; dibujar lo que cuenta cada encuentro, y una prueba con personas que no conozcan el juego.
+**Por hacer [Propuesta]:** «Empezar» rápido y «Personalizar» aparte al crear el mundo; recomprar lo recién vendido y confirmar las ventas valiosas; pausa en combate; restablecer teclas; separar lo puesto de la mochila; carteles de templo y consejo; menos rojo en la ropa de los vecinos; dibujar lo que cuenta cada encuentro, y una prueba con personas que no conozcan el juego.
 
 ### Versiones
 

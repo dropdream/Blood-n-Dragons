@@ -31,6 +31,8 @@ Las versiones siguen el formato `v0.N.0-pre-alpha`. Mientras dure la pre-alpha, 
 - Ratón en todo el juego: se elige con un clic, las ayudas del pie de pantalla son botones, la rueda recorre las listas y el botón derecho vuelve. En el pueblo, un clic lleva hasta una persona o una puerta; en el mapa, el planeta se arrastra.
 - En tiendas, equipo y partidas guardadas el primer clic solo señala; el segundo compra, pone o abre.
 - La ventana ofrece todos los tamaños que caben en la pantalla, también por encima de 1920 x 1080. La primera vez se abre a un tamaño acorde con el monitor.
+- Guardado automático, que se puede desactivar: al llegar a un pueblo, tras cada paso de una aventura y al salir.
+- Opciones › Partida: pausa de la barra al elegir, velocidad del texto y cuánto duran los dados, incluso hasta pulsar Entrar.
 - Cerrar la ventana sin haber guardado avisa antes, y el menú permite guardar.
 - El pueblo indica dónde buscar trabajo o adónde ir con la misión aceptada.
 - En combate se ven la vida y el tiempo de los enemigos, y los repetidos llevan número.

@@ -59,7 +59,7 @@ test "in the menus, rows and help are clicked where they are drawn, in both lang
     provide { std.sys.MemFs } {
         for l in [bnd.lang.Lang.Es, bnd.lang.Lang.En] {
             let a = App.new(bnd.options.Options { lang: l, ..bnd.options.Options.standard() })
-            for m in [(Mode.Main, 5u64), (Mode.New, 3), (Mode.Options, 6), (Mode.Window, 3), (Mode.Lang, 3), (Mode.Keys, 12), (Mode.Setup, 6)] {
+            for m in [(Mode.Main, 5u64), (Mode.New, 3), (Mode.Options, 7), (Mode.Window, 3), (Mode.Pace, 5), (Mode.Lang, 3), (Mode.Keys, 12), (Mode.Setup, 6)] {
                 a.go(m.0, 0)
                 assert aligned(mut a) == m.1
             }

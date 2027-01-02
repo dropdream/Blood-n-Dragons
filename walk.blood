@@ -40,6 +40,7 @@ fn App.visit(mut a: App) -> bool {
     a.talk = .None
     a.walk = Walk.still()
     a.go(.Town, 0)
+    a.due = true
     if a.stage.is_none() { a.task = .Arrive }
     true
 }
@@ -166,7 +167,7 @@ fn App.town_key(mut a: App, key: i32) needs { std.sys.Fs } {
     if a.talk.is_some() {
         let .Some(t) = a.talk.clone() else { return }
         let end = t.press(key)
-        if t.taken is .Some(name) { a.take_on(name); t.agree(a.options.lang) }
+        if t.taken is .Some(name) { a.take_on(name); a.due = true; t.agree(a.options.lang) }
         let deal = t.trade
         t.trade = false
         let kind = t.kind
